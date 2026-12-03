@@ -8,19 +8,15 @@ import io.jimble.db.sql.definition.table.Table;
 
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Set;
 
 /**
  * table data
  */
 public abstract class AbstractTableData extends Data {
 
-	/* 除外列名一覧 */
-	private static final HashSet<String> excludeColumnNameSet = new HashSet<>();
-	static {
-		excludeColumnNameSet.add("created_at");
-		excludeColumnNameSet.add("updated_at");
-		excludeColumnNameSet.add("deleted_at");
-	}
+	/* 要求から入れない列名一覧（作成・更新・削除の日時。登録でも更新でも外す） */
+	private static final Set<String> excludeColumnNameSet = Set.of("created_at", "updated_at", "deleted_at");
 
 	/**
 	 * insert用データを設定する
@@ -32,25 +28,11 @@ public abstract class AbstractTableData extends Data {
 	 */
 	protected static void setInsertData (InsertBuilder builder, Table table, Data req, Column...excludeColumns) {
 
-		HashSet<String> excludeColumnSet = null;
-		if (excludeColumns != null && excludeColumns.length > 0) {
-			excludeColumnSet = new HashSet<>();
-			for (Column col : excludeColumns) {
-				excludeColumnSet.add(col.name());
-			}
-		}
+		Set<String> excludeColumnSet = toNameSet(excludeColumns);
 
 		for (Column column : table.getColumnList()) {
 
-			if (column.isPrimaryKey()) {
-				continue;
-			}
-
-			if (excludeColumnNameSet.contains(column.name())) {
-				continue;
-			}
-
-			if (excludeColumnSet != null && excludeColumnSet.contains(column.name())) {
+			if (isSkipped(column, excludeColumnSet)) {
 				continue;
 			}
 
@@ -65,6 +47,12 @@ public abstract class AbstractTableData extends Data {
 	/**
 	 * update用データを設定する
 	 *
+	 * <p>
+	 * 主キーと作成・更新・削除の日時の列（{@code created_at}・{@code updated_at}・{@code deleted_at}）は、
+	 * 要求に入っていても入れない（3.0.3 から。3.0.2 までは日時の列を入れていた）。
+	 * 日時を書くなら、呼ぶ前か後に {@code builder.set(列, 値)} で明示して入れる（その値はそのまま残る）。
+	 * </p>
+	 *
 	 * @param builder			UpdateBuilder
 	 * @param table				テーブル
 	 * @param req				リクエスト
@@ -72,21 +60,11 @@ public abstract class AbstractTableData extends Data {
 	 */
 	protected static void setUpdateData (UpdateBuilder builder, Table table, Data req, Column...excludeColumns) {
 
-		HashSet<String> excludeColumnSet = null;
-		if (excludeColumns != null && excludeColumns.length > 0) {
-			excludeColumnSet = new HashSet<>();
-			for (Column col : excludeColumns) {
-				excludeColumnSet.add(col.name());
-			}
-		}
+		Set<String> excludeColumnSet = toNameSet(excludeColumns);
 
 		for (Column column : table.getColumnList()) {
 
-			if (column.isPrimaryKey()) {
-				continue;
-			}
-
-			if (excludeColumnSet != null && excludeColumnSet.contains(column.name())) {
+			if (isSkipped(column, excludeColumnSet)) {
 				continue;
 			}
 
@@ -95,6 +73,41 @@ public abstract class AbstractTableData extends Data {
 			}
 
 		}
+
+	}
+
+	/**
+	 * 要求から入れない列か
+	 *
+	 * @param column			列
+	 * @param excludeColumnSet	呼び出し側が外す列名
+	 * @return	入れないなら true
+	 */
+	private static boolean isSkipped (Column column, Set<String> excludeColumnSet) {
+
+		return column.isPrimaryKey()
+			|| excludeColumnNameSet.contains(column.name())
+			|| excludeColumnSet.contains(column.name());
+
+	}
+
+	/**
+	 * 列の名前の集合にする
+	 *
+	 * @param columns	列
+	 * @return	列名の集合（無ければ空）
+	 */
+	private static Set<String> toNameSet (Column...columns) {
+
+		if (columns == null || columns.length == 0) {
+			return Set.of();
+		}
+
+		Set<String> names = new HashSet<>();
+		for (Column column : columns) {
+			names.add(column.name());
+		}
+		return names;
 
 	}
 
