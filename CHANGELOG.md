@@ -4,6 +4,24 @@
 
 ---
 
+## 3.0.4（未リリース）
+
+### 上げる前に見るところ
+
+| | |
+|---|---|
+| **JSON・フォーム・文字列の本文が、3.0.2 までと同じく `server.max_request_size` まで読めるように戻りました** | 3.0.3 では、メモリに読み込む本文は `max_request_size` に関わらず 1 MiB で 413 になっていました（下の「直したこと」）。3.0.3 に上げたあと、これを避けるために本文を小さく分けて送る・`bodyStream()` で読む、などに変えていたなら、元に戻せます。`max_request_size` を 1 MiB より大きくしているアプリは、**1 件の本文をメモリに読み込む大きさの上限も、`max_request_size` まで上がります**（3.0.2 までと同じ）。メモリが気になるなら `max_request_size` を下げてください |
+| **HTTP/2 を使うアプリ（`helidon-webserver-http2` を足しているアプリ）も同じです** | jimble は HTTP/2 のモジュールに依存していませんが、アプリが足したときも HTTP/2 の設定に同じ上限を渡します。足した `helidon-webserver-http2` の版が jimble の Helidon（4.5.7）と合っていないと、起動で `IllegalStateException` になります |
+
+### 直したこと
+
+| | |
+|---|---|
+| **3.0.3 で、1 MiB を超える JSON・フォーム・文字列の本文が、`server.max_request_size` より手前で 413 になっていました** | Helidon 4.5.7 で、メモリに読み込む本文（文字列・`byte[]`・JSON・フォーム）の上限 `max-buffered-entity-size`（既定 1 MiB）が増えました。jimble は `max_request_size` を Helidon の `maxPayloadSize` に渡していましたが、この新しい上限には何も渡していなかったので、`max_request_size = 100MiB` としていても、`bodyJson()`・`bodyAll()`・`bodyForm()`・`bodyText()` は 1 MiB を超えた所で 413 になっていました（大きさを名乗らない chunked の本文も同じ）。この上限に `max_request_size` と同じ値を渡します。Helidon はこの上限を `ListenerConfig` ではなくプロトコルごとの設定（HTTP/1 は `Http1Config`、HTTP/2 は `Http2Config`）で見るので、両方に渡します。`max_request_size` を超える本文は、これまでどおり 413 です。multipart のファイルと項目は流して読むので、3.0.3 でもこの上限には当たっていませんでした |
+| **3.0.3 で、上の 413 の例外の文言が「アップロードできる部分（項目とファイル）は 1000 個までです」になっていました** | Helidon は部分の数の超過とメモリに読み込む本文の超過に同じ例外（413）を使うので、jimble が部分の数の超過と取り違えていました。部分の数の超過のときだけその文言にし、ほかは「リクエストのサイズが上限（N バイト）を超えています」にします。ステータス（413）は変わりません |
+
+---
+
 ## 3.0.3（2026-12-03）
 
 ### 上げる前に見るところ
@@ -22,7 +40,7 @@
 
 | | |
 |---|---|
-| **Helidon 4.5.6 → 4.5.7（jimble-web）** | jimble-web が使う HTTP サーバーです（webserver・websocket・multipart・gzip・logging-jul）。jimble の使い方に変わりはありません。詳しくは [Helidon 4.5.7 の CHANGELOG](https://github.com/helidon-io/helidon/blob/4.5.7/CHANGELOG.md) |
+| **Helidon 4.5.6 → 4.5.7（jimble-web）** | jimble-web が使う HTTP サーバーです（webserver・websocket・multipart・gzip・logging-jul）。**4.5.7 で、メモリに読み込む本文（文字列・`byte[]`・JSON・フォーム）の上限 `max-buffered-entity-size`（既定 1 MiB）が増えました。3.0.3 はこれを `server.max_request_size` にそろえておらず、1 MiB を超える JSON・フォーム・文字列の本文が 413 になります（3.0.4 で直しました）。** ほかの設定の既定は変わっていません。詳しくは [Helidon 4.5.7 の CHANGELOG](https://github.com/helidon-io/helidon/blob/4.5.7/CHANGELOG.md) |
 | **logback 1.6.6 → 1.6.8** | logback の `JsonEncoder` の出力の形が変わりましたが、jimble の JSON のログ（`io.jimble.util.log.encoder.LogbackJsonEncoder`）は自前の encoder なので出力は変わりません。アプリの `logback.xml` で logback の `ch.qos.logback.classic.encoder.JsonEncoder` を使っているなら、null が `"null"` ではなく `null`、数と真偽値の引数が JSON の数と真偽値で出るようになります。`<propertiesConfigurator>` の `scan` が上の `<configuration>` の `scan` より優先されるようになりました |
 | **Agroal 3.2.1 → 3.3（jimble-db）** | DB の接続プールです。作りかけの接続を待つあいだに CPU を回し続けない・古くなったプールを見つけたときの接続の作り直しに上限を付ける、などの直しが入っています。jimble の DB の設定は変わりません |
 | **FastCSV 4.4.0 → 4.4.1（jimble-util）** | 例外のメッセージの制御文字をエスケープする・閉じていない引用の最後のエスケープの引用符を落とさない、の直しです |

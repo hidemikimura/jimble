@@ -3,7 +3,6 @@ package io.jimble.web.server;
 import io.jimble.util.internal.Docs;
 import io.helidon.common.socket.SocketOptions;
 import io.helidon.webserver.WebServer;
-import io.helidon.webserver.http1.Http1Config;
 import io.helidon.webserver.http.ServerRequest;
 import io.helidon.webserver.http.ServerResponse;
 import io.jimble.core.lifecycle.Shutdown;
@@ -224,10 +223,12 @@ public final class JimbleServer {
 			 * 設定キーは前からあったが、helidon に渡していなかった。
 			 * 書いても効かない設定は、書いた側から見ると
 			 * 「効いているのに破られた」と区別がつかない。
+			 *
+			 * メモリに読み込む本文の上限（helidon 4.5.7 の max-buffered-entity-size。既定 1 MiB）も
+			 * server.max_request_size にそろえる。3.0.3 は渡しておらず、JSON・フォームの本文が
+			 * 1 MiB を超えた所で 413 になっていた（HttpProtocols 参照）。
 			 */
-			.addProtocol(Http1Config.builder()
-				.maxHeadersSize(ServerConf.maxHeaderSize())
-				.build())
+			.addProtocols(HttpProtocols.create(ServerConf.maxRequestSize(), ServerConf.maxHeaderSize()))
 			.routing(routing -> routing.any((request, response) -> handle(dispatcher, state, request, response)));
 
 		/*

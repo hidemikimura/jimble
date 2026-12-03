@@ -126,6 +126,8 @@ server { host = "127.0.0.1" }
 | Headers as a whole | `server.max_header_size` (16KiB) | the connection is cut |
 | A connection doing nothing | `server.idle_timeout` (60 seconds) | closed |
 
+`server.max_request_size` is also the limit on bodies read into memory, such as JSON, forms and text (the same value is passed to the HTTP server Helidon as `max-buffered-entity-size`; since 3.0.4).
+
 Uploads have a separate limit of their own ([File upload](./upload)).
 
 > [!WARN]

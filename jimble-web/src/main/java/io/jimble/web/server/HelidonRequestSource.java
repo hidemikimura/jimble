@@ -50,6 +50,9 @@ final class HelidonRequestSource implements RequestSource {
 	/** 上限超過のステータスコード */
 	private static final int TOO_LARGE_STATUS_CODE = 413;
 
+	/** helidon が部分の数の超過に付ける文言（helidon 4.5.7 の MultiPartImpl） */
+	private static final String HELIDON_PART_COUNT_MESSAGE = "multipart part count";
+
 	/* helidon リクエスト */
 	private final ServerRequest request;
 
@@ -401,6 +404,8 @@ final class HelidonRequestSource implements RequestSource {
 	 *
 	 * <ul>
 	 *   <li>部分の数（{@value UploadConf#MAX_PARTS} 個）を超えた：helidon の {@code io.helidon.http.HttpException}</li>
+	 *   <li>メモリに読み込む本文が上限（{@code server.max_request_size} と同じにしてある）を超えた：
+	 *       helidon の {@code io.helidon.http.HttpException}（4.5.7 から）</li>
 	 *   <li>大きさを名乗らない本文（chunked）が {@code server.max_request_size} を超えた：helidon の {@code RequestException}</li>
 	 * </ul>
 	 *
@@ -412,13 +417,14 @@ final class HelidonRequestSource implements RequestSource {
 		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
 
 			if (cause instanceof io.helidon.http.HttpException helidon && isTooLarge(helidon.status())) {
-				return Optional.of(new HttpException(TOO_LARGE_STATUS_CODE,
-					"アップロードできる部分（項目とファイル）は %d 個までです".formatted(UploadConf.MAX_PARTS), ex));
+				return Optional.of(isPartCount(helidon)
+					? new HttpException(TOO_LARGE_STATUS_CODE,
+						"アップロードできる部分（項目とファイル）は %d 個までです".formatted(UploadConf.MAX_PARTS), ex)
+					: requestTooLarge(ex));
 			}
 
 			if (cause instanceof RequestException helidon && isTooLarge(helidon.status())) {
-				return Optional.of(new HttpException(TOO_LARGE_STATUS_CODE,
-					"リクエストのサイズが上限（%d バイト）を超えています".formatted(ServerConf.maxRequestSize()), ex));
+				return Optional.of(requestTooLarge(ex));
 			}
 
 		}
@@ -440,6 +446,40 @@ final class HelidonRequestSource implements RequestSource {
 		if (tooLarge.isPresent()) {
 			throw tooLarge.get();
 		}
+
+	}
+
+	/**
+	 * 本文の大きさの超過（413）
+	 *
+	 * @param ex	読んでいて出た例外
+	 * @return	server.max_request_size を言う 413
+	 */
+	private static HttpException requestTooLarge (Throwable ex) {
+
+		return new HttpException(TOO_LARGE_STATUS_CODE,
+			"リクエストのサイズが上限（%d バイト）を超えています".formatted(ServerConf.maxRequestSize()), ex);
+
+	}
+
+	/**
+	 * helidon の 413 が、部分の数の超過か
+	 *
+	 * <p>
+	 * helidon は同じ {@code HttpException}（413）を、部分の数の超過（{@code MultiPartImpl}）のほか、
+	 * メモリに読み込む本文の超過（4.5.7 の {@code max-buffered-entity-size}。{@code ServerRequestEntity}）にも使う。
+	 * 型でも番号でも見分けられないので文言で見る。<b>見分けられないものは本文の大きさの超過として言う</b>
+	 * （3.0.3 は、1 MiB を超えた JSON を「部分の数の上限」と言っていた）。
+	 * </p>
+	 *
+	 * @param helidon	helidon の例外
+	 * @return	部分の数の超過の場合 = true
+	 */
+	private static boolean isPartCount (io.helidon.http.HttpException helidon) {
+
+		String message = helidon.getMessage();
+
+		return message != null && message.contains(HELIDON_PART_COUNT_MESSAGE);
 
 	}
 
