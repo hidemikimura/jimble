@@ -54,6 +54,8 @@ helidon-media-multipart = { module = "io.helidon.http.media:helidon-http-media-m
 helidon-encoding-gzip = { module = "io.helidon.http.encoding:helidon-http-encoding-gzip", version.ref = "helidon" }
 # WebSocket（要件 F-W-22）。+3 jar / 0.1MB
 helidon-websocket = { module = "io.helidon.webserver:helidon-webserver-websocket", version.ref = "helidon" }
+# HTTP/2。jimble の依存には入れない。http2Test（アプリが足したときの確かめ）だけで使う
+helidon-webserver-http2 = { module = "io.helidon.webserver:helidon-webserver-http2", version.ref = "helidon" }
 
 typesafe-config = { module = "com.typesafe:config", version.ref = "typesafe-config" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }

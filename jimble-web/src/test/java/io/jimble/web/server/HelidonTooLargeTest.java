@@ -36,6 +36,19 @@ class HelidonTooLargeTest {
 	}
 
 	@Test
+	@DisplayName("メモリに読み込む本文の超過（helidon 4.5.7 の HttpException 413）は、部分の数ではなく server.max_request_size を言う 413")
+	void materializedSize () {
+
+		Optional<HttpException> result = HelidonRequestSource.tooLarge(new IllegalStateException(
+			new io.helidon.http.HttpException("Maximum materialized entity size exceeded", Status.REQUEST_ENTITY_TOO_LARGE_413)));
+
+		assertTrue(result.isPresent());
+		assertEquals(413, result.get().statusCode());
+		assertEquals("リクエストのサイズが上限（%d バイト）を超えています".formatted(ServerConf.maxRequestSize()), result.get().getMessage());
+
+	}
+
+	@Test
 	@DisplayName("本文の超過（helidon の RequestException 413）は、包まれていても server.max_request_size を言う 413")
 	void requestSize () {
 

@@ -123,6 +123,8 @@ server { host = "127.0.0.1" }
 | ヘッダ全体 | `server.max_header_size`（16KiB） | 接続ごと切られる |
 | 何もしない接続 | `server.idle_timeout`（60秒） | 閉じる |
 
+`server.max_request_size` は、JSON・フォーム・文字列のようにメモリに読み込む本文の上限にもなります（HTTP サーバーの Helidon の `max-buffered-entity-size` に同じ値を渡しています。3.0.4 から）。
+
 アップロードにはこれとは別の上限があります（[ファイルアップロード](./upload)）。
 
 > [!WARN]
