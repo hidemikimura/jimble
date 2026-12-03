@@ -315,6 +315,13 @@ public class Post extends Table {
 The column list is **fixed at generation time** (nothing is reflected on at
 runtime).
 
+The typed accessors' `setInsertSqlData(builder, req)` and `setUpdateSqlData(builder, req)`
+put the columns found in the request (`req`) into `value` / `set`. **The primary key and the
+created / updated / deleted timestamps (`created_at`, `updated_at`, `deleted_at`) are skipped
+even when the request carries them, on insert and on update alike** (update skips them since 3.0.3).
+Write timestamps and soft deletes explicitly, e.g. `builder.set(Post.updated_at, Dsl.now())`;
+that value is kept. List any other column the request must not set in the trailing `excludeColumns`.
+
 > [!WARN]
 > **The output directory is rebuilt from scratch every time.**
 > Put a hand-written file under `db/<data source>/` and **the next `codegen`

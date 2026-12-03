@@ -49,6 +49,10 @@ db.selectList(SQL.select(User.id, User.name).from(User.instance())
 `apply(Data)`（列を並べない形）にリクエストを渡すと、`?where[users][password_hash|starts_with]=$2a$...` で
 **画面に出していない列を1文字ずつ当てられる**。`apply` / `setRow` / `valueRow` のどれも同じ。
 
+生成コードの `XxxData.setInsertSqlData(builder, req)` / `setUpdateSqlData(builder, req)` は、主キーと
+`created_at`・`updated_at`・`deleted_at` を要求から入れない（更新で外すのは 3.0.3 から）。それ以外の列は全部入るので、
+入れさせない列は `excludeColumns` に並べる。日時と論理削除は `builder.set(Post.deleted_at, Dsl.now())` で明示して入れる。
+
 ### まとめて書く
 
 - **`executeBatch` / `insertBatch` に積むビルダーは、SQL が全部同じでなければならない。**

@@ -4,6 +4,22 @@
 
 ---
 
+## 3.0.3（未リリース）
+
+### 上げる前に見るところ
+
+| | |
+|---|---|
+| **生成コードの `setUpdateSqlData` が、要求の作成・更新・削除の日時（`created_at`・`updated_at`・`deleted_at`）を書かなくなりました** | 登録の `setInsertSqlData` はもともとこの 3 列を外していましたが、更新の `setUpdateSqlData` は外していませんでした。**更新で要求の本文から日時の列を書いていたアプリは、上げると書かれなくなります**（例外もログも出ません）。論理削除（`deleted_at`）や日時の書き込みを `setUpdateSqlData` に渡す要求に頼っていたなら、`builder.set(Post.deleted_at, Dsl.now())` のように明示して入れてください。`builder.set` で入れた値は、`setUpdateSqlData` の前に呼んでも後に呼んでもそのまま残ります。生成し直す必要はありません（直したのは生成コードが呼ぶ `AbstractTableData` です） |
+
+### 直したこと
+
+| | |
+|---|---|
+| **生成コードの `setUpdateSqlData` に要求の本文を渡すと、本文に日時の列を入れるだけで、その行の作成・更新・削除の日時を好きな値に書き換えられました** | `setUpdateSqlData(builder, req)` は主キーと `excludeColumns` で渡した列だけを外し、`created_at`・`updated_at`・`deleted_at` は要求にあれば SET に入れていました。外から来た本文をそのまま渡すと、`deleted_at` を入れるだけでアプリの削除の手続きを通らずに論理削除でき、`created_at`・`updated_at` も書き換えられました。登録（`setInsertSqlData`）と同じく、この 3 列は要求に入っていても入れません。`excludeColumns` はこれまでどおり効きます |
+
+---
+
 ## 3.0.2（2026-11-15）
 
 ### 足したこと

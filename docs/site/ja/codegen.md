@@ -269,6 +269,12 @@ public class Post extends Table {
 
 列の一覧は**生成時に確定**します（実行時にリフレクションしません）。
 
+型付きアクセサの `setInsertSqlData(builder, req)`・`setUpdateSqlData(builder, req)` は、要求（`req`）にある列を
+`value` / `set` に入れます。**主キーと作成・更新・削除の日時（`created_at`・`updated_at`・`deleted_at`）は、
+登録でも更新でも要求に入っていても入れません**（更新で外すのは 3.0.3 から）。日時や論理削除は
+`builder.set(Post.updated_at, Dsl.now())` のように明示して入れてください（その値はそのまま残ります）。
+ほかに入れさせない列は、最後の引数 `excludeColumns` に並べます。
+
 > [!WARN]
 > **生成先のディレクトリは毎回まるごと作り直します。**
 > `db/<データソース>/` の下に手で書いたファイルを置くと、**次の `codegen` で消えます。**
