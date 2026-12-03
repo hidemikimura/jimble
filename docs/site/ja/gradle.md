@@ -18,9 +18,9 @@ order: 2
 ```kotlin
 plugins {
 	application
-	id("io.jimble.jte") version "3.0.2"
-	id("io.jimble.run") version "3.0.2"
-	id("io.jimble.db")  version "3.0.2"
+	id("io.jimble.jte") version "3.0.3"
+	id("io.jimble.run") version "3.0.3"
+	id("io.jimble.db")  version "3.0.3"
 }
 ```
 
@@ -65,9 +65,9 @@ rootProject.name = "memo"
 // build.gradle.kts
 plugins {
 	application
-	id("io.jimble.jte") version "3.0.2"   // src/main/jte を使うなら
-	id("io.jimble.run") version "3.0.2"   // ホットリロードを使うなら
-	id("io.jimble.db")  version "3.0.2"   // DB を使うなら
+	id("io.jimble.jte") version "3.0.3"   // src/main/jte を使うなら
+	id("io.jimble.run") version "3.0.3"   // ホットリロードを使うなら
+	id("io.jimble.db")  version "3.0.3"   // DB を使うなら
 }
 
 repositories {
@@ -83,7 +83,7 @@ java {
 }
 
 dependencies {
-	implementation("io.jimble:jimble-web:3.0.2")
+	implementation("io.jimble:jimble-web:3.0.3")
 
 	testImplementation(platform("org.junit:junit-bom:5.11.4"))
 	testImplementation("org.junit.jupiter:junit-jupiter")
@@ -117,7 +117,7 @@ jimbleRun {
 >
 > ```
 > Dependency resolution is looking for a library compatible with JVM runtime version 21,
-> but 'io.jimble:jimble-web:3.0.2' is only compatible with JVM runtime version 25 or newer
+> but 'io.jimble:jimble-web:3.0.3' is only compatible with JVM runtime version 25 or newer
 > ```
 
 ## どれを依存に足すか

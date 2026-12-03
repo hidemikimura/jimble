@@ -4,7 +4,7 @@
 
 ---
 
-## 3.0.3（未リリース）
+## 3.0.3（2026-12-03）
 
 ### 上げる前に見るところ
 
@@ -17,6 +17,16 @@
 | | |
 |---|---|
 | **生成コードの `setUpdateSqlData` に要求の本文を渡すと、本文に日時の列を入れるだけで、その行の作成・更新・削除の日時を好きな値に書き換えられました** | `setUpdateSqlData(builder, req)` は主キーと `excludeColumns` で渡した列だけを外し、`created_at`・`updated_at`・`deleted_at` は要求にあれば SET に入れていました。外から来た本文をそのまま渡すと、`deleted_at` を入れるだけでアプリの削除の手続きを通らずに論理削除でき、`created_at`・`updated_at` も書き換えられました。登録（`setInsertSqlData`）と同じく、この 3 列は要求に入っていても入れません。`excludeColumns` はこれまでどおり効きます |
+
+### 依存
+
+| | |
+|---|---|
+| **Helidon 4.5.6 → 4.5.7（jimble-web）** | jimble-web が使う HTTP サーバーです（webserver・websocket・multipart・gzip・logging-jul）。jimble の使い方に変わりはありません。詳しくは [Helidon 4.5.7 の CHANGELOG](https://github.com/helidon-io/helidon/blob/4.5.7/CHANGELOG.md) |
+| **logback 1.6.6 → 1.6.8** | logback の `JsonEncoder` の出力の形が変わりましたが、jimble の JSON のログ（`io.jimble.util.log.encoder.LogbackJsonEncoder`）は自前の encoder なので出力は変わりません。アプリの `logback.xml` で logback の `ch.qos.logback.classic.encoder.JsonEncoder` を使っているなら、null が `"null"` ではなく `null`、数と真偽値の引数が JSON の数と真偽値で出るようになります。`<propertiesConfigurator>` の `scan` が上の `<configuration>` の `scan` より優先されるようになりました |
+| **Agroal 3.2.1 → 3.3（jimble-db）** | DB の接続プールです。作りかけの接続を待つあいだに CPU を回し続けない・古くなったプールを見つけたときの接続の作り直しに上限を付ける、などの直しが入っています。jimble の DB の設定は変わりません |
+| **FastCSV 4.4.0 → 4.4.1（jimble-util）** | 例外のメッセージの制御文字をエスケープする・閉じていない引用の最後のエスケープの引用符を落とさない、の直しです |
+| **Gradle 9.9.0 → 9.9.2・actions/setup-java 6.2.0 → 6.3.0** | jimble 自身のビルドだけに使うもので、使う側には届きません |
 
 ---
 
