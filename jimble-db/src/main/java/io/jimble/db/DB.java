@@ -991,6 +991,42 @@ public class DB implements Closeable, AutoCloseable {
 	}
 
 	/**
+	 * キーセット（カーソル）方式で 1 ページ引く（3.1.0）
+	 *
+	 * <pre>
+	 * static final Keyset NEWEST = Keyset.of(Product.created_at.desc(), Product.id.desc());
+	 *
+	 * KeysetPage page = db.selectKeyset(
+	 *     SQL.select().from(Product.instance()).where(Product.shop_id.eq(shopId)),
+	 *     NEWEST, cursor, 20);
+	 * </pre>
+	 *
+	 * <p>
+	 * {@code LIMIT / OFFSET} と違い、後ろのページでも遅くならない。
+	 * 次があるかは 1 件多く引いて確かめる（件数の SQL は投げない）。決まりは {@link Keyset} を見る。
+	 * </p>
+	 *
+	 * @param builder	条件（ORDER BY / LIMIT / OFFSET / paging は書かない。書き換えない）
+	 * @param keyset	並び
+	 * @param cursor	画面から来たカーソル（1 ページ目は null か空。読めなければ 1 ページ目）
+	 * @param per		1 ページの件数（0 以下なら既定、{@code paging.max_per} まで）
+	 * @return	ページ
+	 * @throws SqlBuildException		ビルダーに並びや件数が書いてある・キーに主キーが無いとき
+	 * @throws IllegalStateException	{@code paging.cursor_secret} が無いとき
+	 * @throws SqlExecuteException		読めなかったとき
+	 */
+	@CheckReturnValue
+	public KeysetPage selectKeyset (SelectBuilder builder, Keyset keyset, String cursor, long per) {
+
+		if (keyset == null) {
+			throw new SqlBuildException("selectKeyset の並び（Keyset）が null です");
+		}
+
+		return keyset.fetch(builder, cursor, per, this::selectList);
+
+	}
+
+	/**
 	 * 複数件取得する（値を入れた template。3.0.0）
 	 *
 	 * <p>結果の形と失敗の扱いは {@link #selectList(SelectBuilder)} と同じ。</p>

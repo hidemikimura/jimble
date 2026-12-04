@@ -1,6 +1,6 @@
 ---
 name: jimble-db-select
-description: jimble の SQL ビルダーで行を引くときに使う。select（Optional）と selectList、where の重ね方と NULL の比較、OR と括弧（Dsl.anyOf・a.or(b).and(c) の読み方）、in と空のリスト、1つの値の場所にリストを渡さない、結合と on、インデックスのヒント（MySQL）、ページング、カーソル（selectListWithFetcher）の閉じ方、形の決まった SELECT を値だけ差し替えて使い回す（SQL.template・Dsl.param・bind）を含む。
+description: jimble の SQL ビルダーで行を引くときに使う。select（Optional）と selectList、where の重ね方と NULL の比較、OR と括弧（Dsl.anyOf・a.or(b).and(c) の読み方）、in と空のリスト、1つの値の場所にリストを渡さない、結合と on、インデックスのヒント（MySQL）、ページング、キーセット（カーソル）方式のページング（selectKeyset・次があるか）、DB のカーソル（selectListWithFetcher）の閉じ方、形の決まった SELECT を値だけ差し替えて使い回す（SQL.template・Dsl.param・bind）を含む。
 ---
 
 # jimble の DB で引く
@@ -99,7 +99,15 @@ List<Data> posts    = db.selectListCached(POSTS_IN.bind("ids", ids));
 
 **ページングのページ番号は、開始位置があふれない数までに抑える**（2.2.4。`?page=9223372036854775807` でも `start()` は負にならない）。
 
-**`selectListWithFetcher`（カーソル）は、読み終わったら `db.close()` も呼ぶ。**
+**大きい一覧は `db.selectKeyset(builder, Keyset.of(列.desc(), 主キー.desc()), cursor, per)`**（キーセット。3.1.0）。
+`OFFSET` と違い後ろのページでも遅くならない。結果の `KeysetPage` は `list`・`hasNext`・`nextCursor`・`hasPrevious`・`previousCursor` を持ち、
+`context.response().put("page", page)` でそのまま JSON になる。総件数とページ番号は無い。
+- **キーに主キーを必ず入れる**（無いと `SqlBuildException`）。NULL になれる列・浮動小数の列はキーにできない
+- **子の表との 1 対多の結合をしない**（境目で子の行がこぼれる。多対 1 はよい）
+- **ビルダーに `orderBy` / `limit` / `offset` / `paging` を書かない**（`SqlBuildException`）
+- **`paging.cursor_secret` が要る**（無いと `IllegalStateException`）。読めないカーソルは例外にせず 1 ページ目＋`invalidCursor() == true`
+
+**`selectListWithFetcher`（DB のカーソル）は、読み終わったら `db.close()` も呼ぶ。**
 ふつうの SQL は1文ごとにコネクションを返すので閉じ忘れても漏れないが、
 カーソルとトランザクション中は**握ったまま**。長いバッチでは `KeyPagingReader` を使う（`jimble-batch-write`）。
 

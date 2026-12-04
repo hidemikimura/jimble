@@ -242,6 +242,7 @@ so the SELECT list, ORDER BY and LIMIT have no effect on it.
 > [!NOTE]
 > **There are no "has next" / "has previous" methods.**
 > Decide with `page() > 1` and `page() < maxPage()`.
+> If later pages of a large list are slow, use keyset pagination (`db.selectKeyset`), which returns "has next" without counting. See [SQL DSL](./sql).
 
 ### It rides on the response
 

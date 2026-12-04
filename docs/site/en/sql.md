@@ -369,6 +369,77 @@ long total = db.select(POSTS_COUNT.bind("site", siteId)).map(d -> d.getLong("cnt
 - A template does not count rows (`selectListWithRowCount` does not take a template). Build a separate count template
 - A marker in `offset` with no `limit` is a `SqlBuildException` from `SQL.template(...)` (with a builder too, `OFFSET` is only written when there is a `LIMIT`)
 
+## Keyset pagination (`selectKeyset`, 3.1.0)
+
+Paging with `limit` / `offset` **gets slower the further you go.** `OFFSET 100000` reads the 100,000 skipped rows every time.
+For large lists, "load more" buttons and infinite scroll, use keyset pagination: it fetches the rows **after the last row's key of the previous page** with a WHERE.
+With an index in the same order, every page is equally fast.
+
+```java
+// Keep the ordering in a constant (cursors are bound to it)
+static final Keyset NEWEST = Keyset.of(Post.created_at.desc(), Post.id.desc());
+
+KeysetPage page = db.selectKeyset(
+	SQL.select().from(Post.instance()).where(Post.site_id.eq(siteId)),   // no ORDER BY / LIMIT
+	NEWEST,
+	context.request().bodyQuery().getString("cursor"),                    // null for the first page
+	20);
+
+context.response().put("page", page);
+```
+
+The response looks like this. The screen just puts `nextCursor` / `previousCursor` into the next request's `?cursor=`.
+
+```json
+{
+  "page": { "list": [ ... ], "hasNext": true, "hasPrevious": true,
+            "nextCursor": "1.n.t…~…", "previousCursor": "1.p.t…~…", "invalidCursor": false }
+}
+```
+
+| | |
+| --- | --- |
+| `list()` | Rows of this page (in screen order, also after going back) |
+| `hasNext()` / `nextCursor()` | Whether there is a next page / the cursor for "next" (`null` if none) |
+| `hasPrevious()` / `previousCursor()` | Whether there is a previous page / the cursor for "previous" (`null` if none) |
+| `invalidCursor()` | Whether the given cursor could not be read (the first page was returned instead) |
+
+**Whether there is a next page is found by fetching one extra row** (`LIMIT 21`). No count query is sent.
+In exchange, **there is no total count, no last page number, and no jumping to a page number.** Use `paging` for screens that need them.
+
+### Setting the key
+
+A cursor is the key values with a signature. **Without a key you get an `IllegalStateException`.**
+
+```hocon
+paging {
+  cursor_secret = ${?PAGING_CURSOR_SECRET}          # an unguessable value, 32+ characters
+  # cursor_previous_secrets = [${?PAGING_CURSOR_OLD}]   # also accept the old key while rotating
+}
+```
+
+- **The content is not hidden.** The key values (dates, ids) can be read from a cursor. Do not use values you need to hide as keys
+- A tampered cursor, a cursor for another ordering, or one made with a removed old key **does not throw: the first page is returned** and `invalidCursor()` is `true` (the same as treating `?page=abc` as page 1)
+- `per` is capped at `paging.max_per` (default 200). 0 or less means 10
+
+### Rules for keys
+
+> [!TRAP]
+> **Always include the primary key.** With only `Keyset.of(Post.created_at.desc())`, rows with the same timestamp are skipped or shown twice at page boundaries.
+> Add the primary key last (`created_at DESC, id DESC`). Without it, `selectKeyset` refuses with a `SqlBuildException`.
+
+- **Nullable columns cannot be keys** (`SqlBuildException` from `Keyset.of`). NULL cannot be compared, so those rows would silently disappear. Floating-point (FLOAT / DOUBLE) columns are refused too
+- **Do not join a child table one-to-many** (posts with their comments, for example). The same primary key appears on many rows, so child rows are lost at page boundaries. Many-to-one joins (posts with their author) are fine
+- Do not use long string columns as keys. A cursor over 2048 characters is an `IllegalStateException`
+- **`orderBy` / `limit` / `offset` / `paging` on the builder is a `SqlBuildException`.** The ordering comes from `Keyset.of` and the size from `per`
+- Ascending and descending can be mixed (`Keyset.of(Post.pinned.desc(), Post.id.asc())`)
+- For speed you need **an index on the WHERE columns followed by the keys** (`(site_id, created_at, id)` above)
+- Include the key columns in the `SELECT` (otherwise `IllegalStateException`)
+
+> [!NOTE]
+> When going back and the earlier rows were deleted so the page is not full, the first page is fetched again and returned.
+> When going forward and every row after the cursor was deleted, an empty page with `hasPrevious() = true` is returned (show a "back to start" link).
+
 ## Product differences to watch
 
 **Where the name is the same but the meaning is not**, the DSL lines them up.

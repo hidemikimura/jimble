@@ -60,6 +60,28 @@ public class OrderByQuery implements IOrderBy {
 	}
 
 	/**
+	 * 並べる対象（キーセットのページングがキーの列を知るのに使う。3.1.0）
+	 *
+	 * @return	並べる対象
+	 */
+	public ISelect select () {
+
+		return this.select;
+
+	}
+
+	/**
+	 * 降順か（3.1.0）
+	 *
+	 * @return	DESC なら true
+	 */
+	public boolean isDescending () {
+
+		return "DESC".equals(this.order);
+
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	@Override
