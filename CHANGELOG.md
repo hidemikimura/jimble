@@ -4,6 +4,18 @@
 
 ---
 
+## 3.1.0（未リリース）
+
+### 足したこと
+
+| | |
+|---|---|
+| **キーセット（カーソル）方式のページングを足しました** | `db.selectKeyset(builder, Keyset.of(Post.created_at.desc(), Post.id.desc()), cursor, per)` で 1 ページ引きます。`LIMIT / OFFSET` は後ろのページほど読み飛ばす行が増えて遅くなりますが、こちらは前のページの最後の行のキーより後ろを WHERE で引くので、並びのインデックスがあれば何ページ目でも同じ速さです。結果の `KeysetPage` は `list()`・`hasNext()`・`nextCursor()`・`hasPrevious()`・`previousCursor()`・`invalidCursor()` を持ち、`context.response().put("page", page)` でそのまま JSON になります。次があるかは 1 件多く引いて確かめるので、件数の SQL は投げません（総件数とページ番号はありません）。前へ戻るときは並びを逆にして引き、画面の順に戻します |
+| **カーソルには署名が要ります（`paging.cursor_secret`）** | カーソルはキーの値に HMAC-SHA256 で署名した、URL にそのまま載る文字列です。署名は並びにも結びつくので、別の一覧のカーソルは通りません。書き換えられた・別の並びの・外した古い鍵のカーソルは例外にせず 1 ページ目を返し、`invalidCursor()` が `true` になります。鍵の入れ替えには `paging.cursor_previous_secrets` を使います。鍵が無いまま `selectKeyset` を呼ぶと `IllegalStateException` です。中身は暗号化しないので、キーの値はカーソルから読めます |
+| **キーの決まりを確かめます** | キーにメインテーブルの主キーが無い、NULL になれる列がある、ビルダーに `orderBy` / `limit` / `offset` / `paging` がある、のどれも `SqlBuildException` です（境目で行がこぼれる・NULL の行が抜け落ちる・並びが二重になるのを防ぐため） |
+
+---
+
 ## 3.0.4（2026-12-03）
 
 ### 上げる前に見るところ

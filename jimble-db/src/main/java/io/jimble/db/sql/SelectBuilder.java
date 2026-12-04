@@ -475,6 +475,17 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	}
 
 	/**
+	 * ORDER BY を書いているか（キーセットのページングが、並びの二重指定を断るのに使う。3.1.0）
+	 *
+	 * @return	書いていれば true
+	 */
+	boolean hasOrderBy () {
+
+		return !orderByList.isEmpty();
+
+	}
+
+	/**
 	 * ORDER BY句
 	 *
 	 * @param data data JSON { order: { table_name: { column_name: asc | desc } } }

@@ -368,6 +368,77 @@ long total = db.select(POSTS_COUNT.bind("site", siteId)).map(d -> d.getLong("cnt
 - 件数は template では数えません（`selectListWithRowCount` は template を受けません）。件数の template を別に作ります
 - `offset` だけに印を置いて `limit` が無いと、`SQL.template(...)` で `SqlBuildException` です（今のビルダーでも、`LIMIT` が無いと `OFFSET` は SQL に出ません）
 
+## キーセットでページングする（`selectKeyset`。3.1.0）
+
+`limit` / `offset` のページングは、**後ろのページほど遅くなります。**`OFFSET 100000` は読み飛ばす 10 万行を毎回読むからです。
+大きい一覧や「もっと見る」・無限スクロールには、**前のページの最後の行のキーより後ろ**を WHERE で引くキーセット方式を使います。
+並びと同じインデックスがあれば、何ページ目でも同じ速さです。
+
+```java
+// 並びは定数にしておく（カーソルはこの並びに結びつく）
+static final Keyset NEWEST = Keyset.of(Post.created_at.desc(), Post.id.desc());
+
+KeysetPage page = db.selectKeyset(
+	SQL.select().from(Post.instance()).where(Post.site_id.eq(siteId)),   // ORDER BY / LIMIT は書かない
+	NEWEST,
+	context.request().bodyQuery().getString("cursor"),                    // 1 ページ目は null
+	20);
+
+context.response().put("page", page);
+```
+
+レスポンスはこうなります。画面は `nextCursor` / `previousCursor` を次のリクエストの `?cursor=` に付けるだけです。
+
+```json
+{
+  "page": { "list": [ ... ], "hasNext": true, "hasPrevious": true,
+            "nextCursor": "1.n.t…~…", "previousCursor": "1.p.t…~…", "invalidCursor": false }
+}
+```
+
+| | |
+| --- | --- |
+| `list()` | このページの行（前へ戻ったときも画面の順） |
+| `hasNext()` / `nextCursor()` | 次のページがあるか / 「次へ」のカーソル（無ければ `null`） |
+| `hasPrevious()` / `previousCursor()` | 前のページがあるか / 「前へ」のカーソル（無ければ `null`） |
+| `invalidCursor()` | 渡したカーソルが読めなかったか（そのときは 1 ページ目を返しています） |
+
+**次があるかは 1 件多く引いて確かめます**（`LIMIT 21`）。件数を数える SQL は投げません。
+その代わり、**総件数・最終ページ番号・ページ番号で飛ぶことはできません。**それが要る画面は `paging` を使います。
+
+### 鍵を設定する
+
+カーソルはキーの値に署名した文字列です。**鍵が無いと `IllegalStateException` です。**
+
+```hocon
+paging {
+  cursor_secret = ${?PAGING_CURSOR_SECRET}          # 32 文字以上の推測できない値
+  # cursor_previous_secrets = [${?PAGING_CURSOR_OLD}]   # 鍵を入れ替える間だけ、古い鍵も読む
+}
+```
+
+- **中身は隠れません。**カーソルからキーの値（日時や id）は読めます。隠したい値はキーにしないでください
+- 書き換えられたカーソル、別の並びのカーソル、外した古い鍵で作ったカーソルは、**例外にせず 1 ページ目を返し**、`invalidCursor()` が `true` になります（`?page=abc` を 1 ページ目にするのと同じ扱い）
+- 件数は `paging.max_per`（既定 200）までに丸めます。0 以下なら 10 件です
+
+### キーの決まり
+
+> [!TRAP]
+> **キーには主キーを必ず入れます。**`Keyset.of(Post.created_at.desc())` だけだと、同じ日時の行がページの境目でこぼれるか、二重に出ます。
+> 最後に主キーを足してください（`created_at DESC, id DESC`）。主キーが無いと `selectKeyset` が `SqlBuildException` で断ります。
+
+- **NULL になれる列はキーにできません**（`Keyset.of` で `SqlBuildException`）。NULL の行は大小を比べられず、黙って抜け落ちます。浮動小数（FLOAT / DOUBLE）の列も同じく断ります
+- **子の表との 1 対多の結合（記事にコメントを付けるなど）はしないでください。**同じ主キーが何行にも出るので、ページの境目で子の行がこぼれます。多対 1 の結合（記事に書き手を付けるなど）は問題ありません
+- 長い文字列の列はキーにしないでください。カーソルが 2048 文字を超えると `IllegalStateException` です
+- **ビルダーに `orderBy` / `limit` / `offset` / `paging` を書くと `SqlBuildException` です。**並びは `Keyset.of`、件数は `per` で決めます
+- 昇順と降順は混ぜられます（`Keyset.of(Post.pinned.desc(), Post.id.asc())`）
+- 速さには、**WHERE の列とキーを並べたインデックス**が要ります（上の例なら `(site_id, created_at, id)`）
+- 結果の `SELECT` にキーの列を含めてください（無いと `IllegalStateException`）
+
+> [!NOTE]
+> 前へ戻ったとき、その前の行が消されていて 1 ページに満たなければ、1 ページ目を引き直して返します。
+> 次へ進んだ先の行がすべて消されていたときは、空のページに `hasPrevious() = true` を付けて返します（「最初へ」を出してください）。
+
 ## 製品の違いで気をつけること
 
 **名前が同じでも意味が違う**ものは DSL が揃えます。
