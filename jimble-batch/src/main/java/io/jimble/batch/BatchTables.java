@@ -112,6 +112,16 @@ public final class BatchTables {
 			.mysql("alter table `batch_master` add column fire_count int default 0 not null comment 'cron の最後の回で走らせた数'")
 			.postgresql("alter table batch_master add column fire_count int default 0 not null");
 
+		/*
+		 * nothing にする前の状態（enable / disable）。
+		 * 古い版の起動で nothing になった行を、登録した版の sync が元の状態へ戻すために残す。
+		 * nothing でない行では null
+		 */
+		dbVersion.add(4)
+			.addsColumn("status_before_nothing")
+			.mysql("alter table `batch_master` add column status_before_nothing varchar(200) null comment 'nothing にする前のステータス'")
+			.postgresql("alter table batch_master add column status_before_nothing varchar(200) null");
+
 		dbVersion.apply(db);
 
 	}

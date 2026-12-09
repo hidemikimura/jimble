@@ -70,9 +70,12 @@ BatchRegistry.sync(DBUtil.getMainDB());        // ← 登録が全部済んで�
 > **スケジューラが何も回さなくなる。**例外も警告も出ない。
 > **バッチを持たないアプリは `sync()` を呼ばない。**
 >
-> **一度 `nothing` になった行は、登録を直して `sync()` し直しても `enable` に戻らない。**
-> `sync()` が既にある行で書き換えるのは `name` と `default_*` などだけで、`status` は触らない。
-> 管理画面の有効・無効も `nothing` の行は変えられない。**SQL で `status = 'enable'` に戻す。**
+> **`nothing` になった行は、登録した版で `sync()` すると元の状態に戻る（3.1.1）。**
+> 新旧の版が同時に動くリリース・版を戻したときに、古い版（そのバッチを登録していない版）の起動で `nothing` になる。
+> 戻す先は `nothing` にする前の状態（`status_before_nothing` 列）で、**無効にしていたバッチは無効のまま戻る**。
+> 前の状態が分からない行（3.1.0 までに `nothing` になった行）は `enable` に戻り、WARN が出る。
+> `enable` / `disable` の行の `status` は `sync()` で変わらない。
+> **3.1.0 までは戻らなかった**（`sync()` の upsert が `status` を書かない）。手で戻すなら SQL で `status = 'enable'`。
 
 > **コードの `cron()` / `allowConcurrentExecutionCount()` / `defaultBatchSettings()` が効くのは、最初に行を作ったときだけ。**
 > あとで書き換えても変わるのは `default_cron` などの `default_*` 列で、動くときに見る

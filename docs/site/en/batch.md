@@ -29,7 +29,60 @@ BatchRegistry.sync(DBUtil.getMainDB());
 ```
 
 `sync` sets `status = nothing` on the rows for **batches that are gone from the
-code** (the row stays, so the history is still reachable).
+code** (the row stays, so the history is still reachable). A `nothing` row is not
+shown in the batch manager and the scheduler does not run it.
+
+**If a registered batch's row is `nothing`, `sync` puts it back to its earlier
+state (`enable` or `disable`)** (since 3.1.1). `sync` does not change the
+`status` of `enable` and `disable` rows (a batch you disabled in the manager is
+never re-enabled by `sync`).
+
+### An older version marks it `nothing`; the newer version brings it back
+
+The newer version (which registers batch X) and an older version (which does
+not) sometimes both start against the same DB:
+
+- a release where old and new versions run side by side
+- a rollback
+- deploying an old branch to a test environment
+
+The older version's `sync` sets X to `nothing`. When the newer version starts
+again, its `sync` brings X back.
+
+| Step | X's `status` |
+|---|---|
+| Newer version starts | `enable` |
+| X is disabled in the manager | `disable` |
+| Older version starts | `nothing` (the earlier state `disable` is kept in `status_before_nothing`) |
+| Newer version starts | `disable` (back to the earlier state) |
+
+Up to 3.1.0 it was not brought back: X stayed stopped and vanished from the
+manager without a word (the upsert in `sync` does not write `status`).
+
+#### Why "the state before `nothing`"
+
+We also considered always going back to `enable`, and always going back to
+`disable` with a WARN.
+
+- **Always `enable`**: a batch you disabled in the manager comes back on just
+  because an older and a newer version started in turn
+- **Always `disable`**: a newly added batch stops without anyone noticing — the
+  same problem in another form
+- **The earlier state (chosen)**: needs one more column in `batch_master`
+  (`status_before_nothing`), which `BatchTables.install` adds to existing tables
+  at startup. Disabled batches come back disabled, enabled ones enabled
+
+`status_before_nothing` is written when a row is set to `nothing` (by `sync`),
+on every `sync` for registered rows, and when the manager switches a batch on
+or off. **Even when jimble 3.1.0 or older (which does not write this column)
+sets a row to `nothing` on the same DB**, the row goes back to the state the
+newer version last recorded.
+
+> [!NOTE]
+> **A row whose earlier state is unknown goes back to `enable`, with a WARN.**
+> These are rows that were already `nothing` before you upgraded to 3.1.1 (the
+> column did not exist yet). If you had disabled that batch, check the log and
+> disable it again in the manager.
 
 > [!WARNING]
 > **Register everything before you call `sync`.**

@@ -91,6 +91,7 @@ class BatchMasterUpgradeIntegrationTest {
 			db.execute("alter table batch_master drop column last_fired_at");
 		}
 		db.execute("alter table batch_master drop column fire_count");
+		db.execute("alter table batch_master drop column status_before_nothing");
 		db.execute(db.dialect().setTableCommentSql("batch_master", "バッチマスタ:" + commentVersion));
 
 		// DBVersion は DB ごとに表のコメントを1回だけ読むので、外から書き換えたら読み直す
@@ -144,6 +145,7 @@ class BatchMasterUpgradeIntegrationTest {
 
 		assertTrue(hasColumn("last_fired_at"), "last_fired_at が足されていない");
 		assertTrue(hasColumn("fire_count"), "fire_count が足されていない");
+		assertTrue(hasColumn("status_before_nothing"), "status_before_nothing が足されていない");
 		assertEquals("バッチマスタ:6", comment(), "コメントの版を下げた");
 
 		assertClaimOnce(1_000);
@@ -153,6 +155,31 @@ class BatchMasterUpgradeIntegrationTest {
 		BatchTables.install(DBUtil.getMainDB());
 
 		assertClaimOnce(2_000);
+
+	}
+
+	@Test
+	@DisplayName("3.1.0 の表（バッチマスタ:3）に install で status_before_nothing が足され、nothing の行が sync で戻る")
+	void addsStatusBeforeNothingTo310Table () {
+
+		DB db = DBUtil.getMainDB();
+
+		db.execute("alter table batch_master drop column status_before_nothing");
+		db.execute(db.dialect().setTableCommentSql("batch_master", "バッチマスタ:3"));
+		DBVersion.reload(db);
+
+		// 3.1.0 のまま、古い版の起動で nothing になった行
+		db.update("UPDATE batch_master SET status = 'nothing' WHERE class_name = ?", UpgradeBatch.class.getName());
+
+		BatchTables.install(db);
+
+		assertTrue(hasColumn("status_before_nothing"), "status_before_nothing が足されていない");
+		assertEquals("バッチマスタ:4", comment());
+
+		BatchRegistry.sync(db);
+
+		assertEquals("enable", db.select("SELECT status FROM batch_master WHERE class_name = ?", UpgradeBatch.class.getName())
+			.orElseThrow().getString("status"), "版を上げて起動しても nothing のまま");
 
 	}
 
@@ -168,7 +195,8 @@ class BatchMasterUpgradeIntegrationTest {
 		BatchTables.install(DBUtil.getMainDB());
 
 		assertTrue(hasColumn("fire_count"), "fire_count が足されていない");
-		assertEquals("バッチマスタ:3", comment());
+		assertTrue(hasColumn("status_before_nothing"), "status_before_nothing が足されていない");
+		assertEquals("バッチマスタ:4", comment());
 
 		assertClaimOnce(3_000);
 
