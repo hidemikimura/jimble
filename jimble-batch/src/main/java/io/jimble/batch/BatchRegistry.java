@@ -4,12 +4,14 @@ import io.jimble.util.internal.Docs;
 import io.jimble.batch.status.BatchMasterStatus;
 import io.jimble.db.DB;
 import io.jimble.db.SqlExecuteException;
+import io.jimble.util.data.Data;
 import io.jimble.db.data.SQLParameterList;
 import io.jimble.db.dialect.Sqls;
 import io.jimble.util.log.Log;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -168,13 +170,117 @@ public final class BatchRegistry {
 			? ""
 			: "class_name NOT IN (%s) AND ".formatted(placeholders);
 
+		/*
+		 * status_before_nothing を先に書く。
+		 * MySQL は SET を左から順に当て、右辺は書き換えたあとの値を読む。
+		 * status を先に書くと、前の状態ではなく nothing が残る（PostgreSQL は順によらず元の値を読む）
+		 */
 		db.update("""
 				UPDATE batch_master SET
-					status = ?
+					status_before_nothing = status
+					, status = ?
 				WHERE
 					%sstatus <> ?
 			""".formatted(keep)
 			, params.toArray());
+
+	}
+
+	/**
+	 * 登録されているバッチの行を、{@code nothing} から元の状態へ戻す
+	 *
+	 * <p>
+	 * <b>古い版（そのバッチを登録していない版）が同じ DB で起動すると、行は {@code nothing} になる。</b>
+	 * 新旧の版が同時に動くリリース・版を戻したとき・古いブランチを検証の環境に出したときに起きる。
+	 * upsert は {@code status} を上書きしないので、ここで戻さないと、登録した版を起動し直しても
+	 * {@code nothing} のまま止まり、バッチ管理の画面からも消える。
+	 * </p>
+	 *
+	 * <p>
+	 * 戻す先は {@code status_before_nothing}（{@code nothing} にする前の状態）。
+	 * <b>人が無効にしたバッチは無効のまま戻る。</b>
+	 * 前の状態が分からない行（この列を足す前に {@code nothing} になった行）は {@code enable} に戻し、WARN を出す。
+	 * </p>
+	 *
+	 * <p>
+	 * 戻したあと、登録されている行の {@code status_before_nothing} を今の状態にそろえる。
+	 * <b>この列を書かない古い jimble が {@code nothing} にしても</b>、次の起動で正しい状態へ戻すため。
+	 * </p>
+	 *
+	 * @param db		DB
+	 * @param batches	登録されているバッチ（1件以上）
+	 */
+	private static void restoreRegistered (DB db, List<AbstractBatch> batches) {
+
+		List<Object> classNames = new ArrayList<>();
+
+		for (AbstractBatch batch : batches) {
+			classNames.add(batch.getClass().getName());
+		}
+
+		String in = String.join(", ", Collections.nCopies(classNames.size(), "?"));
+		String nothing = BatchMasterStatus.nothing.name();
+
+		List<Data> restoring = db.selectList("""
+				SELECT class_name, status_before_nothing
+				FROM batch_master
+				WHERE status = ? AND class_name IN (%s)
+			""".formatted(in)
+			, params(List.of(nothing), classNames));
+
+		for (Data row : restoring) {
+
+			String before = row.getStringOptional("status_before_nothing");
+
+			if (!BatchMasterStatus.enable.name().equals(before) && !BatchMasterStatus.disable.name().equals(before)) {
+				Log.warn("nothing になっていたバッチを enable に戻しました（前の状態が分からないため。無効にしていたなら、バッチ管理の画面で無効にし直してください）: %s"
+					.formatted(row.getString("class_name")));
+			} else {
+				Log.info("nothing になっていたバッチを %s に戻しました: %s".formatted(before, row.getString("class_name")));
+			}
+
+		}
+
+		if (!restoring.isEmpty()) {
+
+			/*
+			 * 前の状態が enable / disable のときだけそれに戻し、ほかは enable。
+			 * WHERE で nothing の行だけに絞るので、enable / disable の行には触らない
+			 */
+			db.update("""
+					UPDATE batch_master SET
+						status = CASE WHEN status_before_nothing = ? THEN ? ELSE ? END
+					WHERE status = ? AND class_name IN (%s)
+				""".formatted(in)
+				, params(List.of(BatchMasterStatus.disable.name(), BatchMasterStatus.disable.name()
+					, BatchMasterStatus.enable.name(), nothing), classNames));
+
+		}
+
+		db.update("""
+				UPDATE batch_master SET
+					status_before_nothing = status
+				WHERE
+					class_name IN (%s)
+					AND (status_before_nothing IS NULL OR status_before_nothing <> status)
+			""".formatted(in)
+			, classNames.toArray());
+
+	}
+
+	/**
+	 * 前に置く値とクラス名をつないで、SQL の引数にする
+	 *
+	 * @param head			前に置く値
+	 * @param classNames	クラス名
+	 * @return	引数
+	 */
+	private static Object[] params (List<Object> head, List<Object> classNames) {
+
+		List<Object> params = new ArrayList<>(head);
+		params.addAll(classNames);
+
+		return params.toArray();
 
 	}
 
@@ -235,6 +341,15 @@ public final class BatchRegistry {
 	 * <p>
 	 * <b>コードから消えたバッチは {@code nothing} にする。</b>行そのものは残すので、
 	 * 過去の履歴からたどれる。<b>1つも登録されていなければ、全部が消えたものとして扱う。</b>
+	 * </p>
+	 *
+	 * <p>
+	 * <b>登録されているバッチの行が {@code nothing} なら、元の状態（{@code enable} か {@code disable}）へ戻す</b>（3.1.1）。
+	 * 古い版（そのバッチを登録していない版）が同じ DB で起動すると、行は {@code nothing} になる
+	 * （新旧の版が同時に動くリリース・版を戻したとき）。戻す先は {@code nothing} にする前の状態
+	 * （{@code status_before_nothing} 列）で、<b>人が無効にしたバッチは無効のまま戻る</b>。
+	 * 前の状態が分からない行（3.1.0 までに {@code nothing} になった行）は {@code enable} に戻し、WARN を出す。
+	 * {@code enable} と {@code disable} の行の {@code status} は変えない。
 	 * </p>
 	 *
 	 * <p>
@@ -335,6 +450,7 @@ public final class BatchRegistry {
 				.formatted(ex.getMessage(), Docs.see("batch")), ex);
 		}
 
+		restoreRegistered(db, batches);
 		markDisappeared(db, batches);
 
 		return batches.size();

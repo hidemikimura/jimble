@@ -477,9 +477,13 @@ public final class BatchManagerController extends Controller {
 
 		}
 
-		// 失敗は例外（500）
-		int count = DBUtil.getMainDB().update("UPDATE batch_master SET status = ? WHERE class_name = ? AND status <> ?"
-			, status, className, BatchMasterStatus.nothing.name());
+		/*
+		 * status_before_nothing（nothing から戻すときの状態）もそろえる。
+		 * 列を書かない古い jimble が、次の sync より前にこの行を nothing にしても、無効にしたまま戻すため。
+		 * 失敗は例外（500）
+		 */
+		int count = DBUtil.getMainDB().update("UPDATE batch_master SET status = ?, status_before_nothing = ? WHERE class_name = ? AND status <> ?"
+			, status, status, className, BatchMasterStatus.nothing.name());
 
 		if (count <= 0) {
 			context.response().code(404).json("error", "バッチがありません");
