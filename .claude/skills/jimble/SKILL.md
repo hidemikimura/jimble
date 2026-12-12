@@ -21,7 +21,7 @@ Java 25 + Helidon の上に載る Web フレームワーク。**Spring ではな
 
 ```java
 import io.jimble.web.server.JimbleApp;      // アプリの親（起動は io.jimble.web.server.JimbleServer）
-import io.jimble.web.context.WebContext;    // ハンドラの引数。Context ではない
+import io.jimble.web.context.WebContext;    // ハンドラの引数
 import io.jimble.web.http.HttpException;
 import io.jimble.db.DuplicateKeyException; // 一意制約の違反。Spring の同名クラスではない
 import io.jimble.util.data.Data;
@@ -29,7 +29,7 @@ import io.jimble.util.conf.Conf;
 import io.jimble.util.log.Log;
 ```
 
-**ハンドラの引数は `WebContext`。**`Context`（`io.jimble.core.context.Context`）は別物で、バッチや MQ も含めた「一つの実行」のほう。
+**ハンドラの引数は `WebContext`。**`Context`（`io.jimble.core.context`）は別物で、バッチや MQ も含めた「一つの実行」。
 
 ## Spring の癖でよく間違えるところ
 
@@ -44,9 +44,9 @@ import io.jimble.util.log.Log;
 | `JpaRepository` / エンティティ | `SQL.select().from(Post.instance())`。テーブルクラスは codegen が作る |
 | `Optional<Post> findById(id)` | `db.select(...)` が **`Optional<Data>`**。無ければ `.orElseThrow(() -> new HttpException(404, "..."))` |
 | `DataAccessException` / Spring の `DuplicateKeyException` | `SqlExecuteException` / `DuplicateKeyException`（どちらも `io.jimble.db`。非検査） |
-| `@Valid` / `BindingResult` | `rules.validate(db, input);`（通らなければ 422 で止まる）。一覧が欲しいなら `rules.errors(db, input)` |
+| `@Valid` / `BindingResult` | `rules.validate(db, input);`（通らなければ 422）。一覧は `rules.errors(db, input)` |
 | `application.properties` | `application.conf`（HOCON）。時間と大きさは単位を書く（`5m` / `10MiB`） |
-| Spring Security の Bearer / JWT | `before(ApiToken.authenticate(...))` ＋ ルートに `attribute(ApiToken.ACCEPT, true)`（`jimble-web-api-token`） |
+| Spring Security の Bearer / JWT | `before(ApiToken.authenticate(...))` ＋ ルートに `ApiToken.ACCEPT`（`jimble-web-api-token`） |
 | `JavaMailSender` | `Mailer`（`io.jimble.util.mail`。MQ から送る形は `jimble-mq`） |
 
 ## 守っている5つの決めごと
@@ -56,8 +56,6 @@ import io.jimble.util.log.Log;
 3. **黙って間違えないこと** — 「静かに効かなくなる」状態を潰す
 4. **失敗は例外にする** — 戻り値で失敗を返さない（非検査の例外）。壊れ方はコンパイルエラーか例外だけ
 5. **一つの実行 = 一つの Context** — `ScopedValue` で渡す。`ThreadLocal` ではない
-
-**機能を足すか迷ったら、この5つで決まる。**
 
 ## どの skill を読むか
 
@@ -99,10 +97,9 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
   誤検知なら、その行か前の行に `// jimble-check:ignore J101` と書く
 - **アプリ固有の決まりは skill を直さず、プロジェクトの根の `AGENTS.md` に書く。**skill を直すと `jimbleSkills` で揃えられなくなる
 - jimble が出す例外や警告の多くには **`詳しく: https://jimble.io/ja/〜.md`** が付いている。そのページを取って読む
-- **非推奨（`[removal]` の警告）は書き換える。新しく書くコードで使わない**（置き換え先は `jimble-upgrade`）
-- **`@CheckReturnValue`（`io.jimble.util.annotation`）が付いたメソッドの戻り値は捨てない。**
-  値を返すだけのもの（`db.select(...)`・`db.begin()`・`rules.errors(...)`・`Column.as(...)`）で、捨てると何もしていない。
-  Error Prone と IntelliJ は捨てた行を指摘する
+- **非推奨の警告（`[removal]` / `deprecated`）が出るものは書き換える。新しく書くコードで使わない**（置き換え先は `jimble-upgrade`）
+- **`@CheckReturnValue` が付いたメソッドの戻り値は捨てない**（`db.select(...)`・`db.begin()`・`rules.errors(...)`・`Column.as(...)`。
+  値を返すだけで、捨てると何もしていない。Error Prone と IntelliJ が指摘する）
 
 ## 詳しいことは引く
 
@@ -114,5 +111,3 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 
 skill に無いもの：テンプレート（jte）は `view.md`、ログは `log.md`、HTTP クライアント・CSV・XML は `util.md`、
 よくある落とし穴は `pitfalls.md`、考え方の理由は `principles.md`。
-
-**版で挙動が変わることがある。**版を上げる・古い版のコードを直すときは `jimble-upgrade`。

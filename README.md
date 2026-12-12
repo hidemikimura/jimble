@@ -751,7 +751,7 @@ https://jimble.io/ja/<名前>.md          個別
 .claude/skills/jimble/SKILL.md          入口。原則・注釈もDIも無いこと・Spring の癖の対応表・skill の案内
 .claude/skills/jimble-db/SKILL.md       DB の入口（→ jimble-db-select / -data / -write / -tx / -migration / -config）
 .claude/skills/jimble-web/SKILL.md      Web の入口・ルーティング（→ jimble-web-input / -response / -session / -auth / …）
-.claude/skills/jimble-batch/SKILL.md    バッチと MQ の入口（→ jimble-batch-write / -run・jimble-mq / -mq-worker）
+.claude/skills/jimble-batch/SKILL.md    バッチと MQ の入口（→ jimble-batch-write / -chunk / -run・jimble-mq / -mq-worker）
 .claude/skills/jimble-config/SKILL.md   設定・jimble-json（JSON と型変換）・jimble-upgrade（版を上げる）
 ```
 

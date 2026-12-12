@@ -109,6 +109,6 @@ List<Data> posts    = db.selectListCached(POSTS_IN.bind("ids", ids));
 
 **`selectListWithFetcher`（DB のカーソル）は、読み終わったら `db.close()` も呼ぶ。**
 ふつうの SQL は1文ごとにコネクションを返すので閉じ忘れても漏れないが、
-カーソルとトランザクション中は**握ったまま**。長いバッチでは `KeyPagingReader` を使う（`jimble-batch-write`）。
+カーソルとトランザクション中は**握ったまま**。長いバッチでは `KeyPagingReader` を使う（`jimble-batch-chunk`）。
 
 詳しくは <https://jimble.io/ja/sql.md>。
