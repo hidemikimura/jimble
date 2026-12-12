@@ -63,6 +63,7 @@ final class Skeleton {
 		 */
 		, new Entry("skills/jimble/SKILL.md", ".claude/skills/jimble/SKILL.md")
 		, new Entry("skills/jimble-batch/SKILL.md", ".claude/skills/jimble-batch/SKILL.md")
+		, new Entry("skills/jimble-batch-chunk/SKILL.md", ".claude/skills/jimble-batch-chunk/SKILL.md")
 		, new Entry("skills/jimble-batch-run/SKILL.md", ".claude/skills/jimble-batch-run/SKILL.md")
 		, new Entry("skills/jimble-batch-write/SKILL.md", ".claude/skills/jimble-batch-write/SKILL.md")
 		, new Entry("skills/jimble-config/SKILL.md", ".claude/skills/jimble-config/SKILL.md")

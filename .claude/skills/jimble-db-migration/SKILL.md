@@ -35,8 +35,9 @@ Migration.install();                                  // 登録するだけ。�
 DBUtil.load(Conf.conf().config(), App.class);         // 流れるのはこの中。繋がらなければ例外で止まる
 ```
 
-- **`install()` の戻り値は「登録したか」。流れたかではない。**`false` になるのは
-  `migration.on_startup = false` のときと、**既定の `auto` でローカル（`isLocal()`）のとき**（手元は `./gradlew migrate` で当てる）。
+- **`install()` の戻り値は「登録したか」。流れたかではない。**`false` になるのは、起動時に当てるデータソースが1つも無いとき——
+  `migration.on_startup = false` か、**既定の `auto` でローカル（`isLocal()`）のとき**（手元は `./gradlew migrate` で当てる）で、
+  しかも `db.<名前>.migrate_on_startup = true` のデータソースが無いとき（あれば `true`）。
   `if (!Migration.install()) throw ...` と書くと、**手元でも**起動しなくなる。
   **`true` でもまだ1行も流れていない**
 - **`DBUtil.load(...)` のあとに呼ぶと流れない。**登録した処理はもう走り終わっている。WARN が1度出るだけで例外にはならない

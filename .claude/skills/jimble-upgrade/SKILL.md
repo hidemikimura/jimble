@@ -17,7 +17,7 @@ description: jimble の版を上げるとき・古い版（1.x など）のコ�
 `long id = db.insert(...)`、`Data row = db.select(...)` はコンパイルエラーになるので、そこは迷わない。
 2.2.2 以前から上げるときは、古い Cookie の署名が 2.5.2 から既定で読まれない（`jimble-web-session`）。
 
-## 非推奨（`[removal]` の警告）は書き換える
+## 非推奨（`[removal]` / `deprecated` の警告）は書き換える
 
 新しく書くコードで使わない。
 
@@ -54,6 +54,9 @@ description: jimble の版を上げるとき・古い版（1.x など）のコ�
   結果の列の読み方を SQL ごとに覚えるので、DDL はアプリのマイグレーションで流す（当てたら忘れる）。アプリの外で DDL を流したら起動し直す（`jimble-db-migration`）
 - **3.0.0 でロック・SQL 結果キャッシュ・流量制限のキーのハッシュが XXH3 に変わった。2.7.19 以前と同時に動かさない**（全台を止めてから上げる。並ぶと `DBLock` の排他が効かない）。
   上げたら `DBLock.create(db, キー)` を呼び直す（起動のたびに呼ぶ書き方なら不要）。SQL 結果キャッシュは 1 回全部外れ（`sql_cache.ttl = 0s` なら古いものが残るので消す）、流量制限は数え直しになる
+- **3.1.1 で `batch_master` に列 `status_before_nothing` が足される。**`BatchTables.install` を呼んでいれば起動時に足される（マイグレーションは要らない）。
+  **表を自分で作っているなら、上げる前に `varchar(200) null` で足す**（無いと `sync` が SQL エラーで起動を止める）。バッチ管理の画面（jimble-batch-manager）だけを先に上げるときも同じ。
+  上げると `nothing` の行は `enable` に戻り WARN が出る——**`nothing` になる前に無効にしていたバッチも `enable` に戻る**ので、WARN に出たもののうち止めておきたいものは画面で無効にし直す（`jimble-batch-write`）
 - codegen の出力が変わった版（2.2.4・2.5.4）は、上げたあと `codegenCheck` が差分を出したら `codegen` で作り直してコミットする（`jimble-db-migration`）
 - jooby_base から移した `batch_master` や MQ の表を使うなら 2.5.9 以上（`jimble-batch-run`）
 - `router.ignore_case` と `router.redirect_to_canonical` を両方使うなら 2.5.11 以上（`jimble-web`）

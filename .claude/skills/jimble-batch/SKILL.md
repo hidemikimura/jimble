@@ -1,6 +1,6 @@
 ---
 name: jimble-batch
-description: jimble でバッチか MQ を書くときに最初に使う。全体の決まり（注釈なし・走査なし・自分で登録する・失敗は例外）と、バッチを書く（jimble-batch-write）・入口とスケジューラ（jimble-batch-run）・MQ を書いて積む（jimble-mq）・MQ を回す（jimble-mq-worker）のどの skill を読むかの案内。
+description: jimble でバッチか MQ を書くときに最初に使う。全体の決まり（注釈なし・走査なし・自分で登録する・失敗は例外）と、バッチを書く（jimble-batch-write）・チャンク処理（jimble-batch-chunk）・入口とスケジューラ（jimble-batch-run）・MQ を書いて積む（jimble-mq）・MQ を回す（jimble-mq-worker）のどの skill を読むかの案内。
 ---
 
 # jimble のバッチと MQ
@@ -25,7 +25,8 @@ Spring Batch の `Job` / `Step` / `ItemReader` / `ItemWriter` でも、Quartz �
 
 | やること | skill |
 | --- | --- |
-| バッチを書く（`AbstractBatch`・設定・引数）・登録の順番（`sync()`）・中断・チャンク処理（`AbstractChunkBatch`・`KeyPagingReader`） | `jimble-batch-write` |
+| バッチを書く（`AbstractBatch`・設定・引数）・登録の順番（`sync()`）・中断 | `jimble-batch-write` |
+| 大量の行を分けて確定する（`AbstractChunkBatch`・`KeyPagingReader`・店の DB ごとに回す） | `jimble-batch-chunk` |
 | 入口の `main`・終了コード・環境（`-Djimble.env`）・cron の常駐スケジューラ（`DbScheduler`）・バッチのテーブル（`BatchTables`）・二重起動・バッチ管理画面 | `jimble-batch-run` |
 | MQ の Executor を書く・返し方・トランザクションの中で積む・時刻指定・メール送信・同じメッセージが2回来る | `jimble-mq` |
 | MQ を回す（ワーカーのバッチ・`DbScheduler`）・取り出し役とスレッド数・`running` の戻し・キューを置くデータソースを絞る・`mq.hint` | `jimble-mq-worker` |
