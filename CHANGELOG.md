@@ -13,6 +13,12 @@
 | **AI 向けの skill `jimble-batch-chunk` を足しました（`jimble-batch-write` から分けました）** | `jimble-batch-write` が 1 つ 8 KB の上限に近づいたので、チャンク処理（`AbstractChunkBatch`・`KeyPagingReader`・店の DB ごとに回す）の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（jimble が置いたままの `jimble-batch-write` は入れ替わり、`jimble-batch-chunk` が足されます） |
 | **skill の記述をいまのコードに合わせました** | `jimble-upgrade` に 3.1.1 で要る手当て（`batch_master` の列 `status_before_nothing`・無効にしていたバッチも `enable` に戻る）を足しました。`jimble-batch-write` の「前の状態が分からない行」の範囲と、`jimble-db-migration` の `Migration.install()` が `false` を返す条件（`migrate_on_startup = true` のデータソースがあれば `true`）を直しました |
 
+### 依存
+
+| | |
+|---|---|
+| **Helidon 4.5.7 → 4.5.8（jimble-web）** | jimble-web が使う HTTP サーバーです（webserver・websocket・multipart・gzip・logging-jul）。jimble の設定と既定は変わりません。jimble に関わりうる Helidon の変更は次のとおりです（jimble の本文の上限・413・multipart・圧縮のテストは、4.5.8 でも同じ結果です）。<br>・大きさを名乗らない（chunked）HTTP/1 の本文を、届いた分から渡すようになりました<br>・`Content-Encoding` で圧縮した本文が壊れているとき、Helidon が 400 にするようになりました<br>・HTTP/2 のリクエストのヘッダは、既定で 1,024 項目までです（`helidon-webserver-http2` を足しているアプリだけ。**足した `helidon-webserver-http2` の版も 4.5.8 にそろえてください**。合っていないと起動で `IllegalStateException` になります）<br>Helidon の OIDC・HTTP Digest 認証・静的ファイルのハンドラ・GraphQL の変更は、jimble が使っていないので届きません（jimble の `Oidc` は自前です）。詳しくは [Helidon 4.5.8 の CHANGELOG](https://github.com/helidon-io/helidon/blob/4.5.8/CHANGELOG.md) |
+
 ---
 
 ## 3.1.1（2026-12-09）
