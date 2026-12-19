@@ -105,5 +105,7 @@ Web・バッチ・スケジューラの**3つの入口が同じ `Bootstrap.load(
   （既定は無効。ユーザー名かパスワードが空だと組み込まず、エラーログだけ出る。Basic 認証は組み込み）
 - **書き換える API は `Content-Type: application/json` でしか受けない**（2.2.3。CSRF 対策。フォームは 415）。
   スクリプトから叩くなら JSON で送る。Basic 認証の失敗は `Lockout` で数え、超えると 429
+- **一覧（`/api/history`・`/api/master`）はカーソル型**（3.1.2）。`page` は読まず、総件数も返さない。
+  応答の `next` / `previous` を次の要求の `after` / `before` に渡す（`per` は 1〜100。外れると 400）
 
 詳しくは <https://jimble.io/ja/batch.md> / <https://jimble.io/ja/deploy.md> / <https://jimble.io/ja/config.md>（`batch.*`）。

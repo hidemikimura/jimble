@@ -335,3 +335,17 @@ batch_manager {
 ```
 
 **If the user name or password is empty, the screen is not mounted at all** (only an error is logged). It is never published without authentication.
+
+The history and batch lists use cursor paging (since 3.1.2). History is newest first and batches are in class-name order;
+you move with "previous" and "next". Later pages stay fast however much history piles up, and a batch that runs while
+the screen is open does not make the same row show up twice. In exchange, there are no page numbers and no total count.
+
+When you call the API from a script, pass `next` from the response (or `null` when there is none) as `after` in the
+next request, and `previous` as `before`.
+
+```json
+POST /jimble/batch/manager/api/history   {"per": 50, "after": 1234}
+→ {"rows": [...], "next": 1184, "previous": 1233}
+```
+
+`per` is 1 to 100 (20 when omitted); anything else is a 400. Pass only one of `after` and `before`.
