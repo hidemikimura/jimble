@@ -4,7 +4,7 @@
 
 ---
 
-## 3.2.0（未リリース）
+## 3.2.0（2026-12-19）
 
 ### 上げる前に見るところ
 
@@ -34,6 +34,10 @@
 | | |
 |---|---|
 | **Helidon 4.5.7 → 4.5.8（jimble-web）** | jimble-web が使う HTTP サーバーです（webserver・websocket・multipart・gzip・logging-jul）。jimble の設定と既定は変わりません。jimble に関わりうる Helidon の変更は次のとおりです（jimble の本文の上限・413・multipart・圧縮のテストは、4.5.8 でも同じ結果です）。<br>・大きさを名乗らない（chunked）HTTP/1 の本文を、届いた分から渡すようになりました<br>・`Content-Encoding` で圧縮した本文が壊れているとき、Helidon が 400 にするようになりました<br>・HTTP/2 のリクエストのヘッダは、既定で 1,024 項目までです（`helidon-webserver-http2` を足しているアプリだけ。**足した `helidon-webserver-http2` の版も 4.5.8 にそろえてください**。合っていないと起動で `IllegalStateException` になります）<br>Helidon の OIDC・HTTP Digest 認証・静的ファイルのハンドラ・GraphQL の変更は、jimble が使っていないので届きません（jimble の `Oidc` は自前です）。詳しくは [Helidon 4.5.8 の CHANGELOG](https://github.com/helidon-io/helidon/blob/4.5.8/CHANGELOG.md) |
+| **Tika 4.2.0 → 4.3.0（jimble-util）** | jimble が使う文字コードと種類の判定（tika-core・テキストの部品）です。jimble のテストはこの版で通っています |
+| **Redisson 4.8.0 → 4.9.0（jimble-db）** | Redis につなぐところ（ロック・キャッシュ・SQL 結果キャッシュ・セッション・流量制限）に使います。jimble の Redis の設定は変わりません |
+| **OpenTelemetry 1.68.0 → 1.69.0（jimble-otel）** | jimble の使い方（スパンを作って OTLP で送る）は変わりません |
+| **Gradle 9.9.3 → 9.9.4** | jimble 自身のビルドだけに使うもので、使う側には届きません |
 
 ---
 
