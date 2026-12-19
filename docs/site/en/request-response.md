@@ -33,6 +33,24 @@ versions (`getIntObject` and friends) or `isNull(key)`. See [Utilities](./util).
 instead of quietly becoming `0`. **Run user input through [validation](./validation) first.** Read it unchecked and the
 exception becomes a 500. The form that takes a default (`getInt("page", 1)`) returns the default only when the key is missing or blank.
 
+### The types of query and form values
+
+**Values in `bodyQuery()` and `bodyForm()` are lists, even when there is only one** (`?status=published` is `["published"]`, `?e=` is `[""]`).
+Keys are kept as sent (`a[]`, `b[0]`); only `bodyAll()` builds the nesting.
+`bodyAll()` takes a single value out as a string, keeps two or more values with the same name as a list `["a", "b"]`, and builds lists for `a[]=` and indexed keys.
+
+| Sent | `bodyQuery()` / `bodyForm()` | `bodyAll()` |
+| --- | --- | --- |
+| `?s=a` | `["a"]` | `"a"` |
+| `?s=a&s=b` | `["a", "b"]` | `["a", "b"]` |
+| `?e=` | `[""]` | `""` |
+| `?t[]=1` | key `t[]` holding `["1"]` | `t` holding `["1"]` |
+
+The getters read a list holding one value as that value (`getInt` and friends since 3.2.0; up to 3.1.1, `bodyQuery().getInt("page")` was a 500).
+**When the same name comes two or more times, `getString` quietly returns the first value, and `getInt` and friends throw `DataConversionException`.**
+For a field that takes one value, add `single()` to its rule ([validation](./validation)).
+**Do not take a value with `get(...)` and check `instanceof String`** — in `bodyQuery()` even an ordinary value is a list.
+
 **`Request` is not a `Data`.** You cannot read it like `context.request().getString("title")` (that is a compile error).
 Go through one of the methods in the table above (usually `bodyAll()`).
 

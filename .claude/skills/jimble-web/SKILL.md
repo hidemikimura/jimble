@@ -1,6 +1,6 @@
 ---
 name: jimble-web
-description: jimble の Web 層を書くときに最初に使う。ルートを並べる（初期化ブロック・コントローラの install）、フィルタと属性が「書いた場所」にしか効かないこと、大文字小文字と正規の URL、確定後にフィルタを足さないなどの全体の決まりと、入力（jimble-web-input）・返す/エラー/静的ファイル（jimble-web-response）・セッション/CSRF/Cookie（jimble-web-session）・ログインと認可（jimble-web-auth・jimble-web-auth-methods・jimble-web-api-token）・プロキシ/流量制限/ロボット対策/MCP（jimble-web-server）のどの skill を読むかの案内。
+description: jimble の Web 層を書くときに最初に使う。ルートを並べる（初期化ブロック・コントローラの install）、フィルタと属性が「書いた場所」にしか効かないこと、大文字小文字と正規の URL、確定後にフィルタを足さないなどの全体の決まりと、入力（jimble-web-input）・検査（jimble-web-validation）・返す/エラー/静的ファイル（jimble-web-response）・セッション/CSRF/Cookie（jimble-web-session）・ログインと認可（jimble-web-auth・jimble-web-auth-methods・jimble-web-api-token）・プロキシ/流量制限/ロボット対策/MCP（jimble-web-server）のどの skill を読むかの案内。
 ---
 
 # jimble の Web 層
@@ -127,7 +127,8 @@ if (context.route().route().attribute(NO_AUTH)) { return; }
 
 | やること | skill |
 | --- | --- |
-| 入力を読む（`bodyAll` など）・入れ子と上限・アップロード・検査（`ValidationRules`）・`paging()` | `jimble-web-input` |
+| 入力を読む（`bodyAll` など）・クエリの値の型・入れ子と上限・アップロード・`paging()` | `jimble-web-input` |
+| 検査（`ValidationRules`・422 の形・`required`・`single()`・`insertRequired`） | `jimble-web-validation` |
 | 返す（`json` / `view` / `redirect`・`send`・`outputStream`）・エラー（`error(...)`・例外とコード）・静的ファイル・SPA | `jimble-web-response` |
 | セッション（`save()`）・CSRF・Flash・Cookie の署名・`cookie.secure` | `jimble-web-session` |
 | ログインと認可（フィルタの順・`Auth` の属性・remember-me・締め出し・`Auth.REALM`・ロックアウト・パスワードのハッシュ） | `jimble-web-auth` |

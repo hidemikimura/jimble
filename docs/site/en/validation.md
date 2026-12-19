@@ -37,12 +37,19 @@ They run in the order you stacked them and **stop at the first failure** (one er
 | Character classes | `characterType(CharacterType[])` / `characterType(Character[])` / both |
 | Your own | `custom(IValidator)` |
 | Conditional | `insertRequired()` |
+| Number of values | `single()` (3.2.0) |
 
 > [!NOTE]
 > **Everything other than `empty()` lets empty through.**
 > `textLengthMax(100)` means "at most 100 characters, if there is a value";
 > an empty string or `null` is not an error. **Always write required as `empty()`.**
 > `empty()` also fails **when the key was not sent at all**.
+
+> [!NOTE]
+> **Rules check a list one element at a time.**
+> `?age=5&age=6` passes `integer()`, and then `getInt("age")` throws `DataConversionException` (500).
+> **Add `single()` to a field that takes one value** (3.2.0). It fails two or more values and nested values with a 422 (type `Single`).
+> A list holding one value (`["5"]`) passes, and so do empty and missing values (it does not make the field required).
 
 > [!NOTE]
 > **Format checks are matched against the whole value.**

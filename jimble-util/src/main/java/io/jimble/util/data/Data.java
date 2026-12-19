@@ -1060,17 +1060,40 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/*
 	 * 「ある」値を返す。キーが無い・null・空文字（前後の空白だけも）なら null。
+	 *
+	 * 1つの値（文字・数・真偽）だけのリストは、その値として見る（3.2.0）。
+	 * クエリとフォームの値は1つでもリストで届く（bodyQuery() の ?page=5 は ["5"]）。
+	 * getString は前から先頭の値を返していたが、数・真偽・日付・enum は
+	 * DataConversionException を投げ、bodyQuery().getInt("page") が 500 になっていた。
+	 * 2つ以上・空・入れ物の入ったリストは、これまでどおりそのまま（読めなければ例外）。
 	 */
 	private Object presentValue (String key) {
 
 		if (isNull(key)) {
 			return null;
 		}
-		Object value = get(key);
+		Object value = singleScalar(get(key));
+		if (value == null) {
+			return null;
+		}
 		if (value instanceof CharSequence text && text.toString().isBlank()) {
 			return null;
 		}
 		return value;
+
+	}
+
+	/*
+	 * 1つの値（文字・数・真偽）だけのリストなら、その値を返す。ほかはそのまま。
+	 */
+	private static Object singleScalar (Object value) {
+
+		if (!(value instanceof List<?> list) || list.size() != 1) {
+			return value;
+		}
+		Object only = list.getFirst();
+		boolean scalar = only instanceof CharSequence || only instanceof Number || only instanceof Boolean;
+		return scalar ? only : value;
 
 	}
 

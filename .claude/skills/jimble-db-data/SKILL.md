@@ -32,7 +32,7 @@ row.getData("comment");                       // 結合した側
 **取り出しは「あるのに読めない値」で `DataConversionException`**（`"abc"` を `getInt`、int に `"1.5"`、桁あふれ、
 真偽に `"yes"`、`getEnum` で一致しない）。**無いキー（キーが無い・null・空文字）は 0 / false / null のまま。**
 DB から読んだ値ならまず起きないが、**利用者の入力を同じ getter で読むと 500 になる**——
-先に `rules.validate(db, input);` を通せば 422 で返る（`jimble-web-input` の skill）。
+先に `rules.validate(db, input);` を通せば 422 で返る（`jimble-web-validation` の skill）。
 無くてよい enum は `getEnumOptional(key, 型)`。
 
 **`Data.put` は `Data` を返さない。**`Map.put` なので戻り値は**前の値**（`Object`）。

@@ -4,12 +4,25 @@
 
 ---
 
-## 3.1.2（未リリース）
+## 3.2.0（未リリース）
+
+### 上げる前に見るところ
+
+| | |
+|---|---|
+| **`Data` の getter が、1つの値だけのリストをその値として読むようになりました** | `bodyQuery()` / `bodyForm()` の値は1つでもリストで届きます（`?page=5` は `["5"]`）。`getString` は前から先頭の値を返していましたが、`getInt` / `getLong` / `getDouble` / `getBigDecimal` / `getBoolean` / `getDate` / `getEnum` などは `DataConversionException` を投げ、**`bodyQuery().getInt("page")` が普通の値でも 500 になっていました**。いまは中身が文字・数・真偽の1つだけのリストを、その値として読みます。2つ以上・空・入れ物の入ったリストは、これまでどおりです（数として読めば例外）。**`getString(キー, 既定)` は `[""]`（`?e=`）で既定を返します**（これまでは `""`）。`bodyAll()` の値（1つなら文字）は変わりません |
+
+### 足したこと
+
+| | |
+|---|---|
+| **`ValidationRule.single()`（値は1つだけ）** | 規則はリストの要素を1つずつ見るので、`?age=5&age=6` は `integer()` を通り、そのあとの `getInt("age")` が `DataConversionException`（500）になっていました。`single()` を積むと、2つ以上の値と入れ子を 422（種別 `ValidationErrorType.Single`、文言「値は1つだけ指定してください」）で落とします。1つの値だけのリストと、空・送られない値は通します（必須にはしません） |
 
 ### 変えたこと
 
 | | |
 |---|---|
+| **AI 向けの skill `jimble-web-validation` を足し（`jimble-web-input` から分けました）、クエリとフォームの値の型を書きました** | `jimble-web-input` に「クエリとフォームの値の型」の節を足しました。`bodyQuery()` / `bodyForm()` の値は1つでもリストで、キーは送られたまま（`a[]`・`b[0]`）。`bodyAll()` だけが1つの値を取り出し、入れ子に組みます。同じ名前が2つ以上なら `getString` は黙って先頭を返し、`getInt` などは例外です。`get(...)` で受けて `instanceof String` で確かめると、普通の値まで誤りになることも書きました。8 KB の上限に収めるため、検査（`ValidationRules`）の節を `jimble-web-validation` に分けました（書いてあった決まりは消していません）。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（jimble が置いたままの `jimble-web-input` は入れ替わり、`jimble-web-validation` が足されます）。サイトの [リクエストとレスポンス](https://jimble.io/ja/request-response.md) と [検証](https://jimble.io/ja/validation.md) にも同じことを書きました |
 | **AI 向けの skill `jimble-batch-chunk` を足しました（`jimble-batch-write` から分けました）** | `jimble-batch-write` が 1 つ 8 KB の上限に近づいたので、チャンク処理（`AbstractChunkBatch`・`KeyPagingReader`・店の DB ごとに回す）の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（jimble が置いたままの `jimble-batch-write` は入れ替わり、`jimble-batch-chunk` が足されます） |
 | **skill の記述をいまのコードに合わせました** | `jimble-upgrade` に 3.1.1 で要る手当て（`batch_master` の列 `status_before_nothing`・無効にしていたバッチも `enable` に戻る）を足しました。`jimble-batch-write` の「前の状態が分からない行」の範囲と、`jimble-db-migration` の `Migration.install()` が `false` を返す条件（`migrate_on_startup = true` のデータソースがあれば `true`）を直しました |
 

@@ -37,12 +37,19 @@ ValidationRule rule = new ValidationRule()
 | 文字種 | `characterType(CharacterType[])` / `characterType(Character[])` / 両方 |
 | 自作 | `custom(IValidator)` |
 | 分岐 | `insertRequired()` |
+| 値の数 | `single()`（3.2.0） |
 
 > [!NOTE]
 > **`empty()` 以外は、空を通します。**
 > `textLengthMax(100)` は「入っているなら 100 文字以内」という意味で、
 > 空文字や `null` はエラーにしません。**必須は必ず `empty()` で書いてください。**
 > `empty()` は**キーごと送られてこないときも**落とします。
+
+> [!NOTE]
+> **規則はリストの要素を1つずつ見ます。**
+> `?age=5&age=6` は `integer()` を通り、そのあと `getInt("age")` が `DataConversionException`（500）になります。
+> **1つの値だけを受ける項目には `single()` を積んでください**（3.2.0）。2つ以上の値と入れ子を 422（種別 `Single`、文言「値は1つだけ指定してください」）で落とします。
+> 1つの値だけのリスト（`["5"]`）は通し、空や送られない値も通します（必須にはしません）。
 
 > [!NOTE]
 > **形の検証は、値の全体と突き合わせます。**

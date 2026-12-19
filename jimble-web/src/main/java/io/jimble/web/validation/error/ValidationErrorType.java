@@ -63,6 +63,10 @@ public enum ValidationErrorType {
 	, Enum
 
 
+	/* 値は1つだけ（ValidationRule#single()。3.2.0） */
+	, Single
+
+
 	;
 
 }

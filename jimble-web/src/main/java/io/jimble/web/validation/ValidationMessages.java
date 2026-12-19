@@ -76,6 +76,7 @@ public final class ValidationMessages {
 		MESSAGES.put(ValidationErrorType.Date, (type, s) -> date(s));
 		MESSAGES.put(ValidationErrorType.Regex, (type, s) -> "形式が正しくありません");
 		MESSAGES.put(ValidationErrorType.Enum, (type, s) -> "指定できない値です");
+		MESSAGES.put(ValidationErrorType.Single, (type, s) -> "値は1つだけ指定してください");
 		MESSAGES.put(ValidationErrorType.CharacterType, (type, s) -> "使用できない文字が含まれています");
 		MESSAGES.put(ValidationErrorType.Integer, (type, s) -> range(s, "整数"));
 		MESSAGES.put(ValidationErrorType.Number, (type, s) -> range(s, "数値"));

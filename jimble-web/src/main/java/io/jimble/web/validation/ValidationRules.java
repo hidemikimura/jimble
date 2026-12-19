@@ -122,6 +122,15 @@ public class ValidationRules {
 			if (req.containsKey(column)
 				|| (isInsertRequest && validationRule.isInsertRequired())) {
 				Object input = req.getObject(column);
+				if (validationRule.isSingle() && !isSingleValue(input)) {
+					// single()：2つ以上・入れ子は、要素ごとに見る前に落とす（3.2.0）
+					errorData.putData(column, new Data()
+						.putData("validation_type", ValidationErrorType.Single)
+						.putData("validation_setting", new Data())
+						.putData("input", input)
+					);
+					continue;
+				}
 				List<Object> inputList = new ArrayList<>();
 				if (input instanceof List<?> _list && _list.isEmpty()) {
 					/*
@@ -272,6 +281,36 @@ public class ValidationRules {
 		if (!errors.isEmpty()) {
 			throw new ValidationException(new Data().putData("rows", errors));
 		}
+
+	}
+
+	/**
+	 * 1つの値か（{@link ValidationRule#single()}）
+	 *
+	 * <p>無い値・1つの値・空のリスト・1つの値だけのリストを「1つ」とみる。</p>
+	 *
+	 * @param input	値
+	 * @return	1つの場合 = true
+	 */
+	private static boolean isSingleValue (Object input) {
+
+		if (input instanceof List<?> list) {
+			return list.isEmpty() || list.size() == 1 && isScalar(list.getFirst());
+		}
+
+		return input == null || isScalar(input);
+
+	}
+
+	/**
+	 * 入れ物でない値か
+	 *
+	 * @param value	値
+	 * @return	入れ物（Map・リスト）でない場合 = true
+	 */
+	private static boolean isScalar (Object value) {
+
+		return !(value instanceof Map<?, ?>) && !(value instanceof java.util.Collection<?>);
 
 	}
 
