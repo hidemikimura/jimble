@@ -182,13 +182,39 @@ function notice (tbody, columns, message, failed) {
 
 }
 
+/* バッチ一覧を読む上限のページ数（100 件ずつ。止まらないカーソルで回り続けないように） */
+const MASTER_MAX_PAGES = 50;
+
+/**
+ * バッチ一覧を全部読む（100 件ずつカーソルで辿る）
+ *
+ * かつては 100 件だけ読んでいて、101 個目からのバッチは画面に出なかった。
+ */
+async function loadAllMasters () {
+
+	let rows = [];
+	let after = null;
+
+	for (let i = 0; i < MASTER_MAX_PAGES; i++) {
+		const result = await call('/api/master', after === null ? { per: 100 } : { per: 100, after: after });
+		rows = rows.concat(result.rows || []);
+		if (result.next === null || result.next === undefined) {
+			return rows;
+		}
+		after = result.next;
+	}
+
+	return rows;
+
+}
+
 async function loadMasters () {
 
 	const tbody = document.getElementById('masters');
 	let rows;
 
 	try {
-		rows = (await call('/api/master', { per: 100 })).rows || [];
+		rows = await loadAllMasters();
 	} catch (ex) {
 		notice(tbody, 6, 'バッチ一覧を読めませんでした: ' + ex.message, true);
 		return;
@@ -222,8 +248,11 @@ async function loadMasters () {
 	}).join('');
 }
 
-/* 履歴のいまのページ */
-let historyPage = 1;
+/*
+ * 履歴のいまのページのカーソル（1 ページ目は空）
+ * { after: id } で「その id より古い行」、{ before: id } で「その id より新しい行」を引く。
+ */
+let historyCursor = {};
 
 /* 履歴の1ページあたりの件数 */
 let historyPer = 20;
@@ -234,7 +263,7 @@ async function loadHistories () {
 	let result;
 
 	try {
-		result = await call('/api/history', { page: historyPage, per: historyPer });
+		result = await call('/api/history', Object.assign({ per: historyPer }, historyCursor));
 	} catch (ex) {
 		notice(tbody, 7, '履歴を読めませんでした: ' + ex.message, true);
 		document.getElementById('history-pager').innerHTML = '';
@@ -242,18 +271,8 @@ async function loadHistories () {
 	}
 
 	const rows = result.rows || [];
-	const paging = result.paging || {};
 
-	/*
-	 * 消えて減ったときに、空のページに取り残されないようにする。
-	 * maxPage が 0（1件も無い）ときは 1 ページ目のままにする。
-	 */
-	if (paging.maxPage >= 1 && historyPage > paging.maxPage) {
-		historyPage = paging.maxPage;
-		return loadHistories();
-	}
-
-	renderHistoryPager(paging);
+	renderHistoryPager(result);
 
 	if (rows.length === 0) {
 		notice(tbody, 7, '履歴がありません', false);
@@ -279,33 +298,43 @@ async function loadHistories () {
 }
 
 /**
+ * 値があるか（null と undefined はどちらも無い扱い）
+ */
+function present (value) {
+	return value !== null && value !== undefined;
+}
+
+/**
  * 履歴のページャを描く
  *
- * @param paging	サーバーが返したページ情報
+ * 総件数とページ番号は出さない（カーソル型なので数えない）。
+ * 「最初」は 1 ページ目にいないとき、「前へ」「次へ」はサーバーがカーソルを返したときだけ押せる。
+ *
+ * @param result	サーバーが返した一覧（next / previous）
  */
-function renderHistoryPager (paging) {
+function renderHistoryPager (result) {
 
 	const el = document.getElementById('history-pager');
 
-	const page = paging.page || 1;
-	const maxPage = paging.maxPage || 0;
-	const total = paging.totalCount || 0;
+	const onFirst = Object.keys(historyCursor).length === 0;
+	const hasPrevious = present(result.previous);
+	const hasNext = present(result.next);
 
-	if (total === 0) {
+	/*
+	 * 1 件も無いときだけ消す。1 ページに収まっただけで消すと、
+	 * 表示件数を増やしたあとで元に戻す選択肢まで消える。
+	 */
+	if (onFirst && !hasNext && (result.rows || []).length === 0) {
 		el.innerHTML = '';
 		return;
 	}
 
-	const first = page <= 1;
-	const last = page >= maxPage;
-
 	el.innerHTML =
-		'<button data-page="1"' + (first ? ' disabled' : '') + '>&laquo; 最初</button>'
-		+ '<button data-page="' + (page - 1) + '"' + (first ? ' disabled' : '') + '>&lsaquo; 前へ</button>'
-		+ '<span class="count">' + page + ' / ' + maxPage + ' ページ'
-			+ '（' + total + ' 件中 ' + paging.start + '〜' + (paging.start + paging.count - 1) + ' 件）</span>'
-		+ '<button data-page="' + (page + 1) + '"' + (last ? ' disabled' : '') + '>次へ &rsaquo;</button>'
-		+ '<button data-page="' + maxPage + '"' + (last ? ' disabled' : '') + '>最後 &raquo;</button>'
+		'<button data-page="first"' + (onFirst ? ' disabled' : '') + '>&laquo; 最初</button>'
+		+ '<button data-page="before" data-cursor="' + (hasPrevious ? escapeHtml(result.previous) : '') + '"'
+			+ (hasPrevious ? '' : ' disabled') + '>&lsaquo; 前へ</button>'
+		+ '<button data-page="after" data-cursor="' + (hasNext ? escapeHtml(result.next) : '') + '"'
+			+ (hasNext ? '' : ' disabled') + '>次へ &rsaquo;</button>'
 		+ '<span class="count">表示件数</span>'
 		+ '<select id="history-per">'
 			+ [20, 50, 100].map(per =>
@@ -322,7 +351,7 @@ document.addEventListener('change', async event => {
 	}
 
 	historyPer = Number(event.target.value);
-	historyPage = 1;
+	historyCursor = {};
 
 	await loadHistories();
 
@@ -427,7 +456,7 @@ document.addEventListener('click', async event => {
 			return;
 		} else if (el.dataset.page) {
 			// ページ送りは履歴だけ読み直す（全部読み直すと開いている詳細も消える）
-			historyPage = Number(el.dataset.page);
+			historyCursor = el.dataset.page === 'first' ? {} : { [el.dataset.page]: el.dataset.cursor };
 			await loadHistories();
 			return;
 		} else if (el.id === 'reload') {

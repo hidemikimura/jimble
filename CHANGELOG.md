@@ -11,6 +11,7 @@
 | | |
 |---|---|
 | **`Data` の getter が、1つの値だけのリストをその値として読むようになりました** | `bodyQuery()` / `bodyForm()` の値は1つでもリストで届きます（`?page=5` は `["5"]`）。`getString` は前から先頭の値を返していましたが、`getInt` / `getLong` / `getDouble` / `getBigDecimal` / `getBoolean` / `getDate` / `getEnum` などは `DataConversionException` を投げ、**`bodyQuery().getInt("page")` が普通の値でも 500 になっていました**。いまは中身が文字・数・真偽の1つだけのリストを、その値として読みます。2つ以上・空・入れ物の入ったリストは、これまでどおりです（数として読めば例外）。**`getString(キー, 既定)` は `[""]`（`?e=`）で既定を返します**（これまでは `""`）。`bodyAll()` の値（1つなら文字）は変わりません |
+| **バッチ管理画面の一覧 API（`/api/history`・`/api/master`）がカーソル型になりました** | 画面だけを使っているなら手当ては要りません。スクリプトから叩いているなら、`page` は読まれず、応答に `paging`（総件数・ページ数）が無くなります。応答の `next` / `previous` を次の要求の `after` / `before` に渡してください。`per` は 1〜100（省くと 20）で、外れると 400 になります（これまでは `paging.max_per` まで黙って丸めていました） |
 
 ### 足したこと
 
@@ -22,9 +23,17 @@
 
 | | |
 |---|---|
+| **バッチ管理画面のページングをカーソル型にしました** | 履歴は `id` の新しい順、バッチはクラス名の順に、前のページの最後の行より後ろを引きます。LIMIT / OFFSET では履歴が溜まるほど後ろのページが遅くなり、件数を数える SQL も毎回全件を読んでいました。また、開いている間にバッチが動くと「次へ」で同じ行が二度出ていました。ページ番号・「最後」・総件数は出なくなります。`paging.cursor_secret` は要りません（カーソルは署名しないキーの値です。Basic 認証の内側で、見えるのはもともと見られる行だけのため） |
+| **バッチ管理画面のバッチ一覧が 100 件で切れていたのを直しました** | 画面は 100 件だけ読んでいたので、101 個目からのバッチは出ませんでした。カーソルで最後まで読みます |
 | **AI 向けの skill `jimble-web-validation` を足し（`jimble-web-input` から分けました）、クエリとフォームの値の型を書きました** | `jimble-web-input` に「クエリとフォームの値の型」の節を足しました。`bodyQuery()` / `bodyForm()` の値は1つでもリストで、キーは送られたまま（`a[]`・`b[0]`）。`bodyAll()` だけが1つの値を取り出し、入れ子に組みます。同じ名前が2つ以上なら `getString` は黙って先頭を返し、`getInt` などは例外です。`get(...)` で受けて `instanceof String` で確かめると、普通の値まで誤りになることも書きました。8 KB の上限に収めるため、検査（`ValidationRules`）の節を `jimble-web-validation` に分けました（書いてあった決まりは消していません）。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（jimble が置いたままの `jimble-web-input` は入れ替わり、`jimble-web-validation` が足されます）。サイトの [リクエストとレスポンス](https://jimble.io/ja/request-response.md) と [検証](https://jimble.io/ja/validation.md) にも同じことを書きました |
 | **AI 向けの skill `jimble-batch-chunk` を足しました（`jimble-batch-write` から分けました）** | `jimble-batch-write` が 1 つ 8 KB の上限に近づいたので、チャンク処理（`AbstractChunkBatch`・`KeyPagingReader`・店の DB ごとに回す）の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（jimble が置いたままの `jimble-batch-write` は入れ替わり、`jimble-batch-chunk` が足されます） |
 | **skill の記述をいまのコードに合わせました** | `jimble-upgrade` に 3.1.1 で要る手当て（`batch_master` の列 `status_before_nothing`・無効にしていたバッチも `enable` に戻る）を足しました。`jimble-batch-write` の「前の状態が分からない行」の範囲と、`jimble-db-migration` の `Migration.install()` が `false` を返す条件（`migrate_on_startup = true` のデータソースがあれば `true`）を直しました |
+
+### 依存
+
+| | |
+|---|---|
+| **Helidon 4.5.7 → 4.5.8（jimble-web）** | jimble-web が使う HTTP サーバーです（webserver・websocket・multipart・gzip・logging-jul）。jimble の設定と既定は変わりません。jimble に関わりうる Helidon の変更は次のとおりです（jimble の本文の上限・413・multipart・圧縮のテストは、4.5.8 でも同じ結果です）。<br>・大きさを名乗らない（chunked）HTTP/1 の本文を、届いた分から渡すようになりました<br>・`Content-Encoding` で圧縮した本文が壊れているとき、Helidon が 400 にするようになりました<br>・HTTP/2 のリクエストのヘッダは、既定で 1,024 項目までです（`helidon-webserver-http2` を足しているアプリだけ。**足した `helidon-webserver-http2` の版も 4.5.8 にそろえてください**。合っていないと起動で `IllegalStateException` になります）<br>Helidon の OIDC・HTTP Digest 認証・静的ファイルのハンドラ・GraphQL の変更は、jimble が使っていないので届きません（jimble の `Oidc` は自前です）。詳しくは [Helidon 4.5.8 の CHANGELOG](https://github.com/helidon-io/helidon/blob/4.5.8/CHANGELOG.md) |
 
 ---
 

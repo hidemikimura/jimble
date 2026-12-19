@@ -13,10 +13,8 @@ import io.jimble.db.Tx;
 import io.jimble.mq.MqException;
 import io.jimble.db.DBUtil;
 import io.jimble.db.data.SQLParameterList;
-import io.jimble.db.data.SelectListResponse;
 import io.jimble.util.data.Data;
 import io.jimble.util.log.Log;
-import io.jimble.util.paging.Paging;
 import io.jimble.web.assets.AssetHandler;
 import io.jimble.web.auth.BasicAuth;
 import io.jimble.web.context.WebContext;
@@ -25,6 +23,7 @@ import io.jimble.web.router.Controller;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * バッチ管理画面（要件 F-B-11）
@@ -73,6 +72,12 @@ public final class BatchManagerController extends Controller {
 
 	/** 画面のリソース置き場 */
 	public static final String ASSET_DIR = "jimble/batch-manager";
+
+	/* 履歴の一覧：新しい順（id は一意で増えていく） */
+	private static final CursorPaging HISTORY_PAGING = new CursorPaging("id", true);
+
+	/* バッチの一覧：クラス名の順（主キー） */
+	private static final CursorPaging MASTER_PAGING = new CursorPaging("class_name", false);
 
 	/**
 	 * コンストラクタ（設定から組み立てる）
@@ -205,6 +210,88 @@ public final class BatchManagerController extends Controller {
 	}
 
 
+	// region 一覧のページング
+
+	/**
+	 * 一覧のリクエストのカーソル
+	 *
+	 * @param after		このキーより後ろ（「次へ」）
+	 * @param before	このキーより前（「前へ」）
+	 * @param per		件数
+	 */
+	private record Cursor (Object after, Object before, int per) {
+
+		/**
+		 * リクエストから読む（読めなければ 400 を返して null）
+		 *
+		 * @param context	コンテキスト
+		 * @param request	リクエスト
+		 * @param parseKey	キーの文字列を値にするもの（読めなければ IllegalArgumentException）
+		 * @return	カーソル（読めなければ null）
+		 */
+		static Cursor read (WebContext context, Data request, Function<String, Object> parseKey) {
+
+			String after = request.getStringOptional("after");
+			String before = request.getStringOptional("before");
+
+			if (!after.isEmpty() && !before.isEmpty()) {
+				context.response().code(400).json("error", "after と before は片方だけ指定してください");
+				return null;
+			}
+
+			try {
+				return new Cursor(
+					after.isEmpty() ? null : parseKey.apply(after),
+					before.isEmpty() ? null : parseKey.apply(before),
+					CursorPaging.per(request.getStringOptional("per")));
+			} catch (IllegalArgumentException ex) {
+				context.response().code(400).json("error", ex.getMessage());
+				return null;
+			}
+
+		}
+
+	}
+
+	/**
+	 * 履歴のキー（id）を読む
+	 *
+	 * @param value	文字列
+	 * @return	id
+	 * @throws IllegalArgumentException	数でないとき
+	 */
+	private static Object historyKey (String value) {
+
+		try {
+			return Long.parseLong(value);
+		} catch (NumberFormatException ex) {
+			throw new IllegalArgumentException("カーソルが履歴の id ではありません: " + value, ex);
+		}
+
+	}
+
+	/**
+	 * 1 ページを返す
+	 *
+	 * <p>
+	 * {@code next} / {@code previous} は次・前のページを引くときに {@code after} / {@code before} へ渡す値。
+	 * 無ければ null。総件数とページ番号は返さない（{@link CursorPaging}）。
+	 * </p>
+	 *
+	 * @param context	コンテキスト
+	 * @param page		ページ
+	 */
+	private static void sendPage (WebContext context, CursorPaging.Page page) {
+
+		context.response()
+			.json("rows", page.rows())
+			.json("next", page.next())
+			.json("previous", page.previous());
+
+	}
+
+	// endregion
+
 	// region 履歴
 
 	/**
@@ -215,7 +302,11 @@ public final class BatchManagerController extends Controller {
 	private void historyList (WebContext context) {
 
 		Data request = context.request().bodyAll();
-		Paging paging = context.request().paging();
+		Cursor cursor = Cursor.read(context, request, BatchManagerController::historyKey);
+
+		if (cursor == null) {
+			return;
+		}
 
 		StringBuilder where = new StringBuilder();
 		SQLParameterList params = new SQLParameterList();
@@ -255,26 +346,35 @@ public final class BatchManagerController extends Controller {
 			params.add(to);
 		}
 
-		List<Object> all = new ArrayList<>(params);
-		all.add(paging.per());
-		all.add(paging.start() - 1);
+		String filter = where.toString();
 
-		SelectListResponse response = DBUtil.getMainDB().selectListWithRowCount("""
-				SELECT
-					id, class_name, name, status, cancel_status, starts_at, ends_at, required_time
-				FROM
-					batch_history
-				%s
-				ORDER BY
-					id DESC
-				LIMIT ?
-				OFFSET ?
-			""".formatted(where)
-			, all.toArray());
+		CursorPaging.Page page = HISTORY_PAGING.fetch((keyCondition, keyValue, order, limit) -> {
 
-		paging.set(response.list().size(), response.rowCount());
+			List<Object> all = new ArrayList<>(params);
+			String condition = filter;
 
-		context.response().json("rows", response.list());
+			if (keyCondition != null) {
+				condition += (condition.isEmpty() ? " WHERE " : " AND ") + keyCondition;
+				all.add(keyValue);
+			}
+
+			all.add(limit);
+
+			return DBUtil.getMainDB().selectList("""
+					SELECT
+						id, class_name, name, status, cancel_status, starts_at, ends_at, required_time
+					FROM
+						batch_history
+					%s
+					ORDER BY
+						%s
+					LIMIT ?
+				""".formatted(condition, order)
+				, all.toArray());
+
+		}, cursor.after(), cursor.before(), cursor.per());
+
+		sendPage(context, page);
 
 	}
 
@@ -380,27 +480,40 @@ public final class BatchManagerController extends Controller {
 	 */
 	private void masterList (WebContext context) {
 
-		Paging paging = context.request().paging();
+		Cursor cursor = Cursor.read(context, context.request().bodyAll(), value -> value);
 
-		SelectListResponse response = DBUtil.getMainDB().selectListWithRowCount("""
-				SELECT
-					*
-				FROM
-					batch_master
-				WHERE
-					status <> ?
-				ORDER BY
-					class_name ASC
-				LIMIT ?
-				OFFSET ?
-			"""
-			, BatchMasterStatus.nothing.name()
-			, paging.per()
-			, paging.start() - 1);
+		if (cursor == null) {
+			return;
+		}
 
-		paging.set(response.list().size(), response.rowCount());
+		CursorPaging.Page page = MASTER_PAGING.fetch((keyCondition, keyValue, order, limit) -> {
 
-		context.response().json("rows", response.list());
+			List<Object> all = new ArrayList<>();
+			all.add(BatchMasterStatus.nothing.name());
+
+			if (keyCondition != null) {
+				all.add(keyValue);
+			}
+
+			all.add(limit);
+
+			return DBUtil.getMainDB().selectList("""
+					SELECT
+						*
+					FROM
+						batch_master
+					WHERE
+						status <> ?
+						%s
+					ORDER BY
+						%s
+					LIMIT ?
+				""".formatted(keyCondition == null ? "" : "AND " + keyCondition, order)
+				, all.toArray());
+
+		}, cursor.after(), cursor.before(), cursor.per());
+
+		sendPage(context, page);
 
 	}
 
