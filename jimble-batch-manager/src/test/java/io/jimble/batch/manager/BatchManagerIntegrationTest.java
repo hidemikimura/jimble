@@ -327,6 +327,43 @@ class BatchManagerIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("バッチ一覧はクラス名の順にカーソルで辿れ、nothing の行は出ない")
+	@SuppressWarnings("unchecked")
+	void masterCursorPaging () throws Exception {
+
+		DB db = DBUtil.getMainDB();
+		for (String name : java.util.List.of("app.A", "app.B", "app.C")) {
+			// 登録したサンプルの行を写す（列の決まりを持ち込まない）
+			db.execute("""
+					INSERT INTO batch_master (
+						class_name, name, status, is_scheduler, is_enable_scheduler, cron, default_cron
+						, allow_concurrent_execution, default_allow_concurrent_execution, settings, default_settings, created_at
+					)
+					SELECT
+						?, name, ?, is_scheduler, is_enable_scheduler, cron, default_cron
+						, allow_concurrent_execution, default_allow_concurrent_execution, settings, default_settings, created_at
+					FROM batch_master
+					WHERE class_name = ?
+				""", name, "app.B".equals(name) ? BatchMasterStatus.nothing.name() : BatchMasterStatus.enable.name()
+				, SampleBatch.class.getName());
+		}
+
+		java.util.Map<String, Object> first = list("/api/master", "{\"per\":2}");
+		java.util.Map<String, Object> second = list("/api/master", "{\"per\":2,\"after\":\"" + first.get("next") + "\"}");
+
+		java.util.function.Function<java.util.Map<String, Object>, java.util.List<Object>> names = json ->
+			((java.util.List<java.util.Map<String, Object>>) json.get("rows")).stream().map(row -> row.get("class_name")).toList();
+
+		assertEquals(java.util.List.of("app.A", "app.C"), names.apply(first));
+		assertEquals("app.C", first.get("next"));
+		assertEquals(java.util.List.of(SampleBatch.class.getName()), names.apply(second));
+		assertEquals(null, second.get("next"));
+		assertEquals("app.C", list("/api/master", "{\"per\":2,\"before\":\"" + second.get("previous") + "\"}")
+			.get("next"));
+
+	}
+
+	@Test
 	@DisplayName("cron を保存できる")
 	void masterSave () throws Exception {
 
@@ -446,6 +483,90 @@ class BatchManagerIntegrationTest {
 
 		assertEquals(200, detail.statusCode());
 		assertTrue(detail.body().contains("site_id"), detail.body());
+
+	}
+
+	/**
+	 * 一覧を叩いて JSON を読む
+	 *
+	 * @param path	パス
+	 * @param body	本文
+	 * @return	応答の JSON
+	 */
+	@SuppressWarnings("unchecked")
+	private java.util.Map<String, Object> list (String path, String body) throws Exception {
+
+		HttpResponse<String> response = request("POST", PATH + path, body);
+
+		assertEquals(200, response.statusCode(), response.body());
+
+		return io.jimble.util.json.Dson.decodes(response.body(), java.util.Map.class);
+
+	}
+
+	/**
+	 * 一覧の行の id
+	 */
+	@SuppressWarnings("unchecked")
+	private static java.util.List<Long> ids (java.util.Map<String, Object> json) {
+
+		return ((java.util.List<java.util.Map<String, Object>>) json.get("rows")).stream()
+			.map(row -> ((Number) row.get("id")).longValue())
+			.toList();
+
+	}
+
+	@Test
+	@DisplayName("履歴はカーソルで新しい順に辿れる（next で次へ、previous で前へ）")
+	void historyCursorPaging () throws Exception {
+
+		long[] id = new long[5];
+		for (int i = 0; i < id.length; i++) {
+			id[i] = insertHistory(BatchHistoryStatus.completed);
+		}
+
+		java.util.Map<String, Object> first = list("/api/history", "{\"per\":2}");
+		java.util.Map<String, Object> second = list("/api/history", "{\"per\":2,\"after\":" + first.get("next") + "}");
+		java.util.Map<String, Object> last = list("/api/history", "{\"per\":2,\"after\":\"" + second.get("next") + "\"}");
+		java.util.Map<String, Object> back = list("/api/history", "{\"per\":2,\"before\":" + second.get("previous") + "}");
+
+		assertEquals(java.util.List.of(id[4], id[3]), ids(first));
+		assertEquals(null, first.get("previous"));
+		assertEquals(java.util.List.of(id[2], id[1]), ids(second));
+		assertEquals(java.util.List.of(id[0]), ids(last));
+		assertEquals(null, last.get("next"));
+		assertEquals(java.util.List.of(id[4], id[3]), ids(back));
+		assertFalse(first.containsKey("paging"), "総件数を数えていないこと: " + first);
+
+	}
+
+	@Test
+	@DisplayName("履歴のカーソルは絞り込みと一緒に効く")
+	void historyCursorWithFilter () throws Exception {
+
+		long error1 = insertHistory(BatchHistoryStatus.error);
+		insertHistory(BatchHistoryStatus.completed);
+		long error2 = insertHistory(BatchHistoryStatus.error);
+
+		java.util.Map<String, Object> first = list("/api/history", "{\"per\":1,\"status\":[\"error\"]}");
+		java.util.Map<String, Object> second = list("/api/history"
+			, "{\"per\":1,\"status\":[\"error\"],\"after\":" + first.get("next") + "}");
+
+		assertEquals(java.util.List.of(error2), ids(first));
+		assertEquals(java.util.List.of(error1), ids(second));
+		assertEquals(null, second.get("next"));
+
+	}
+
+	@Test
+	@DisplayName("カーソルと件数が読めなければ 400")
+	void historyCursorInvalid () throws Exception {
+
+		assertEquals(400, request("POST", PATH + "/api/history", "{\"after\":\"abc\"}").statusCode());
+		assertEquals(400, request("POST", PATH + "/api/history", "{\"after\":1,\"before\":2}").statusCode());
+		assertEquals(400, request("POST", PATH + "/api/history", "{\"per\":0}").statusCode());
+		assertEquals(400, request("POST", PATH + "/api/history", "{\"per\":101}").statusCode());
+		assertEquals(400, request("POST", PATH + "/api/master", "{\"after\":\"a\",\"before\":\"b\"}").statusCode());
 
 	}
 

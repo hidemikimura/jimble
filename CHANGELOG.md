@@ -6,10 +6,18 @@
 
 ## 3.1.2（未リリース）
 
+### 上げる前に見るところ
+
+| | |
+|---|---|
+| **バッチ管理画面の一覧 API（`/api/history`・`/api/master`）がカーソル型になりました** | 画面だけを使っているなら手当ては要りません。スクリプトから叩いているなら、`page` は読まれず、応答に `paging`（総件数・ページ数）が無くなります。応答の `next` / `previous` を次の要求の `after` / `before` に渡してください。`per` は 1〜100（省くと 20）で、外れると 400 になります（これまでは `paging.max_per` まで黙って丸めていました） |
+
 ### 変えたこと
 
 | | |
 |---|---|
+| **バッチ管理画面のページングをカーソル型にしました** | 履歴は `id` の新しい順、バッチはクラス名の順に、前のページの最後の行より後ろを引きます。LIMIT / OFFSET では履歴が溜まるほど後ろのページが遅くなり、件数を数える SQL も毎回全件を読んでいました。また、開いている間にバッチが動くと「次へ」で同じ行が二度出ていました。ページ番号・「最後」・総件数は出なくなります。`paging.cursor_secret` は要りません（カーソルは署名しないキーの値です。Basic 認証の内側で、見えるのはもともと見られる行だけのため） |
+| **バッチ管理画面のバッチ一覧が 100 件で切れていたのを直しました** | 画面は 100 件だけ読んでいたので、101 個目からのバッチは出ませんでした。カーソルで最後まで読みます |
 | **AI 向けの skill `jimble-batch-chunk` を足しました（`jimble-batch-write` から分けました）** | `jimble-batch-write` が 1 つ 8 KB の上限に近づいたので、チャンク処理（`AbstractChunkBatch`・`KeyPagingReader`・店の DB ごとに回す）の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（jimble が置いたままの `jimble-batch-write` は入れ替わり、`jimble-batch-chunk` が足されます） |
 | **skill の記述をいまのコードに合わせました** | `jimble-upgrade` に 3.1.1 で要る手当て（`batch_master` の列 `status_before_nothing`・無効にしていたバッチも `enable` に戻る）を足しました。`jimble-batch-write` の「前の状態が分からない行」の範囲と、`jimble-db-migration` の `Migration.install()` が `false` を返す条件（`migrate_on_startup = true` のデータソースがあれば `true`）を直しました |
 
