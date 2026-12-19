@@ -28,7 +28,7 @@ mariadb = "4.0.0"
 # メールアドレスの検査を、送る側（simplejavamail の既定）と比べるテストだけで使う
 jmail = "2.2.2"
 postgresql = "42.7.15"
-redisson = "4.8.0"
+redisson = "4.9.0"
 typesafe-config = "1.4.10"
 slf4j = "2.0.20"
 logback = "1.6.8"
