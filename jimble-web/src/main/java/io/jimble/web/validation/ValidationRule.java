@@ -44,6 +44,45 @@ public class ValidationRule {
 
 	}
 
+	/* 値は1つだけか */
+	private boolean single = false;
+
+	/**
+	 * 値は1つだけにする（3.2.0）
+	 *
+	 * <p>
+	 * <b>2つ以上の値（{@code ?age=5&age=6}）と入れ子（{@code age[a]=5}・リストの入ったリスト）を、
+	 * {@link io.jimble.web.validation.error.ValidationErrorType#Single} で落とします。</b>
+	 * 付けなければ、リストは要素ごとに見るので、{@code ?age=5&age=6} は {@code integer()} を通り、
+	 * あとの {@code getInt} が {@code DataConversionException}（500）になります。
+	 * 1つの値だけのリスト（{@code ["5"]}）は通します（getter はその値として読みます）。
+	 * </p>
+	 * <p>
+	 * 必須にはしません。空・送られない値は通すので、必須なら {@link #required()} も積みます。
+	 * </p>
+	 *
+	 * @return	ValidationRule
+	 * @since 3.2.0
+	 */
+	public ValidationRule single () {
+
+		this.single = true;
+		return this;
+
+	}
+
+	/**
+	 * 値は1つだけか
+	 *
+	 * @return	{@link #single()} を付けた場合 = true
+	 * @since 3.2.0
+	 */
+	public boolean isSingle () {
+
+		return this.single;
+
+	}
+
 	/**
 	 * validation
 	 *

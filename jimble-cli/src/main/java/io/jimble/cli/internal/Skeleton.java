@@ -86,6 +86,7 @@ final class Skeleton {
 		, new Entry("skills/jimble-web-response/SKILL.md", ".claude/skills/jimble-web-response/SKILL.md")
 		, new Entry("skills/jimble-web-server/SKILL.md", ".claude/skills/jimble-web-server/SKILL.md")
 		, new Entry("skills/jimble-web-session/SKILL.md", ".claude/skills/jimble-web-session/SKILL.md")
+		, new Entry("skills/jimble-web-validation/SKILL.md", ".claude/skills/jimble-web-validation/SKILL.md")
 		/*
 		 * AI への案内（要件 D-187）。AGENTS.md はツールをまたいで読まれる決まりのファイルで、
 		 * CLAUDE.md は Claude Code 向けにそれを読み込むだけ（@AGENTS.md）。

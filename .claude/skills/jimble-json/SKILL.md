@@ -35,6 +35,6 @@ description: jimble で JSON を読み書きする・型を変換するときに
 
 - **`Data.put` は `Data` を返さない**（`Map.put` なので前の値）。続けて書くなら `putData("a", 1).putData("b", 2)`
 - getter（`getInt` など）は**あるのに読めない値で `DataConversionException`**、無いキーは 0 / false / null（`jimble-db-data`）。
-  利用者の入力は先に検査を通す（`jimble-web-input`）
+  利用者の入力は先に検査を通す（`jimble-web-validation`）
 
 詳しくは <https://jimble.io/ja/util.md>。

@@ -1,6 +1,6 @@
 ---
 name: jimble-web-input
-description: jimble の Web で利用者の入力を読む・検査するときに使う。bodyAll / bodyPath / bodyQuery / bodyForm / bodyJson の重なり方、Request は Data ではないこと、入れ子と添字の上限、JSON の小数、getter の DataConversionException（検査を先に通す）、アップロード（bodyFile・ファイル名）、ValidationRules（validate は void・errors・required・insertRequired・422 の形）、paging() を含む。
+description: jimble の Web で利用者の入力を読むときに使う。bodyAll / bodyPath / bodyQuery / bodyForm / bodyJson の重なり方、クエリとフォームの値の型（1つでもリスト・同じ名前が2つ以上・get と instanceof の落とし穴）、Request は Data ではないこと、入れ子と添字の上限、JSON の小数、getter の DataConversionException（検査を先に通す）、アップロード（bodyFile・ファイル名）、paging() を含む。検査（ValidationRules）は jimble-web-validation。
 ---
 
 # jimble の Web で入力を読む
@@ -35,10 +35,38 @@ String title = input.getString("title");
 **JSON の小数は `Double` で返る**（2.5.6。それまでは `Float`。`Double` に収まらなければ `BigDecimal`）。
 `(Float) input.get("price")` は落ちる。`getDouble` / `getBigDecimal` で読む。
 
+### クエリとフォームの値の型
+
+| 送ったもの | `bodyQuery()` / `bodyForm()` | `bodyAll()` |
+| --- | --- | --- |
+| `?s=a` | `["a"]`（**1つでもリスト**） | `"a"` |
+| `?s=a&s=b` | `["a", "b"]` | `["a", "b"]` |
+| `?e=` | `[""]` | `""` |
+| `?t[]=1` / `?b[0]=x&b[1]=y` | キーは `t[]` / `b[0]` のまま、値は `["1"]` / `["x"]` | `t=["1"]`（1つでもリスト）/ `b=["x", "y"]` |
+
+- クエリとフォームは同じ形（値はいつも `List<String>`）。入れ子に組むのは `bodyAll()` だけ。JSON は書いたままの型で、最後に上書き
+- **getter は、1つの値だけのリストをその値として読む**（`getString` は前から、`getInt` / `getLong` / `getBoolean` / `getDate` / `getEnum` などは 3.2.0 から。
+  3.1.1 までは `bodyQuery().getInt("page")` が `?page=5` でも `DataConversionException` → 500）
+- **同じ名前が2つ以上なら、`getString` は黙って先頭を返し、`getInt` などは `DataConversionException`（500）**。`get` は `List`
+- **`get(...)` で受けて `instanceof String` で確かめない。**`bodyQuery()` では普通の `?status=published` も `List` なので、正しい値まで誤りになる。getter で読む
+- 1つだけを受ける項目は、検査に **`single()`**（3.2.0。2つ以上・入れ子は 422。`jimble-web-validation`）を積む。
+  決まった値と比べるだけ（`"published".equals(q.getString("status"))`）なら `getString` でよい（2つ以上でも先頭で比べて 500 にならない）
+- 3.1.1 までで検査を通さずに読むなら、こう断る：
+
+```java
+static String one (Data in, String key) {   // 1つの値のリストはその値、2つ以上・入れ子は 422
+	Object v = in.get(key) instanceof List<?> l && l.size() == 1 ? l.getFirst() : in.get(key);
+	if (v != null && !(v instanceof String)) throw new HttpException(422, key + " は1つだけ指定してください");
+	return v == null || ((String) v).isEmpty() ? null : (String) v;
+}
+```
+
+### 読めない値
+
 無いキー（キーが無い・空欄）は `getString` なら `null`、`getInt` なら `0`、`getBoolean` なら `false`。
 「無い」と「0」を分けたいなら `getIntObject` か `isNull(key)`、既定値は `getInt("page", 1)`。
 **あるのに読めない値（`"abc"`、int に `"1.5"`、真偽に `"yes"`）は `DataConversionException` → 500。**
-黙って 0 にはならない。**利用者の入力は、getter で読む前に検査を通す**（`?id=abc` でも、先に `rules.validate(db, input);` を通せば 422 で返る）。
+黙って 0 にはならない。**利用者の入力は、getter で読む前に検査を通す**（`?id=abc` でも、先に `rules.validate(db, input);` を通せば 422 で返る。`?id=1&id=2` は `single()` が要る）。
 キーが無い・空欄は 0 のままなので、必須は `required()` で落とす。
 
 `paging()` は枠組みが寛容に読む（`?page=abc` は1ページ目）。
@@ -61,29 +89,4 @@ String title = input.getString("title");
   **部分は項目も含めて 1,000 個まで**（Helidon の固定値。`upload.max_files` は 1,000 以下でないと起動で落ちる。2.7.12）。
   2.7.11 までは、部分の数の超過と chunked の本文の超過が 400 で返っていた
 
-## 検査（バリデーション）
-
-```java
-new ValidationRules()
-	.put(Post.title, new ValidationRule().required().textLengthMax(100))
-	.put(Post.category_id, new ValidationRule().required().integer(1, 9999))
-	.validate(db, input);                  // 通らなければ ValidationException（422）。戻り値は無い
-
-long categoryId = input.getLong(Post.category_id);   // 検査を通したあとなら、読めない値で 500 にならない
-```
-
-- **`validate(...)` は `void`。**`Data errors = rules.validate(...)` と書かない。通らなければ `ValidationException`（`HttpException` の子、422）を投げ、
-  枠組みが `{"validation": {項目: [メッセージ]}}`（と入力値）で返す。自分で `if` を書かない
-- **エラーの一覧が欲しいときだけ `errors(db, input)`**（`Data`。空なら通った）。本文を自分で作るならこちら
-- 明細などの一覧は `validate(db, list)` / `errors(db, list)`（エラーのある行だけ、1始まりの `index` つき。`validate` の 422 は `{"rows": [...]}` を包む）
-- **`required()`（= `empty()`）はキーが送られてこなくても失敗する。**ほかの規則は空を通すので、必須には `required()` を積む。
-  **空の配列（`{"name": []}`）も「値が無い」として見る**（2.2.3。それまでは1度も検証されず、必須も素通りした）
-- **部分更新（PATCH）の規則に `required()` を付けると、送られてこない項目で 422 になる。**
-  「登録のときだけ必須、更新は送られた項目だけ見る」は `insertRequired()` と `insertRequestChecker(...)`（登録かどうかを決める）
-- `ValidationExecutor`（ルートに積む検査）も同じ 422 の形。こちらは `addError(...)` で積み、`error` は通らず `onCancel` で返す
-- **422 に載せる入力値から、名前に `password` / `secret` / `token` などを含む項目を落とす**（2.2.4。リストの中の `users[0][password]` も落とすのは 2.5.2 から。64 段より深いところは写さない）。
-  入力し直してもらう画面で、パスワードの欄を 422 の本文から埋め戻すことはできない
-- **`url()` は 1,024 文字、`email()` は 254 文字まで**（2.2.4。超えたら検証の誤り）
-- `error(...)` が `ValidationException` にも本文を組むと 422 の `{"validation": ...}` が消える（`jimble-web-response` の「エラー」）
-
-詳しくは <https://jimble.io/ja/request-response.md> / <https://jimble.io/ja/validation.md> / <https://jimble.io/ja/upload.md>。
+詳しくは <https://jimble.io/ja/request-response.md> / <https://jimble.io/ja/upload.md>。検査（`ValidationRules`）は `jimble-web-validation`。

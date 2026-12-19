@@ -57,6 +57,8 @@ description: jimble の版を上げるとき・古い版（1.x など）のコ�
 - **3.1.1 で `batch_master` に列 `status_before_nothing` が足される。**`BatchTables.install` を呼んでいれば起動時に足される（マイグレーションは要らない）。
   **表を自分で作っているなら、上げる前に `varchar(200) null` で足す**（無いと `sync` が SQL エラーで起動を止める）。バッチ管理の画面（jimble-batch-manager）だけを先に上げるときも同じ。
   上げると `nothing` の行は `enable` に戻り WARN が出る——**`nothing` になる前に無効にしていたバッチも `enable` に戻る**ので、WARN に出たもののうち止めておきたいものは画面で無効にし直す（`jimble-batch-write`）
+- **3.2.0 から getter が1つの値だけのリスト（`bodyQuery()` の `["5"]`）をその値として読む。**3.1.1 まで 500 だった `bodyQuery().getInt(...)` が読める。
+  `getString(キー, 既定)` は `[""]`（`?e=`）で既定を返す（前は `""`）。2つ以上の値を 422 にするなら規則に `single()`（`jimble-web-validation`）
 - codegen の出力が変わった版（2.2.4・2.5.4）は、上げたあと `codegenCheck` が差分を出したら `codegen` で作り直してコミットする（`jimble-db-migration`）
 - jooby_base から移した `batch_master` や MQ の表を使うなら 2.5.9 以上（`jimble-batch-run`）
 - `router.ignore_case` と `router.redirect_to_canonical` を両方使うなら 2.5.11 以上（`jimble-web`）
