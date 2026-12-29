@@ -1,11 +1,13 @@
 package io.jimble.web.spa;
 
+import io.jimble.web.assets.AssetPath;
 import io.jimble.web.context.WebContext;
 import io.jimble.web.router.AttributeKey;
 import io.jimble.web.router.Handler;
 import io.jimble.web.router.HttpMethods;
 import io.jimble.web.router.RouteMatch;
 import io.jimble.web.router.Router;
+import io.jimble.web.router.RouterConf;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +74,9 @@ public final class SpaRouter {
 	/* 登録したもの（登録順。一覧用） */
 	private final List<SpaRoute> routes = new ArrayList<>();
 
+	/* 無いファイルを 404 にする場所（入口からの相対。前後の「/」は無し） */
+	private final List<String> notFoundPlaces = new ArrayList<>();
+
 	/**
 	 * パスを登録する
 	 *
@@ -90,6 +95,112 @@ public final class SpaRouter {
 		routes.add(route);
 
 		return this;
+
+	}
+
+	/**
+	 * 指定した場所の下にファイルが無ければ、index.html ではなく 404 を返す
+	 *
+	 * <p>
+	 * <b>CDN の後ろに置くときは、ビルドした JS・CSS の場所を指定する。</b>
+	 * 指定しないと、無い {@code /assets/index-abc123.js} にも index.html が 200 で返る。
+	 * 新旧の版が同時に動くリリースの間に、新しいハッシュのファイルが古いサーバーに届くと、
+	 * CDN が JS の URL に HTML を置き、画面が開かなくなる。
+	 * </p>
+	 *
+	 * <pre>
+	 * install(() -&gt; SpaHandler.mount("/app", "app", spa -&gt; spa
+	 *     .notFoundUnder("/assets/", "/img/")          // /app/assets/... と /app/img/...
+	 * ));
+	 * </pre>
+	 *
+	 * <ul>
+	 *   <li><b>場所は SPA の入口からの相対で書く</b>（{@link #route} は入口も含めたパスなので、書き方が違う）</li>
+	 *   <li>前後の「/」は有っても無くても同じ。セグメントの単位で見るので、{@code /assets-list} は当たらない</li>
+	 *   <li>その場所自身（{@code /app/assets}）も 404 になる</li>
+	 *   <li>404 には {@code Cache-Control: no-store} を付ける</li>
+	 *   <li>ファイルがあれば、これまでと同じ応答になる</li>
+	 *   <li>{@link #route} の書き換えより先に判定する</li>
+	 * </ul>
+	 *
+	 * @param places	場所（例 {@code "/assets/"}）
+	 * @return	自身
+	 * @throws IllegalArgumentException	空・「/」（SPA 全体が 404 になる）や、パスの形として効かないものを渡したとき
+	 */
+	public SpaRouter notFoundUnder (String... places) {
+
+		for (String place : places) {
+
+			Objects.requireNonNull(place, "place");
+
+			String path = AssetPath.normalizeBase(place);
+
+			// リクエストのパスはデコードしてから比べる。% や {id} を書いても当たらないので、ここで落とす
+			if (path.isBlank() || !AssetPath.isSafe(path) || path.matches(".*[%*{}].*")) {
+				throw new IllegalArgumentException(
+					"404 にする場所は、SPA の入口からの相対のディレクトリを書いてください（例 \"/assets/\"）: " + place);
+			}
+
+			notFoundPlaces.add(path);
+
+		}
+
+		return this;
+
+	}
+
+	/**
+	 * 無いファイルを 404 にする場所が指定されているか
+	 *
+	 * @return	指定されている場合 = true
+	 */
+	boolean hasNotFoundPlaces () {
+
+		return !notFoundPlaces.isEmpty();
+
+	}
+
+	/**
+	 * 入口も含めて書いたように見える場所
+	 *
+	 * <p>{@link #route} は入口も含めて書くので、間違えやすい。間違えると黙って効かない。</p>
+	 *
+	 * @param mountPath	SPA の入口（例 {@code /app}。ルートなら空）
+	 * @return	場所（登録順）
+	 */
+	List<String> placesWrittenWithMount (String mountPath) {
+
+		String mount = AssetPath.normalizeBase(mountPath);
+
+		return mount.isEmpty()
+			? List.of()
+			: notFoundPlaces.stream().filter(place -> (place + "/").startsWith(mount + "/")).toList();
+
+	}
+
+	/**
+	 * 無いファイルを 404 にする場所の下か
+	 *
+	 * @param path	入口からの相対のパス（デコードして、安全だと確かめたもの。先頭の「/」は無し）
+	 * @return	下（その場所自身も含む）の場合 = true
+	 */
+	boolean isUnderNotFoundPlace (String path) {
+
+		// ルートの大文字小文字を見ない設定なら、場所も同じにする
+		boolean ignoreCase = RouterConf.ignoreCase();
+
+		for (String place : notFoundPlaces) {
+
+			boolean atBoundary = path.length() == place.length()
+				|| path.length() > place.length() && path.charAt(place.length()) == '/';
+
+			if (atBoundary && path.regionMatches(ignoreCase, 0, place, 0, place.length())) {
+				return true;
+			}
+
+		}
+
+		return false;
 
 	}
 

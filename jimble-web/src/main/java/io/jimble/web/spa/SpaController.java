@@ -1,5 +1,6 @@
 package io.jimble.web.spa;
 
+import io.jimble.util.log.Log;
 import io.jimble.web.router.Controller;
 import io.jimble.web.router.Route;
 
@@ -32,6 +33,14 @@ public final class SpaController extends Controller {
 		SpaHandler handler = new SpaHandler(baseDir, router);
 
 		String prefix = normalize(routePath);
+
+		if (router != null) {
+			// 入口と同じ名前のディレクトリが本当にあることもあるので、落とさずに知らせる
+			for (String place : router.placesWrittenWithMount(prefix)) {
+				Log.warn("notFoundUnder(\"/%s/\") は SPA の入口からの相対なので、%s/%s/ の下にしか効きません。入口（%s）は書かないでください"
+					.formatted(place, prefix, place, prefix));
+			}
+		}
 
 		if (!prefix.isEmpty()) {
 			// /app 自体（末尾スラッシュなし）

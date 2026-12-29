@@ -18,6 +18,7 @@
 
 | | |
 |---|---|
+| **`SpaRouter.notFoundUnder("/assets/", ...)`（無い静的ファイルを index.html に落とさない）** | SPA は、ファイルが無ければどのパスでも index.html を 200 で返します。新旧の版が同時に動くリリースの間に、新しいハッシュの JS が古いサーバーに届くと、CDN が JS の URL に HTML を置き、画面が開かなくなっていました。SPA の入口からの相対で場所を指定すると、その下に無いファイルは 404（`Cache-Control: no-store`）になります。`route(...)` の書き換えより先に判定します。**指定しなければ、これまでと同じです。CDN の後ろに置くなら、ビルドした JS・CSS の場所を指定してください**（[静的ファイルと SPA](docs/site/ja/assets.md)） |
 | **`Dsl.exists(副問い合わせ)` / `Dsl.notExists(副問い合わせ)`** | 左辺の無い `EXISTS (...)` / `NOT EXISTS (...)` です。外の表の列を参照する相関副問い合わせを、`and` / `or` / `Dsl.anyOf` の中や `UPDATE` / `DELETE` の `where`、`SQL.template` でも書けます |
 | **`SelectBuilder.optimizerHint("MAX_EXECUTION_TIME(1000)")`（MySQL）** | `SELECT` の直後に `/*+ ... */` を書きます。複数回呼ぶと並びます。文字がそのまま SQL に入るので、**利用者の入力を渡さないでください**（`*/`・`/*`・`?`・制御文字・空は `SqlBuildException`）。PostgreSQL は、インデックスのヒントと同じく `DialectException` です。**MariaDB 11.4 はヒントをコメントとして読み飛ばし、効きません**（方言が MySQL と同じなので、組み立てでは断れません）。`copy()` と `SQL.template` で残り、件数の SQL（`rowCountSql`・`countUpTo`）では**外側と内側の両方の `SELECT`** に書きます。MySQL では `MAX_EXECUTION_TIME` は外側でだけ、索引や結合のヒントは表のある内側でだけ効くためです（[SQL DSL](docs/site/ja/sql.md)） |
 | **`SQL.sub(副問い合わせ, "別名")`（`FROM` と結合の副問い合わせ）** | 外側の列は `hits.column("n")` で指し、結果は `row.getData("hits")` に入ります。値は書いた順に入り、結果キャッシュは中の表の更新でも消えます。`sql.select_alias = true` でも、中の列には `表__列` の別名を付けません（外側が列の名前で引くため） |
@@ -48,6 +49,7 @@
 | **AI 向けの skill `jimble-web-server` に、`RateLimits.tryConsume` を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-web-auth-methods` に、上の `Mfa` のメソッドを書きました** | 8 KB の上限に収めるため、古い版の経緯の説明を縮めました。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-db-template` を足しました（`jimble-db-select` から分けました）** | `jimble-db-select` が 1 つ 8 KB の上限に近づいたので、`SQL.template` の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **AI 向けの skill `jimble-web-response` に、`SpaRouter.notFoundUnder` を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
 ---
 
