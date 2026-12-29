@@ -72,6 +72,7 @@ final class Skeleton {
 		, new Entry("skills/jimble-db-data/SKILL.md", ".claude/skills/jimble-db-data/SKILL.md")
 		, new Entry("skills/jimble-db-migration/SKILL.md", ".claude/skills/jimble-db-migration/SKILL.md")
 		, new Entry("skills/jimble-db-select/SKILL.md", ".claude/skills/jimble-db-select/SKILL.md")
+		, new Entry("skills/jimble-db-template/SKILL.md", ".claude/skills/jimble-db-template/SKILL.md")
 		, new Entry("skills/jimble-db-tx/SKILL.md", ".claude/skills/jimble-db-tx/SKILL.md")
 		, new Entry("skills/jimble-db-write/SKILL.md", ".claude/skills/jimble-db-write/SKILL.md")
 		, new Entry("skills/jimble-json/SKILL.md", ".claude/skills/jimble-json/SKILL.md")

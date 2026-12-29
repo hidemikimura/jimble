@@ -1,7 +1,12 @@
 package io.jimble.db.dialect;
 
+import io.jimble.db.internal.sql.select.SelectAccess;
+import io.jimble.db.sql.SelectBuilder;
 import io.jimble.util.data.definition.IColumn;
 import io.jimble.util.data.definition.ITable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * SQL の書き出し先（要件 F-D-30）
@@ -25,6 +30,9 @@ public final class SqlWriter {
 
 	/* 方言 */
 	private final Dialect dialect;
+
+	/* 書いた副問い合わせの中の表（副問い合わせを書くまで作らない。3.3.0） */
+	private List<ITable> subqueryTables = null;
 
 	/**
 	 * コンストラクタ
@@ -170,6 +178,66 @@ public final class SqlWriter {
 	public String toString () {
 
 		return sb.toString();
+
+	}
+
+	// endregion
+
+	// region 副問い合わせ（3.3.0）
+
+	/**
+	 * 副問い合わせを書く（括弧は付けない）
+	 *
+	 * <p>
+	 * <b>中の表を覚えておく。</b>SQL 結果キャッシュは、副問い合わせの中の表が書き換わったときにも消さなければならない。
+	 * 副問い合わせは WHERE・HAVING・ON・SELECT 句のどこにでも置けるので、部品をたどり直さず、書くところで拾う。
+	 * </p>
+	 *
+	 * @param select	副問い合わせ
+	 * @return	自分
+	 */
+	public SqlWriter subquery (SelectBuilder select) {
+
+		sb.append(select.sql(dialect));
+
+		addSubqueryTables(select.tableList());
+		addSubqueryTables(SelectAccess.subqueryTables(select));
+
+		return this;
+
+	}
+
+	/**
+	 * 別の書き出し先に書いた副問い合わせの表を引き継ぐ（いったん別に書いてから足すとき）
+	 *
+	 * @param other	別の書き出し先
+	 */
+	public void inheritSubqueries (SqlWriter other) {
+
+		addSubqueryTables(other.subqueryTables());
+
+	}
+
+	/**
+	 * 書いた副問い合わせの中の表（入れ子の中も含む）
+	 *
+	 * @return	表。副問い合わせを書いていなければ空
+	 */
+	public List<ITable> subqueryTables () {
+
+		return subqueryTables == null ? List.of() : List.copyOf(subqueryTables);
+
+	}
+
+	private void addSubqueryTables (List<ITable> tables) {
+
+		if (tables.isEmpty()) {
+			return;
+		}
+		if (subqueryTables == null) {
+			subqueryTables = new ArrayList<>();
+		}
+		subqueryTables.addAll(tables);
 
 	}
 

@@ -80,6 +80,34 @@ OR や括弧は `Dsl.anyOf(...)` / `Dsl.allOf(...)` でまとめます（1.5.0 �
 > **`NULL` との比較は `is_null()` / `is_not_null()` で書きます。**
 > `eq(null)` / `not(null)` は組み立て時に `SqlBuildException` になります。`= NULL` はどの行にも当たらないためです。
 
+## `EXISTS`（相関副問い合わせ）
+
+`Dsl.exists(...)` / `Dsl.notExists(...)` に副問い合わせを渡します（3.3.0 から）。
+
+```java
+// 公開したコメントのある記事
+SQL.select()
+	.from(Post.instance())
+	.where(Dsl.exists(SQL.select(Comment.id)
+		.from(Comment.instance())
+		.where(Comment.post_id.eq(Post.id), Comment.published.eq(true))))
+// WHERE ( EXISTS (SELECT ... FROM comment WHERE (comment.post_id = post.id) AND (comment.published = ?)))
+```
+
+`and` / `or` / `Dsl.anyOf` の中にも、`UPDATE` / `DELETE` の `where` にも書けます。
+
+> [!TRAP]
+> **外の表との結びつき（`Comment.post_id.eq(Post.id)`）は、副問い合わせの `where` に書きます。**
+> 書き忘れると「コメントが 1 件でもあれば全部の記事が当たる」になり、例外も出ません。
+
+> [!TRAP]
+> **`列.exists(...)` は使えません**（組み立てで `SqlBuildException`）。`EXISTS` に左辺は無いからです。
+> 3.2.0 までは `列 EXISTS (...)` という SQL を組み立て、DB で必ず構文エラーになっていました。
+
+> [!NOTE]
+> `not_in(副問い合わせ)` は、副問い合わせの列に `NULL` が 1 つでもあると 0 件になります（SQL の決まりです）。
+> 「1 件も無い」を探すなら `Dsl.notExists(...)` を使ってください。
+
 ## 結合
 
 ```java

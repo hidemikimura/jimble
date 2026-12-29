@@ -8,21 +8,26 @@ import io.jimble.db.sql.query.dsl.IDsl;
 import io.jimble.db.sql.query.select.ISelect;
 
 /**
- * exists
+ * exists / not exists
  */
 public class Exists implements ICondition {
 
 	/* 値 */
-	private Object value;
+	private final Object value;
+
+	/* NOT EXISTS か */
+	private final boolean negated;
 
 	/**
 	 * コンストラクタ
 	 *
-	 * @param value	値
+	 * @param value		値
+	 * @param negated	NOT EXISTS なら true
 	 */
-	public Exists(Object value) {
+	public Exists(Object value, boolean negated) {
 
 		this.value = value;
+		this.negated = negated;
 
 	}
 
@@ -32,9 +37,9 @@ public class Exists implements ICondition {
 	@Override
 	public void conditionSql (SqlWriter sb) {
 
-		sb.append(" EXISTS (");
+		sb.append(negated ? " NOT EXISTS (" : " EXISTS (");
 		if (value instanceof SelectBuilder selectBuilder) {
-			sb.append(selectBuilder.sql(sb.dialect()));
+			sb.subquery(selectBuilder);
 		} else if (value instanceof IDsl dsl) {
 			dsl.dslSql(sb);
 		} else if (value instanceof ISelect select) {

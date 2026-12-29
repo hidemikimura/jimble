@@ -1,5 +1,7 @@
 package io.jimble.db.sqlcache;
 
+import io.jimble.db.dialect.Dialects;
+import io.jimble.db.internal.sql.select.SelectAccess;
 import io.jimble.db.sql.DeleteBuilder;
 import io.jimble.db.sql.IBuilder;
 import io.jimble.db.sql.InsertBuilder;
@@ -48,6 +50,7 @@ import java.util.Set;
  *   <li>結果に<b>キーの列が入っていない</b>（{@code SELECT id, name} のように列を絞った）
  *       — その欠けたキーで絞った更新を取りこぼすため</li>
  *   <li>結果が<b>0件</b> — どの行に依存しているのか分からないため</li>
+ *   <li>副問い合わせ（{@code IN} / {@code EXISTS} など）の中の表 — どの行が効いたのか結果から分からないため（3.3.0）</li>
  * </ul>
  *
  * <h2>UPDATE / DELETE 側（何を消すか）</h2>
@@ -305,7 +308,30 @@ public final class SqlCacheTags {
 
 		}
 
+		/*
+		 * 副問い合わせ（IN・EXISTS など）の中の表。どの行が結果に効いたかは結果の行から分からないので、
+		 * その表の何が変わっても消す（3.3.0。3.2.0 までは付けておらず、中の表だけを書き換えると古い結果が残った）
+		 */
+		for (ITable table : subqueryTables(builder)) {
+			tags.add(readTag(dbName, table));
+			tags.add(rowsTag(dbName, table));
+		}
+
 		return tags;
+
+	}
+
+	/**
+	 * 副問い合わせの中の表（まだ組み立てていなければ、組み立てて拾う）
+	 */
+	private static List<ITable> subqueryTables (SelectBuilder builder) {
+
+		List<ITable> tables = SelectAccess.subqueryTables(builder);
+		if (tables == null) {
+			builder.sql(Dialects.defaultDialect());
+			tables = SelectAccess.subqueryTables(builder);
+		}
+		return tables;
 
 	}
 

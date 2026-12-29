@@ -66,6 +66,7 @@ public class IfThenElse extends AbstractFunction {
 		 */
 		SqlWriter inner = new SqlWriter(sb.dialect());
 		condition.whereSql(inner);
+		sb.inheritSubqueries(inner);
 		String conditionSql = inner.toString().trim();
 
 		sb.dialect().ifThenElse(sb.builder()

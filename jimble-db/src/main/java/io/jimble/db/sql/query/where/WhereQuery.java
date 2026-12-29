@@ -72,6 +72,31 @@ public class WhereQuery implements IWhere {
 	}
 
 	/**
+	 * 左辺の無い条件（{@code EXISTS (...)} / {@code NOT EXISTS (...)}）を作る（3.3.0）
+	 *
+	 * @param select	副問い合わせ
+	 * @param negated	{@code NOT EXISTS} なら true
+	 * @return	条件
+	 * @see io.jimble.db.sql.query.dsl.Dsl#exists(io.jimble.db.sql.SelectBuilder)
+	 */
+	public static WhereQuery ofExists (io.jimble.db.sql.SelectBuilder select, boolean negated) {
+
+		if (select == null) {
+			throw new io.jimble.db.sql.SqlBuildException(
+				"Dsl." + (negated ? "notExists" : "exists") + "(...) に null が渡されました。副問い合わせ（SQL.select(...)）を渡してください");
+		}
+
+		WhereQueryInner inner = new WhereQueryInner();
+		inner.exists(select, negated);
+
+		WhereQuery query = new WhereQuery();
+		query.whereList.add(inner);
+
+		return query;
+
+	}
+
+	/**
 	 * コンストラクタ（{@link #ofExpression} 用）
 	 */
 	private WhereQuery () {
@@ -760,7 +785,22 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere exists(Object value) {
 
-			setRight(new Exists(value));
+			if (this.left != null || this.leftExpression != null) {
+				throw new io.jimble.db.sql.SqlBuildException(
+					"列や式に exists(...) は付けられません（EXISTS に左辺はありません）。"
+						+ "Dsl.exists(副問い合わせ) を使い、外の表との結びつきは副問い合わせの where に書いてください"
+						+ io.jimble.util.internal.Docs.see("sql"));
+			}
+			return exists(value, false);
+
+		}
+
+		/**
+		 * 左辺の無い EXISTS / NOT EXISTS を置く
+		 */
+		private IWhere exists (Object value, boolean negated) {
+
+			setRight(new Exists(value, negated));
 			return this;
 
 		}

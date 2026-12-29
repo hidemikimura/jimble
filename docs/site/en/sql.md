@@ -75,6 +75,34 @@ without parentheses as `a OR b AND c`, that is `a OR (b AND c)`).
 > **Compare with `NULL` using `is_null()` / `is_not_null()`.**
 > `eq(null)` / `not(null)` throw `SqlBuildException` while the SQL is being built, because `= NULL` matches no row.
 
+## `EXISTS` (correlated subqueries)
+
+Pass a subquery to `Dsl.exists(...)` / `Dsl.notExists(...)` (since 3.3.0).
+
+```java
+// Posts that have a published comment
+SQL.select()
+	.from(Post.instance())
+	.where(Dsl.exists(SQL.select(Comment.id)
+		.from(Comment.instance())
+		.where(Comment.post_id.eq(Post.id), Comment.published.eq(true))))
+// WHERE ( EXISTS (SELECT ... FROM comment WHERE (comment.post_id = post.id) AND (comment.published = ?)))
+```
+
+They work inside `and` / `or` / `Dsl.anyOf`, and in the `where` of `UPDATE` / `DELETE`.
+
+> [!TRAP]
+> **Write the link to the outer table (`Comment.post_id.eq(Post.id)`) in the subquery's `where`.**
+> If you forget it, every post matches as soon as there is a single comment, and nothing throws.
+
+> [!TRAP]
+> **`column.exists(...)` is not usable** (`SqlBuildException` while building). `EXISTS` has no left-hand side.
+> Up to 3.2.0 it built `column EXISTS (...)`, which was always a syntax error in the database.
+
+> [!NOTE]
+> `not_in(subquery)` matches nothing when the subquery's column contains even one `NULL` (that is how SQL works).
+> To look for "has none", use `Dsl.notExists(...)`.
+
 ## Joins
 
 ```java

@@ -6,6 +6,7 @@ import io.jimble.db.DB;
 import io.jimble.db.Tx;
 import io.jimble.db.DBUtil;
 import io.jimble.db.sql.SQL;
+import io.jimble.db.sql.query.dsl.Dsl;
 import io.jimble.db.sqlcache.SqlCacheSchema.Customer;
 import io.jimble.db.sqlcache.SqlCacheSchema.OrderItem;
 import io.jimble.db.sqlcache.SqlCacheSchema.Shop;
@@ -790,5 +791,100 @@ class SqlCacheIntegrationTest {
 		}
 
 	}
+
+	// region 副問い合わせの中の表（3.3.0）
+
+	/**
+	 * 引いて覚えさせ、副問い合わせの中の表だけを書き換えて、もう一度引いたときに SQL が飛ぶか
+	 */
+	private void assertRefreshed (String name, java.util.function.Supplier<io.jimble.db.sql.SelectBuilder> select, int before, int after) {
+
+		try (DB db = DBUtil.getMainDB()) {
+
+			db.update(SQL.update(Shop.instance()).set(Shop.name, "店1").where(Shop.id.eq(1L)));
+
+			assertEquals(before, db.selectListCached(select.get()).size(), name + ": 1回目");
+			assertEquals(0, countSql(name, () -> assertEquals(before, db.selectListCached(select.get()).size())), name + ": 覚えていない");
+
+			// 店1 だけを書き換える（customer には触らない）
+			db.update(SQL.update(Shop.instance()).set(Shop.name, "閉店").where(Shop.id.eq(1L)));
+
+			assertEquals(after, db.selectListCached(select.get()).size(), name + ": 副問い合わせの表を書き換えたのに、古い結果が返った");
+
+		}
+
+	}
+
+	private static io.jimble.db.sql.SelectBuilder shopNamed (String name) {
+
+		return SQL.select(Shop.id).from(Shop.instance()).where(Shop.id.eq(Customer.shop_id), Shop.name.eq(name));
+
+	}
+
+	@Test
+	@DisplayName("IN / NOT IN（副問い合わせ）：中の表だけを書き換えても消える（3.2.0 までは古い結果が残った）")
+	void subqueryInIsInvalidated () {
+
+		assertRefreshed("in", () -> SQL.select().from(Customer.instance())
+			.where(Customer.shop_id.in(SQL.select(Shop.id).from(Shop.instance()).where(Shop.name.eq("店1")))), 1, 0);
+
+		assertRefreshed("not_in", () -> SQL.select().from(Customer.instance())
+			.where(Customer.shop_id.not_in(SQL.select(Shop.id).from(Shop.instance()).where(Shop.name.eq("閉店")))), 2, 1);
+
+	}
+
+	@Test
+	@DisplayName("EXISTS / NOT EXISTS・入れ子・SELECT 句の IF・template：中の表だけを書き換えても消える")
+	void subqueryExistsIsInvalidated () {
+
+		assertRefreshed("exists", () -> SQL.select().from(Customer.instance())
+			.where(Dsl.exists(shopNamed("店1"))), 1, 0);
+
+		assertRefreshed("notExists", () -> SQL.select().from(Customer.instance())
+			.where(Dsl.notExists(shopNamed("閉店"))), 2, 1);
+
+		// 主キーで 1 行に絞ってあっても消える
+		assertRefreshed("pk", () -> SQL.select().from(Customer.instance())
+			.where(Customer.id.eq(1L).and(Dsl.exists(shopNamed("店1")))), 1, 0);
+
+		// order_item の中の、さらに中の shop
+		try (DB db = DBUtil.getMainDB()) {
+			db.insert(SQL.insert(OrderItem.instance()).value(OrderItem.customer_id, 1L).value(OrderItem.amount, 1L));
+		}
+		assertRefreshed("入れ子", () -> SQL.select().from(Customer.instance())
+			.where(Dsl.exists(SQL.select(OrderItem.id).from(OrderItem.instance())
+				.where(OrderItem.customer_id.eq(Customer.id), Dsl.exists(shopNamed("店1"))))), 1, 0);
+
+		assertRefreshed("having", () -> SQL.select(Customer.shop_id).from(Customer.instance())
+			.groupBy(Customer.shop_id).having(Customer.shop_id.in(SQL.select(Shop.id).from(Shop.instance()).where(Shop.name.eq("店1")))), 1, 0);
+
+	}
+
+	@Test
+	@DisplayName("SELECT 句の IF の中の EXISTS と、template の副問い合わせも、中の表の書き換えで消える")
+	void subqueryInSelectAndTemplate () {
+
+		io.jimble.db.sql.SelectTemplate template = SQL.template(SQL.select().from(Customer.instance())
+			.where(Customer.id.eq(Dsl.param("id")), Dsl.exists(shopNamed("店1"))));
+
+		java.util.function.Supplier<io.jimble.db.sql.SelectBuilder> flag = () -> SQL.select(
+				Customer.id, Dsl.ifThenElse(Dsl.exists(shopNamed("店1")), Dsl.value("y"), Dsl.value("n")).as("open"))
+			.from(Customer.instance()).where(Customer.id.eq(1L));
+
+		try (DB db = DBUtil.getMainDB()) {
+
+			assertTrue(db.selectCached(template.bind("id", 1L)).isPresent());
+			assertEquals("y", db.selectCached(flag.get()).orElseThrow().getString("open"));
+
+			db.update(SQL.update(Shop.instance()).set(Shop.name, "閉店").where(Shop.id.eq(1L)));
+
+			assertTrue(db.selectCached(template.bind("id", 1L)).isEmpty(), "template の古い結果が残った");
+			assertEquals("n", db.selectCached(flag.get()).orElseThrow().getString("open"));
+
+		}
+
+	}
+
+	// endregion
 
 }

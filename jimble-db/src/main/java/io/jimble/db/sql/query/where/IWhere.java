@@ -154,7 +154,10 @@ public interface IWhere extends io.jimble.db.sql.query.ParameterSource {
 	 *
 	 * @param value	値
 	 * @return	IWhere
+	 * @throws io.jimble.db.sql.SqlBuildException	左辺（列や式）があるとき（{@code EXISTS} に左辺は無い。3.3.0 から）
+	 * @deprecated {@link io.jimble.db.sql.query.dsl.Dsl#exists(io.jimble.db.sql.SelectBuilder)} を使う
 	 */
+	@Deprecated(since = "3.3.0")
 	IWhere exists(Object value);
 
 	/**

@@ -40,7 +40,7 @@ public class In implements ICondition {
 
 		sb.append(" IN (");
 		if (value instanceof SelectBuilder selectBuilder) {
-			sb.append(selectBuilder.sql(sb.dialect()));
+			sb.subquery(selectBuilder);
 		} else if (value instanceof IDsl dsl) {
 			dsl.dslSql(sb);
 		} else if (value instanceof ISelect select) {

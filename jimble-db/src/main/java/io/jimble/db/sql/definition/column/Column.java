@@ -465,8 +465,12 @@ public class Column implements IColumn, ISelect, IWhere, IOrderBy {
 
 	/**
 	 * {@inheritDoc}
+	 *
+	 * @deprecated {@code EXISTS} に左辺は無い（呼ぶと例外）。{@code Dsl.exists(副問い合わせ)} を使う。
+	 *             {@code IWhere} の約束なので消せない——コンパイラが知らせるよう、非推奨のまま残す
 	 */
 	@Override
+	@Deprecated(since = "3.3.0", forRemoval = true)
 	public IWhere exists(Object value) {
 
 		return new WhereQuery(this).exists(value);

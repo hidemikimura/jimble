@@ -447,6 +447,53 @@ public class Dsl {
 
 	// endregion
 
+	// region exists / notExists（3.3.0）
+
+	/**
+	 * 副問い合わせに 1 行でも当たれば真（{@code EXISTS (SELECT ...)}）
+	 *
+	 * <pre>{@code
+	 * // 公開したコメントのある記事
+	 * SQL.select().from(Post.instance()).where(Dsl.exists(
+	 *     SQL.select(Comment.id).from(Comment.instance())
+	 *         .where(Comment.post_id.eq(Post.id), Comment.published.eq(true))));
+	 * }</pre>
+	 *
+	 * <p>
+	 * <b>外の表との結びつき（{@code Comment.post_id.eq(Post.id)}）は、副問い合わせの where に書く。</b>
+	 * 書かないと、副問い合わせに 1 行でもあれば外の行が全部当たる。
+	 * </p>
+	 *
+	 * @param select	副問い合わせ
+	 * @return	条件
+	 * @throws io.jimble.db.sql.SqlBuildException	null のとき
+	 * @since 3.3.0
+	 */
+	public static IWhere exists (io.jimble.db.sql.SelectBuilder select) {
+
+		return WhereQuery.ofExists(select, false);
+
+	}
+
+	/**
+	 * 副問い合わせに 1 行も当たらなければ真（{@code NOT EXISTS (SELECT ...)}）
+	 *
+	 * <p>{@code NOT IN} と違い、副問い合わせの列に NULL があっても、思わず 0 件になることはない。</p>
+	 *
+	 * @param select	副問い合わせ
+	 * @return	条件
+	 * @throws io.jimble.db.sql.SqlBuildException	null のとき
+	 * @see #exists(io.jimble.db.sql.SelectBuilder)
+	 * @since 3.3.0
+	 */
+	public static IWhere notExists (io.jimble.db.sql.SelectBuilder select) {
+
+		return WhereQuery.ofExists(select, true);
+
+	}
+
+	// endregion
+
 	// region 何秒前
 
 	/**
