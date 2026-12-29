@@ -58,6 +58,18 @@ public record RateLimit (
 	public RateLimit {
 
 		Objects.requireNonNull(key, "key");
+		requireValid(limit, duration);
+
+	}
+
+	/**
+	 * 回数と時間を確かめる
+	 *
+	 * @param limit		回数
+	 * @param duration	戻るまでの時間
+	 */
+	static void requireValid (long limit, Duration duration) {
+
 		Objects.requireNonNull(duration, "duration");
 
 		if (limit <= 0) {

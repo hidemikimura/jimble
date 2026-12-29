@@ -3,6 +3,8 @@ package io.jimble.web.ratelimit;
 import io.jimble.util.log.Log;
 import io.jimble.web.context.WebContext;
 
+import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -20,6 +22,10 @@ import java.util.concurrent.locks.ReentrantLock;
  *   <tr><td>{@code Retry-After}</td><td>待つ秒数（切り上げ。最低 1）</td></tr>
  *   <tr><td>{@code X-RateLimit-Limit} / {@code X-RateLimit-Remaining}</td><td>上限と残り</td></tr>
  * </table>
+ *
+ * <p>
+ * 返すものを自分で決めたいなら、数えるだけの {@link #tryConsume(WebContext, RateLimit)} を使う。
+ * </p>
  */
 public final class RateLimits {
 
@@ -115,27 +121,13 @@ public final class RateLimits {
 	 */
 	public static void apply (WebContext context, RateLimit limit) {
 
-		if (limit == null || !RateLimitConf.enabled()) {
+		if (limit == null) {
 			return;
 		}
 
-		if (limit.exclude() != null && limit.exclude().test(context)) {
-			return;
-		}
+		RateLimitResult result = tryConsume(context, limit);
 
-		String key = limit.key().apply(context);
-
-		if (key == null || key.isEmpty()) {
-			// 単位が決まらないなら数えようがない
-			return;
-		}
-
-		RateLimitResult result;
-
-		try {
-			result = store().consume(bucketKey(limit, key), limit.limit(), limit.duration());
-		} catch (Exception cause) {
-			Log.error(cause, "流量制限を数えられませんでした（通します）: %s".formatted(RateLimitConf.store()));
+		if (!result.counted()) {
 			return;
 		}
 
@@ -146,10 +138,81 @@ public final class RateLimits {
 			return;
 		}
 
-		long seconds = Math.max(1, (result.retryAfterMillis() + 999) / 1000);
-
-		context.response().setResponseHeader(HEADER_RETRY_AFTER, String.valueOf(seconds));
+		context.response().setResponseHeader(HEADER_RETRY_AFTER, String.valueOf(result.retryAfterSeconds()));
 		context.response().send(STATUS_CODE);
+
+	}
+
+	/**
+	 * 1回ぶん数えて、結果だけを返す（応答には触らない）
+	 *
+	 * <p>
+	 * 超えたときに自前の画面を出す・重い一部分だけを省く・黙って捨てる、のように
+	 * <b>返すものを自分で決めるとき</b>に使う。数え方は {@link #apply} と同じで、同じ宣言なら同じ枠で数える。
+	 * </p>
+	 *
+	 * <p>
+	 * <b>数えなかったときは許可を返す</b>（{@link RateLimitResult#counted()} が false）。
+	 * 設定でオフ・{@link RateLimit#exclude} に当たった・鍵が空・置き場が使えない（ログに出す）のどれか。
+	 * </p>
+	 *
+	 * <p>
+	 * <b>同じ宣言をルートに載せたまま呼ぶと、1つのリクエストで2回数える。</b>どちらか片方にする。
+	 * </p>
+	 *
+	 * @param context	コンテキスト
+	 * @param limit		宣言
+	 * @return	結果
+	 * @since 3.3.0
+	 */
+	public static RateLimitResult tryConsume (WebContext context, RateLimit limit) {
+
+		Objects.requireNonNull(limit, "limit");
+
+		// オフなら、除外の条件も鍵も評価しない
+		if (!RateLimitConf.enabled()) {
+			return RateLimitResult.notCounted(limit.limit());
+		}
+
+		if (limit.exclude() != null && limit.exclude().test(context)) {
+			return RateLimitResult.notCounted(limit.limit());
+		}
+
+		return tryConsume(limit.key().apply(context), limit.limit(), limit.duration());
+
+	}
+
+	/**
+	 * 鍵を直に渡して1回ぶん数える（MQ・バッチなど、{@link WebContext} の無いところ）
+	 *
+	 * <p>
+	 * 数え方と、数えなかったときに返すものは {@link #tryConsume(WebContext, RateLimit)} と同じ。
+	 * <b>鍵・回数・時間が同じなら、宣言で数えたものとも同じ枠になる。</b>
+	 * 分けたいなら、鍵の頭に用途を付ける（{@code "mail:" + userId}）。
+	 * </p>
+	 *
+	 * @param key		数える単位。null か空なら数えない
+	 * @param limit		貯められる回数
+	 * @param duration	空から満タンに戻るまでの時間
+	 * @return	結果
+	 * @throws IllegalArgumentException	回数か時間が正でない
+	 * @since 3.3.0
+	 */
+	public static RateLimitResult tryConsume (String key, long limit, Duration duration) {
+
+		RateLimit.requireValid(limit, duration);
+
+		if (!RateLimitConf.enabled() || key == null || key.isEmpty()) {
+			// 単位が決まらないなら数えようがない
+			return RateLimitResult.notCounted(limit);
+		}
+
+		try {
+			return store().consume(bucketKey(key, limit, duration), limit, duration);
+		} catch (Exception cause) {
+			Log.error(cause, "流量制限を数えられませんでした（通します）: %s".formatted(RateLimitConf.store()));
+			return RateLimitResult.notCounted(limit);
+		}
 
 	}
 
@@ -167,13 +230,14 @@ public final class RateLimits {
 	 * 回数と時間が同じ宣言どうしは、同じ枠を分け合う（厳しくなるほうに倒れるだけで、すり抜けはしない）。
 	 * </p>
 	 *
-	 * @param limit	宣言
-	 * @param key	単位
+	 * @param key		単位
+	 * @param limit		回数
+	 * @param duration	時間
 	 * @return	キー
 	 */
-	static String bucketKey (RateLimit limit, String key) {
+	private static String bucketKey (String key, long limit, Duration duration) {
 
-		return limit.limit() + "/" + limit.duration().toMillis() + "ms:" + key;
+		return limit + "/" + duration.toMillis() + "ms:" + key;
 
 	}
 

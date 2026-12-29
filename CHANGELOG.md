@@ -12,6 +12,7 @@
 |---|---|
 | **`列.exists(副問い合わせ)` は、組み立てで `SqlBuildException` になります** | 3.2.0 までは `列 EXISTS (SELECT ...)` を組み立て、MySQL でも PostgreSQL でも必ず構文エラーになっていたので、動いていたコードはありません。`Dsl.exists(副問い合わせ)` に直してください。`new WhereQuery((IDsl) null).exists(...)` と書いて避けていたところは、これまでと同じ SQL のまま動きます（`Dsl.exists` も同じ字面なので、直しても SQL 結果キャッシュのキーは変わりません） |
 | **副問い合わせを含む `selectCached` / `selectListCached` が、これまでより多く消えます** | 副問い合わせの中の表への更新でも消すようになりました（下の「直したこと」）。更新の多い表を副問い合わせに置いていると、当たる率が下がり、DB への問い合わせが増えます。**3.3.0 より前に入ったキャッシュには中の表の印が無い**ので、`sql_cache.ttl`（既定 5 分）が切れるまでは古い動きのままです。`ttl = 0s` で使っているなら、上げるときに一度消してください |
+| **`RateLimitResult`（record）の要素が1つ増えました** | 末尾に `counted` を足しました。`case RateLimitResult(var a, var r, var m)` と分解しているコードはコンパイルできなくなるので、要素を1つ足してください。3つの引数の `new RateLimitResult(...)`・`allow`・`deny` はそのまま使えます |
 
 ### 足したこと
 
@@ -25,6 +26,8 @@
 | **`Mfa.activeUserIds(ids)`（二要素が有効な人をまとめて調べる）** | 利用者の一覧に「二要素を設定しているか」を出すのに `Mfa.isActive` を1人ずつ呼ぶと、行の数だけ SQL が流れていました。有効な人の ID だけを `Set<Long>` で返します。SQL は1本（1000 人を超えたら 1000 人ごとに1本）で、秘密鍵と回復コードは読みません。答えは1人ずつの `isActive` と同じです。空の一覧なら SQL を流さず、`null` の要素は飛ばし、一覧そのものが `null` なら例外です。種別つきの形（`activeUserIds(realm, ids)`）もあります |
 | **`Mfa.check` / `Mfa.tryComplete`（待たせるときに例外を投げない）** | `Mfa.verify` と `Mfa.complete` は、試しすぎると 429 の例外を投げます（`complete` は、途中の人がいないと 401 も）。同じことを `MfaResult` で返す形です。`status()` は `OK` / `WRONG` / `LOCKED`、`tryComplete` だけ `NOT_PENDING` も返し、`LOCKED` のときは `waitSeconds()` で残りの秒数が取れます。`verify` / `complete` はこれを呼んで例外に直すだけになり、数え方も投げる例外も変わりません |
 | **`Mfa.enrollmentId` / `Mfa.disableIf`（確かめた設定だけを外す）** | `Mfa.disable` はその時点の設定を無条件に消すので、管理者が「外す」を確定してから消えるまでの間に本人が設定し直すと、新しい設定まで消えていました。`enrollmentId` で取った目印を `disableIf` に渡すと、設定が変わっていれば何も消さずに `false` を返します（ロックアウトの記録も残します）。登録し直しを始めただけでも目印は変わります。**表に列は足していません。**目印は保存してある暗号文（暗号化のたびに乱数が混ざる）から作るので、上げる前の登録にもそのまま使え、3.2.0 以前と同時に動いていても、どちらの版で設定し直されたかを問わず見分けます |
+| **`RateLimits.tryConsume`（数えるだけで、応答に触らない流量制限）** | `RateLimits.apply` は、数えるとヘッダを付け、超えると本文の無い 429 を送ります。自前の画面を出す・一部だけ省いて 200 で返す・残りの回数を見せない、という場面では `RateLimits.store().consume(...)` を直に呼ぶしかなく、設定のオフ・除外・置き場が落ちたとき・枠の分け方を書き直す必要がありました。`tryConsume(context, 宣言)` は `apply` と同じ数え方で `RateLimitResult` だけを返します（同じ宣言なら同じ枠）。MQ・バッチ用に、鍵を直に渡す `tryConsume(鍵, 回数, 時間)` もあります。`apply` はこれを使う形になり、応答は変わりません |
+| **`RateLimitResult.retryAfterSeconds()` / `counted()`** | 待つ秒数（切り上げ済み。`Retry-After` にそのまま書けます）と、数えたかどうかです。オフ・除外・鍵が空・置き場が使えないときは、許可で `counted()` が `false` になります。 |
 
 ### 直したこと
 
@@ -38,6 +41,7 @@
 | | |
 |---|---|
 | **`Mfa.enroll` が行に触る順番を変えました** | 設定の行を先に、回復コードをあとにしました。結果は変わりません。前の順番のままだと、`Mfa.disableIf` と同時に走ったときにデッドロックになります。3.2.0 以前と同時に動いている間は、前の版の `enroll` と新しい版の `disableIf` が同じ人に重なると、片方が例外になることがあります（トランザクションごと巻き戻るので、設定と回復コードの片方だけが残ることはありません。やり直せば通ります） |
+| **AI 向けの skill `jimble-web-server` に、`RateLimits.tryConsume` を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-web-auth-methods` に、上の `Mfa` のメソッドを書きました** | 8 KB の上限に収めるため、古い版の経緯の説明を縮めました。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-db-template` を足しました（`jimble-db-select` から分けました）** | `jimble-db-select` が 1 つ 8 KB の上限に近づいたので、`SQL.template` の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
