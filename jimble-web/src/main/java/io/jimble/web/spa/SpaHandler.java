@@ -32,6 +32,11 @@ import java.util.function.Consumer;
  * ));
  * </pre>
  *
+ * <p>
+ * CDN の後ろに置くときは、ビルドした JS・CSS の場所を {@link SpaRouter#notFoundUnder} で指定する。
+ * 指定しないと、無い JS の URL にも index.html が返り、CDN がそれを置く。
+ * </p>
+ *
  * <h2>移送元から直したところ</h2>
  * <ol>
  *   <li><b>{@code ../} を検出しても止めていなかった。</b>
@@ -88,7 +93,7 @@ public final class SpaHandler implements Handler {
 
 		if (resource == null) {
 			// 移送元はログを出すだけで配信に進んでいた
-			context.response().send(404);
+			sendNotFound(context);
 			return;
 		}
 
@@ -98,10 +103,16 @@ public final class SpaHandler implements Handler {
 			return;
 		}
 
+		// 整えたあとのパスで見る（綴りを変えて抜けられないように）
+		if (router != null && router.isUnderNotFoundPlace(resource.substring(baseDir.length() + 2))) {
+			sendNotFound(context);
+			return;
+		}
+
 		String index = findIndex(resource);
 
 		if (index == null) {
-			context.response().send(404);
+			sendNotFound(context);
 			return;
 		}
 
@@ -110,6 +121,26 @@ public final class SpaHandler implements Handler {
 		}
 
 		assets.send(context, index);
+
+	}
+
+	/**
+	 * 404 を返す
+	 *
+	 * <p>
+	 * 404 にする場所を指定したアプリは CDN の後ろにある。前のフィルタが Cache-Control を決めていても、
+	 * <b>404 は置かせない</b>（新しい版のファイルが、あとから届くようになるため）。
+	 * </p>
+	 *
+	 * @param context	コンテキスト
+	 */
+	private void sendNotFound (WebContext context) {
+
+		if (router != null && router.hasNotFoundPlaces()) {
+			context.response().setResponseHeader("Cache-Control", "no-store");
+		}
+
+		context.response().send(404);
 
 	}
 

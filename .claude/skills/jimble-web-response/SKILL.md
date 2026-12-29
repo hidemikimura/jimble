@@ -80,6 +80,8 @@ error((context, cause, statusCode) -> {
   そのほかの拡張子は `assets.max_age`（既定 `0s`）＋ `must-revalidate` で、毎回確かめに来る
 - **静的ファイルの置き場に空（`""` / `"/"`）を渡すと起動時に落ちる**（2.5.2。それまではクラスパスの根から返し、`application.conf` や `.class` が取れた）。
   `AssetHandler.mount("/static", "assets")` のように専用のディレクトリを渡す
+- **SPA を CDN の後ろに置くなら `spa.notFoundUnder("/assets/")`**（3.3.0。SPA の入口からの相対）。無いファイルを 404・`no-store` にする。
+  無いと、リリース中に CDN が JS の URL へ index.html を置き、画面が開かなくなる
 - **SPA の書き換え（`SpaRewriter`）で差し込む値は `SpaRewriter.escapeHtml(...)` を通す。**パスの値はデコード済みで、そのまま HTML になる
 - **SPA の head に title・description・OGP・canonical・JSON-LD を入れるなら `SpaHead`**（2.7.14）。`spa.route("/items/{id}", SpaHead.rewriter(context -> SpaHead.of().title(...).og("image", ...)))`。
   テンプレートエンジン（Thymeleaf など）は要らない。index.html に印は要らず、同じタグは差し替え・無いものは `</head>` の前に足す。

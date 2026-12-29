@@ -93,12 +93,35 @@ assets {
 When a request hits `/app/...`, this is how it looks.
 
 1. If a real file exists, **return that** (same headers as `AssetHandler`)
-2. Otherwise walk up from that path looking for `index.html`
+2. Otherwise walk up from that path looking for `index.html` (under a directory named with `notFoundUnder`, stop here with 404)
 3. Finally, the `index.html` directly under the base
 4. If that is missing too, 404
 
 **It coexists with ordinary routes.** Declare `/api/items` and the SPA will not swallow it.
 The tree's precedence (fixed segment &gt; path parameter &gt; wildcard) applies unchanged.
+
+### Behind a CDN, name the directories of your built JS and CSS
+
+```java snippet=spa-not-found-under
+```
+
+If there is no file under one of those directories, the answer is **404 (`Cache-Control: no-store`)** instead of index.html.
+
+**Without this, a JS URL that does not exist also gets index.html with 200.**
+During a release, while the old and new versions run side by side, a browser that received the new index.html asks for
+`/app/assets/index-<new hash>.js`. If that request reaches an old server, the file is not there and HTML comes back.
+Once the CDN stores that HTML under the JS URL, **the page stays broken until the CDN drops it, even after every server runs the new version.**
+
+- **Directories are relative to where the SPA is mounted.** For `/app/assets/...` of a SPA mounted at `/app`, write `"/assets/"`
+  (`route(...)` below takes the full path including the mount point, so the two are written differently)
+- Leading and trailing `/` make no difference. The directory itself (`/app/assets`) is a 404 too. `/app/assets-list` does not match
+- If the file exists, the response is the same as before. The check runs before any `route(...)` rewrite
+- An empty string, `"/"`, or a directory containing `..`, `*` or `%` is an `IllegalArgumentException` at startup
+- The extension is not used, because that would turn page paths such as `/users/a.b` into 404s. **If you name nothing, index.html is returned as before**
+
+> [!NOTE]
+> What this prevents is HTML staying in the CDN. The one request that reached an old server is still a 404.
+> To avoid that as well, ship the JS and CSS to every server (or to the CDN's origin storage) first, then switch index.html.
 
 ### Rewriting index.html per path
 
