@@ -1,6 +1,6 @@
 ---
 name: jimble-web-server
-description: jimble の Web をロードバランサやプロキシの後ろに置く・外と繋ぐときに使う。trust_proxy と X-Forwarded-For / X-Forwarded-Proto（送り元の IP・isSecure・HSTS）、IPUtil.inRange、流量制限（RateLimit は宣言ごと）、ロボット対策（ALTCHA。Altcha::challenge と Altcha::verify・altcha.secret・使った答えの印）、CORS、リバースプロキシ（ReverseProxy・タイムアウト）、アクセスログで伏せる値、MCP サーバー（/mcp の認証）を含む。
+description: jimble の Web をロードバランサやプロキシの後ろに置く・外と繋ぐときに使う。trust_proxy と X-Forwarded-For / X-Forwarded-Proto（送り元の IP・isSecure・HSTS）、IPUtil.inRange、流量制限（RateLimit は宣言ごと・応答に触らず数えるだけの RateLimits.tryConsume）、ロボット対策（ALTCHA。Altcha::challenge と Altcha::verify・altcha.secret・使った答えの印）、CORS、リバースプロキシ（ReverseProxy・タイムアウト）、アクセスログで伏せる値、MCP サーバー（/mcp の認証）を含む。
 ---
 
 # jimble の Web をプロキシの後ろに置く・外と繋ぐ
@@ -19,6 +19,11 @@ description: jimble の Web をロードバランサやプロキシの後ろに�
 ## 流量制限と CORS
 
 - **流量制限は宣言ごとに数える**（2.5.2。それまではログインの `perIp(5, 1m)` と `/api` の `perIp(60, 1m)` が同じ枠を分け合い、ログインの制限が効いていなかった）
+- **超えたときに返すものを自分で決めるなら `RateLimits.tryConsume(context, 宣言)`**（3.3.0。自前の画面・一部だけ省く・204）。ヘッダも 429 も付けず `RateLimitResult` を返す。
+  `allowed()` で分け、`Retry-After` は `retryAfterSeconds()`。オフ・除外・鍵が空・置き場が落ちたときは許可（`counted()` が false）。**`store().consume(...)` を直に呼ばない**（この扱いと枠の分け方が抜ける）
+- **同じ宣言をルートに載せたまま `tryConsume` を呼ぶと2回数える。**単位・回数・時間が同じ宣言とは枠を分け合うので、鍵の頭に用途を付ける（`"search:" + IP`）
+- MQ・バッチは `RateLimits.tryConsume("mail:" + id, 10, Duration.ofHours(1))`。Web と別のプロセスなら置き場は `redis` か `db`。`db` は別の接続で数えるので、トランザクションの前に呼ぶ。
+  `jimble-web` の依存が要る。ID が無いなら `"mail:null"` にせず、鍵に null を渡す（数えない）
 - **`new Cors().addAllowOrigin("*")` と `allowCredentials(true)` は一緒に使えない**（例外。2.2.3）。資格情報つきなら、オリジンを並べる
 
 ## ロボット対策（ALTCHA）
