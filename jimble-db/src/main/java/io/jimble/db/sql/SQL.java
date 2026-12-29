@@ -70,7 +70,7 @@ public class SQL {
 	 * </ul>
 	 *
 	 * @param select	副問い合わせ
-	 * @param alias		別名（英数字と _ $。{@code __} は使えない）
+	 * @param alias		別名（英数字と _ $。{@code __} と末尾の _ は使えない）
 	 * @return	FROM や結合に渡すもの
 	 * @throws SqlBuildException	null か、別名の形が違うとき
 	 */

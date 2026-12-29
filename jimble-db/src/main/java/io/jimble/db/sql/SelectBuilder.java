@@ -25,7 +25,9 @@ import io.jimble.util.paging.Paging;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -37,7 +39,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		// 位置ごとの結果のキーと主キーだけの写しを、jimble の中（DB）にだけ渡す
 		io.jimble.db.internal.sql.select.SelectAccess.install(new io.jimble.db.internal.sql.select.SelectAccess.Access(
 			builder -> builder.resultLabels, builder -> builder.resultCacheable, SelectBuilder::simpleBuilder,
-			builder -> builder.subqueryTables));
+			builder -> builder.subqueryTables, builder -> builder.unknownSource));
 	}
 
 	/*
@@ -54,6 +56,9 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 
 	/* 直前の sql() で書いた副問い合わせの中の表（3.3.0）。SQL 結果キャッシュの依存に足す。sql() の前なら null */
 	private List<ITable> subqueryTables = null;
+
+	/* 直前の sql() で、中の表が分からない FROM の副問い合わせを書いたか（3.3.0） */
+	private boolean unknownSource = false;
 
 	/**
 	 * コンストラクタ
@@ -86,6 +91,13 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 * 2.7.4 は最初の sql() で詰めたので、そのあと FROM の部品（FromQuery）を外から足しても列は増えなかった。同じにする
 	 */
 	private List<ITable> allColumnsTables = null;
+
+	/*
+	 * 詰めた全列（AS `表__列` 付き）の、もとの列（3.3.0）。
+	 * FROM の副問い合わせは外側が列の名前で引くので、別名を付けずにもとの列を書く。
+	 * 詰めるまでは作らない（ほとんどのビルダーは詰めない）
+	 */
+	private Map<ISelect, ISelect> materializedColumns = null;
 
 	/**
 	 * 全列を書いたあとなら、selectList に全列を詰める（2.7.4 までと同じ並びにする）
@@ -203,6 +215,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		SelectBuilder copy = new SelectBuilder();
 		materializeAllColumns();
 		copy.selectList.addAll(this.selectList);
+		copy.materializedColumns = this.materializedColumns == null ? null : new IdentityHashMap<>(this.materializedColumns);
 		copy.from = this.from;
 		copy.whereList.addAll(this.whereList);
 		copy.groupByList.addAll(this.groupByList);
@@ -997,7 +1010,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	public String sql (io.jimble.db.dialect.Dialect dialect) {
 
 		// AS `表__列` を付けるか（3.0.0 から既定は付けない。結果は labels で位置ごとに入れ子にする）
-		return build(dialect, io.jimble.db.internal.sql.select.SelectAlias.enabled());
+		return build(dialect, io.jimble.db.internal.sql.select.SelectAlias.enabled(), false);
 
 	}
 
@@ -1006,11 +1019,11 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 */
 	String derivedSql (io.jimble.db.dialect.Dialect dialect) {
 
-		return build(dialect, false);
+		return build(dialect, false, true);
 
 	}
 
-	private String build (io.jimble.db.dialect.Dialect dialect, boolean alias) {
+	private String build (io.jimble.db.dialect.Dialect dialect, boolean alias, boolean derived) {
 
 		AtomicInteger hint = sqlLengthHint();
 		int capacity = hint == null ? SQL_CAPACITY : hint.get();
@@ -1018,10 +1031,13 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		SqlWriter sb = new SqlWriter(new StringBuilder(capacity), dialect);
 
 		// SELECT（位置ごとの結果のキーと、SELECT 句が値を含むかも、書くのと同じ 1 回のたどりで決める）
-		sqlSelect(sb, alias);
+		sqlSelect(sb, alias, derived);
 
 		// FROM
 		sqlFrom(sb);
+
+		// 副問い合わせの SELECT 句の値も、同じ字面のまま列の型を変える
+		this.resultCacheable &= !sb.sourceValues();
 
 		// WHERE
 		sqlWhere(sb);
@@ -1042,6 +1058,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		sqlForUpdate(sb);
 
 		this.subqueryTables = sb.subqueryTables();
+		this.unknownSource = sb.unknownSource();
 
 		if (hint != null) {
 			updateSqlLengthHint(hint, capacity, sb.length());
@@ -1251,8 +1268,9 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 *
 	 * @param sb	書き出し先
 	 * @param alias	列に AS `表__列` を付けるか
+	 * @param derived	FROM の副問い合わせとして書くか（詰めた全列の AS `表__列` を外す）
 	 */
-	private void sqlSelect(SqlWriter sb, boolean alias) {
+	private void sqlSelect(SqlWriter sb, boolean alias, boolean derived) {
 
 		/*
 		 * <b>何も出ない組み立てを通さない（D-174）。</b>
@@ -1281,12 +1299,13 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		boolean parameters = false;
 
 		for (int i = 0; i < selectList.size(); i++) {
-			ISelect select = selectList.get(i);
+			ISelect listed = selectList.get(i);
+			ISelect select = derived && materializedColumns != null ? materializedColumns.getOrDefault(listed, listed) : listed;
 			if (i > 0) {
 				sb.append(",");
 			}
 			sb.append(" ");
-			selectList.get(i).selectSql(sb);
+			select.selectSql(sb);
 			if (alias && select instanceof Column column) {
 				sb.append(" AS ");
 				if (column.getClass() == Column.class) {
@@ -1404,10 +1423,16 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 			return;
 		}
 
+		if (materializedColumns == null) {
+			materializedColumns = new IdentityHashMap<>();
+		}
+
 		for (ITable iTable : tableList) {
 			Table table = (Table) iTable;
 			for (Column column : table.getColumnList()) {
-				select(column.as(column.getJoinSelectName()));
+				ISelect named = column.as(column.getJoinSelectName());
+				materializedColumns.put(named, column);
+				select(named);
 			}
 		}
 

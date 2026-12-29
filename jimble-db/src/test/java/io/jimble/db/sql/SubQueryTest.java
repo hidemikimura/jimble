@@ -82,11 +82,29 @@ class SubQueryTest {
 	}
 
 	@Test
+	@DisplayName("一度組み立てた全列のビルダーを copy() しても、中の列は 表__列 の別名にしない（流した順で変わらない）")
+	void copiedAllColumns () {
+
+		SelectBuilder fresh = SQL.select().from(TestSchema.Feed.instance());
+		String expected = SQL.select(Dsl.value(1)).from(SQL.sub(fresh, "f")).sql(MySqlDialect.INSTANCE);
+
+		SelectBuilder used = SQL.select().from(TestSchema.Feed.instance());
+		used.sql();
+		SelectBuilder copy = used.copy();
+		String plain = copy.sql(MySqlDialect.INSTANCE);
+
+		assertEquals(expected, SQL.select(Dsl.value(1)).from(SQL.sub(copy, "f")).sql(MySqlDialect.INSTANCE));
+		assertEquals(expected, SQL.select(Dsl.value(1)).from(SQL.sub(copy.copy(), "f")).sql(MySqlDialect.INSTANCE));
+		assertEquals(plain, copy.sql(MySqlDialect.INSTANCE), "ふつうに組み立てた字面が変わった");
+
+	}
+
+	@Test
 	@DisplayName("別名と副問い合わせの形、列を並べない SELECT は組み立てで断る。主表は無い扱い")
 	void rejects () {
 
 		assertThrows(SqlBuildException.class, () -> SQL.sub(null, "hits"));
-		for (String alias : new String[] { null, "", "a b", "a`", "a__b" }) {
+		for (String alias : new String[] { null, "", "a b", "a`", "a__b", "a_" }) {
 			assertThrows(SqlBuildException.class, () -> SQL.sub(feeds(), alias), "通ってしまった: " + alias);
 		}
 

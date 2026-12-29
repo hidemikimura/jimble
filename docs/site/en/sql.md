@@ -189,9 +189,9 @@ rows.getFirst().getData("hits").getLong("n");      // the result nests under the
 - **Refer to its columns with `hits.column("name")`, and list them in the `SELECT` yourself.** The name is the column name in the inner `SELECT`, or the one given with `as(...)`.
   `SQL.select()` without columns is a `SqlBuildException` when `from` holds only the subquery; joined to a table, only the table's columns come out
 - Do not repeat a name inside (the `id` of two joined tables, for example). Tell them apart with `as(...)`
-- The alias is up to 64 letters, digits, `_` and `$`. `__` is not allowed (it separates table names in results)
+- The alias is up to 64 letters, digits, `_` and `$`. `__` and a trailing `_` are not allowed (`__` separates table names in results)
 - Values bind in the order written. Those of the inner `where` / `having` / `limit` come before those of the outer `where`
-- `selectCached` is also cleared when a table inside changes
+- `selectCached` is also cleared when a table inside changes. If the inner `FROM` is written with `new FreeSQL(...)` and its tables are unknown, the result is not cached
 - The builder you pass is kept, not copied. Do not change it afterwards
 - A builder whose `from` starts with a subquery cannot be used with `selectKeyset` or `selectListPerformance` (they need a table with a primary key first)
 

@@ -8,6 +8,8 @@ import io.jimble.db.Tx;
 import io.jimble.db.dialect.DialectException;
 import io.jimble.db.dialect.PostgreSqlDialect;
 import io.jimble.db.sql.query.dsl.Dsl;
+import io.jimble.db.sql.query.dsl.FreeSQL;
+import io.jimble.db.sql.query.select.SelectQuery;
 import io.jimble.db.sqlcache.MemorySqlCacheStore;
 import io.jimble.db.sqlcache.SqlCache;
 import io.jimble.db.sqlcache.SqlCacheConf;
@@ -30,6 +32,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -195,6 +198,48 @@ class SelectExtrasIntegrationTest {
 			assertEquals(1L, db.selectCached(count).orElseThrow().getLong("n"), "古い結果が返った");
 		} finally {
 			db.delete(SQL.delete(TestSchema.Feed.instance()).where(TestSchema.Feed.id.eq(100L)));
+		}
+
+	}
+
+	@Test
+	@DisplayName("C 副問い合わせの SELECT 句に値を含むと、値ごとの型で返る（前の値の型で読んで null の行にしない）")
+	void subQueryValueTypes () {
+
+		DB db = DBUtil.getMainDB();
+
+		for (Object value : new Object[] { 5L, "abc", 7L }) {
+
+			SubQuery inner = SQL.sub(SQL.select(TestSchema.Site.id, Dsl.value(value).as("v")).from(TestSchema.Site.instance())
+				.where(TestSchema.Site.id.eq(1L)), "a");
+			SubQuery outer = SQL.sub(SQL.select(inner.column("v")).from(inner), "b");
+
+			assertEquals(String.valueOf(value), db.selectList(SQL.select(inner.column("v")).from(inner))
+				.getFirst().getData("a").getString("v"));
+			assertEquals(String.valueOf(value), db.selectList(SQL.select(outer.column("v")).from(outer))
+				.getFirst().getData("b").getString("v"));
+
+		}
+
+	}
+
+	@Test
+	@DisplayName("C 中の表が分からない副問い合わせ（FreeSQL の FROM）を含むなら、結合していても結果キャッシュに入れない")
+	void unknownSubQueryIsNotCached () {
+
+		DB db = DBUtil.getMainDB();
+		String from = postgres() ? "\"site_id\" FROM \"feed\"" : "`site_id` FROM `feed`";
+		SubQuery unknown = SQL.sub(SQL.select(new SelectQuery().dsl(new FreeSQL(from))), "u");
+		SubQuery nested = SQL.sub(SQL.select(unknown.column("site_id")).from(unknown), "w");
+
+		for (SubQuery sub : List.of(unknown, nested)) {
+
+			SelectBuilder joined = SQL.select(TestSchema.Site.id, sub.column("site_id")).from(TestSchema.Site.instance())
+				.inner(sub).on(sub.column("site_id").eq(TestSchema.Site.id));
+
+			assertEquals(6, db.selectListCached(joined).size());
+			assertNull(SqlCache.get(SqlCache.key("jimble_test", joined.sql(db.dialect()), joined.params())), "キャッシュに入った");
+
 		}
 
 	}

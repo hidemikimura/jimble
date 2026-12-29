@@ -32,10 +32,10 @@ public final class SubQuery implements IFrom {
 		if (select == null) {
 			throw new SqlBuildException("SQL.sub(...) に null が渡されました。副問い合わせ（SQL.select(...)）を渡してください");
 		}
-		// 「表__列」は結果を表の名前で入れ子にする区切りなので、別名に入れると違うところで切れる
-		if (alias == null || !ALIAS.matcher(alias).matches() || alias.contains(Column.SPLITTER)) {
+		// 「表__列」は結果を表の名前で入れ子にする区切りなので、別名に入れると（末尾の _ も続けて __ になる）違うところで切れる
+		if (alias == null || !ALIAS.matcher(alias).matches() || alias.contains(Column.SPLITTER) || alias.endsWith("_")) {
 			throw new SqlBuildException(
-				"SQL.sub(...) の別名の形が違います: %s（英数字と _ $ の 64 文字まで。__ は使えません）".formatted(alias));
+				"SQL.sub(...) の別名の形が違います: %s（英数字と _ $ の 64 文字まで。__ と末尾の _ は使えません）".formatted(alias));
 		}
 
 		this.select = select;
@@ -100,7 +100,8 @@ public final class SubQuery implements IFrom {
 	public void fromSql (SqlWriter sb) {
 
 		sb.append(" (");
-		sb.subquery(select, select.derivedSql(sb.dialect()));
+		String sql = select.derivedSql(sb.dialect());
+		sb.subquerySource(select, sql, FromQuery.sourcesKnown(select));
 		sb.append(") ");
 		sb.identifier(alias);
 

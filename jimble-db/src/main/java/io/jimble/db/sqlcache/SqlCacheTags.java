@@ -2,13 +2,11 @@ package io.jimble.db.sqlcache;
 
 import io.jimble.db.dialect.Dialects;
 import io.jimble.db.internal.sql.query.from.FromQuery;
-import io.jimble.db.internal.sql.query.from.IFrom;
 import io.jimble.db.internal.sql.select.SelectAccess;
 import io.jimble.db.sql.DeleteBuilder;
 import io.jimble.db.sql.IBuilder;
 import io.jimble.db.sql.InsertBuilder;
 import io.jimble.db.sql.SelectBuilder;
-import io.jimble.db.sql.SubQuery;
 import io.jimble.db.sql.UpdateBuilder;
 import io.jimble.db.sql.definition.column.Column;
 import io.jimble.db.sql.definition.table.Table;
@@ -256,7 +254,7 @@ public final class SqlCacheTags {
 
 		List<ITable> tables = builder.tableList();
 
-		if (tables.isEmpty() && !onlySubQueries(builder.from())) {
+		if (!FromQuery.sourcesKnown(builder)) {
 			// FROM が読めない（自由 SQL など）。何にも紐づけられないのでキャッシュしない
 			return Set.of();
 		}
@@ -315,24 +313,19 @@ public final class SqlCacheTags {
 		 * 副問い合わせ（IN・EXISTS など）の中の表。どの行が結果に効いたかは結果の行から分からないので、
 		 * その表の何が変わっても消す（3.3.0。3.2.0 までは付けておらず、中の表だけを書き換えると古い結果が残った）
 		 */
-		for (ITable table : subqueryTables(builder)) {
+		List<ITable> inner = subqueryTables(builder);
+
+		if (SelectAccess.unknownSource(builder)) {
+			// 中の表が分からない FROM の副問い合わせがある。ほかの表が分かっていても、消すきっかけが足りない
+			return Set.of();
+		}
+
+		for (ITable table : inner) {
 			tags.add(readTag(dbName, table));
 			tags.add(rowsTag(dbName, table));
 		}
 
 		return tags;
-
-	}
-
-	/**
-	 * FROM が副問い合わせ（{@code SQL.sub}）だけか。中の表は {@link #subqueryTables} で拾えるので、キャッシュできる
-	 */
-	private static boolean onlySubQueries (IFrom from) {
-
-		if (from instanceof FromQuery query) {
-			return query.sources().stream().allMatch(SubQuery.class::isInstance);
-		}
-		return from instanceof SubQuery;
 
 	}
 
