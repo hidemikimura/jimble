@@ -157,7 +157,7 @@ mistake. The body itself is not written to the log.
 `RedirectLoopException` (500) is thrown.** Sent as-is, the browser would fetch the same URL
 again and the same handler would answer with the same target — it never stops. The exception
 goes to `error(...)` like any other, so whether to show a page or return JSON is decided there.
-Only GET / HEAD are checked; sending `POST /login` back to `/login` (PRG) is not stopped.
+With 302 only GET / HEAD are checked; sending `POST /login` back to `/login` (PRG) is not stopped (for 307 / 308, see the section below).
 Only a one-hop loop back to itself is detected — `/a → /b → /a` across separate requests cannot
 be seen from inside one request.
 
