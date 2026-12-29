@@ -1,7 +1,9 @@
 package io.jimble.db.internal.sql.query.from;
 
 import io.jimble.db.dialect.SqlWriter;
+import io.jimble.db.sql.SelectBuilder;
 import io.jimble.db.sql.SqlBuildException;
+import io.jimble.db.sql.SubQuery;
 import io.jimble.util.data.definition.ITable;
 import io.jimble.db.sql.query.where.IWhere;
 import io.jimble.db.sql.query.where.WhereTerms;
@@ -155,6 +157,47 @@ public class FromQuery implements IFrom {
 		for (IFrom from : fromList) {
 			from.onTerms(terms);
 		}
+
+	}
+
+	/**
+	 * FROM の先頭（結合の前。無ければ null。3.3.0）
+	 *
+	 * @return	先頭
+	 */
+	public IFrom firstOrNull () {
+
+		return !fromList.isEmpty() && fromList.getFirst() instanceof FromQueryInner inner ? inner.from : null;
+
+	}
+
+	/**
+	 * ビルダーの FROM に置いた表が分かるか（結果キャッシュを、どの表の更新で消すか決められるか。3.3.0）
+	 *
+	 * <p>副問い合わせ（{@code SQL.sub}）だけの FROM は、中の表を別に拾うので「分かる」になる。</p>
+	 *
+	 * @param builder	ビルダー
+	 * @return	表が並んでいるか、副問い合わせだけなら true。FROM が無い・自由 SQL などは false
+	 */
+	public static boolean sourcesKnown (SelectBuilder builder) {
+
+		if (!builder.tableList().isEmpty()) {
+			return true;
+		}
+		if (builder.from() instanceof FromQuery query) {
+			return query.sources().stream().allMatch(SubQuery.class::isInstance);
+		}
+		return builder.from() instanceof SubQuery;
+
+	}
+
+	private List<IFrom> sources () {
+
+		List<IFrom> sources = new ArrayList<>();
+		for (IFrom from : fromList) {
+			sources.add(from instanceof FromQueryInner inner ? (inner.from != null ? inner.from : inner.join) : from);
+		}
+		return sources;
 
 	}
 

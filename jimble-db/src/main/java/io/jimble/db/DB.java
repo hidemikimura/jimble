@@ -1167,6 +1167,9 @@ public class DB implements Closeable, AutoCloseable {
 
 		// PK列を条件にする
 		Column pkColumn = builder.mainTablePkColumn();
+		if (pkColumn == null) {
+			throw new SqlBuildException("主キーで引き直す読み方（〜Performance）は、FROM の先頭が主キーのある表のときだけ使えます");
+		}
 
 		List<Long> idTable = new ArrayList<>();
 		for (Data data : pkRows) {
@@ -1188,6 +1191,43 @@ public class DB implements Closeable, AutoCloseable {
 		);
 
 		return selectList(byPk);
+
+	}
+
+	// endregion
+
+	// region 上限つきの件数（3.3.0）
+
+	/**
+	 * 件数を、上限まで数える（3.3.0）
+	 *
+	 * <pre>
+	 * long hits = db.countUpTo(builder, 1001);
+	 * String text = hits &gt; 1000 ? "1000 件以上" : hits + " 件";
+	 * </pre>
+	 *
+	 * <p>
+	 * 当たる行が上限に届いたら、そこで読むのを止める。件数の多い一覧で全件を数えずに済む。
+	 * ビルダーの条件・結合・{@code groupBy}・{@code having} をそのまま使い、ビルダーは書き換えない。
+	 * </p>
+	 *
+	 * <ul>
+	 *   <li><b>ビルダーの {@code limit} / {@code offset} / {@code paging} / {@code orderBy} とロックは見ない</b>
+	 *       （{@link #selectListWithRowCount(SelectBuilder)} の件数と同じ。ページを引くビルダーをそのまま渡せる）。
+	 *       {@code limit} で絞ったあとの件数が要るなら、{@code SQL.sub} で包む</li>
+	 *   <li>{@code groupBy} があれば、まとまりの数を数える。まとめ終わるまでは読むので、早く止まらないことがある</li>
+	 * </ul>
+	 *
+	 * @param builder	条件
+	 * @param max		上限（1 以上。「1000 件以上」を見分けるなら 1001）
+	 * @return	件数（最大で {@code max}）
+	 * @throws SqlBuildException	上限が 1 より小さいとき
+	 * @throws SqlExecuteException	読めなかったとき
+	 */
+	@CheckReturnValue
+	public long countUpTo (SelectBuilder builder, long max) {
+
+		return selectRowCount(builder.countUpToSql(dialect()), builder.countUpToParams(max));
 
 	}
 

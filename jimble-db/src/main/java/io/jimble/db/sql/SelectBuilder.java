@@ -25,7 +25,9 @@ import io.jimble.util.paging.Paging;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -37,7 +39,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		// 位置ごとの結果のキーと主キーだけの写しを、jimble の中（DB）にだけ渡す
 		io.jimble.db.internal.sql.select.SelectAccess.install(new io.jimble.db.internal.sql.select.SelectAccess.Access(
 			builder -> builder.resultLabels, builder -> builder.resultCacheable, SelectBuilder::simpleBuilder,
-			builder -> builder.subqueryTables));
+			builder -> builder.subqueryTables, builder -> builder.unknownSource));
 	}
 
 	/*
@@ -54,6 +56,9 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 
 	/* 直前の sql() で書いた副問い合わせの中の表（3.3.0）。SQL 結果キャッシュの依存に足す。sql() の前なら null */
 	private List<ITable> subqueryTables = null;
+
+	/* 直前の sql() で、中の表が分からない FROM の副問い合わせを書いたか（3.3.0） */
+	private boolean unknownSource = false;
 
 	/**
 	 * コンストラクタ
@@ -86,6 +91,13 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 * 2.7.4 は最初の sql() で詰めたので、そのあと FROM の部品（FromQuery）を外から足しても列は増えなかった。同じにする
 	 */
 	private List<ITable> allColumnsTables = null;
+
+	/*
+	 * 詰めた全列（AS `表__列` 付き）の、もとの列（3.3.0）。
+	 * FROM の副問い合わせは外側が列の名前で引くので、別名を付けずにもとの列を書く。
+	 * 詰めるまでは作らない（ほとんどのビルダーは詰めない）
+	 */
+	private Map<ISelect, ISelect> materializedColumns = null;
 
 	/**
 	 * 全列を書いたあとなら、selectList に全列を詰める（2.7.4 までと同じ並びにする）
@@ -203,6 +215,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		SelectBuilder copy = new SelectBuilder();
 		materializeAllColumns();
 		copy.selectList.addAll(this.selectList);
+		copy.materializedColumns = this.materializedColumns == null ? null : new IdentityHashMap<>(this.materializedColumns);
 		copy.from = this.from;
 		copy.whereList.addAll(this.whereList);
 		copy.groupByList.addAll(this.groupByList);
@@ -216,6 +229,8 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		copy.forUpdate = this.forUpdate;
 		copy.forUpdateNoWait = this.forUpdateNoWait;
 		copy.forUpdateSkipLocked = this.forUpdateSkipLocked;
+		copy.shareLock = this.shareLock;
+		copy.optimizerHints.addAll(this.optimizerHints);
 		return copy;
 
 	}
@@ -734,6 +749,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 */
 	public SelectBuilder forUpdate () {
 
+		requireNoShare();
 		this.forUpdate = true;
 		return this;
 
@@ -753,6 +769,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 */
 	public SelectBuilder forUpdateNoWait () {
 
+		requireNoShare();
 		this.forUpdateNoWait = true;
 		return this;
 
@@ -772,8 +789,153 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 */
 	public SelectBuilder forUpdateSkipLocked () {
 
+		requireNoShare();
 		this.forUpdateSkipLocked = true;
 		return this;
+
+	}
+
+	// endregion
+
+	// region FOR SHARE（3.3.0）
+
+	/* 共有ロックの待ち方（"" / " NOWAIT" / " SKIP LOCKED"。指定していなければ null） */
+	private String shareLock = null;
+
+	/**
+	 * 共有ロック（{@code FOR SHARE}）。取れるまで待つ（3.3.0）
+	 *
+	 * <p>
+	 * <b>読んだ行が、トランザクションの終わりまで変わらない・消えないことを確かめる。</b>
+	 * 同じ行を {@code forShare} するほかのトランザクションとは待ち合わず、{@code UPDATE} / {@code DELETE} / {@code forUpdate} は待たせる。
+	 * {@code forUpdate} と同じく、トランザクションの中で使う（外では文の終わりで外れ、何も守らない）。
+	 * </p>
+	 * <p>
+	 * <b>読んだ行を自分で更新するなら {@link #forUpdate()} を使う。</b>共有ロックを持つ 2 つのトランザクションが
+	 * 同じ行を更新すると、互いに相手のロックを待ってデッドロックになる。
+	 * </p>
+	 *
+	 * <p>MySQL / MariaDB には、両方が読める {@code LOCK IN SHARE MODE}（意味は同じ）で書く。</p>
+	 *
+	 * @return	SelectBuilder
+	 * @throws SqlBuildException	{@code forUpdate} 系か、待ち方の違う {@code forShare} 系と両方指定したとき
+	 */
+	public SelectBuilder forShare () {
+
+		return share("");
+
+	}
+
+	/**
+	 * 共有ロック（{@code FOR SHARE NOWAIT}）。待たずに、取れなければ失敗する（{@code SqlExecuteException}）（3.3.0）
+	 *
+	 * <p>決まりは {@link #forShare()} を見る。</p>
+	 *
+	 * @return	SelectBuilder
+	 * @throws SqlBuildException	{@code forUpdate} 系か、待ち方の違う {@code forShare} 系と両方指定したとき
+	 */
+	public SelectBuilder forShareNoWait () {
+
+		return share(" NOWAIT");
+
+	}
+
+	/**
+	 * 共有ロック（{@code FOR SHARE SKIP LOCKED}）。取れない行を飛ばす（3.3.0）
+	 *
+	 * <p>決まりは {@link #forShare()} を見る。</p>
+	 *
+	 * @return	SelectBuilder
+	 * @throws SqlBuildException	{@code forUpdate} 系か、待ち方の違う {@code forShare} 系と両方指定したとき
+	 */
+	public SelectBuilder forShareSkipLocked () {
+
+		return share(" SKIP LOCKED");
+
+	}
+
+	private SelectBuilder share (String wait) {
+
+		if (forUpdate || forUpdateNoWait || forUpdateSkipLocked) {
+			throw bothLocks();
+		}
+		if (shareLock != null && !shareLock.equals(wait)) {
+			throw new SqlBuildException("待ち方の違う共有ロックを 2 つ指定しています（FOR SHARE%s と FOR SHARE%s）。どちらか 1 つにしてください"
+				.formatted(shareLock, wait));
+		}
+
+		this.shareLock = wait;
+		return this;
+
+	}
+
+	private void requireNoShare () {
+
+		if (shareLock != null) {
+			throw bothLocks();
+		}
+
+	}
+
+	private static SqlBuildException bothLocks () {
+
+		return new SqlBuildException(
+			"forUpdate 系と forShare 系は同時に指定できません。読んだ行を更新するなら forUpdate、変わらないことだけを確かめるなら forShare にしてください");
+
+	}
+
+	// endregion
+
+	// region オプティマイザヒント（3.3.0）
+
+	/* ヒントに書けない文字（コメントの開け閉め・プレースホルダー・制御文字） */
+	private static final java.util.regex.Pattern INVALID_HINT = java.util.regex.Pattern.compile("\\*/|/\\*|\\?|\\p{Cntrl}");
+
+	/* オプティマイザヒント */
+	private final List<String> optimizerHints = new ArrayList<>();
+
+	/**
+	 * オプティマイザヒントを {@code SELECT} の直後に書く（MySQL の {@code SELECT /*+ ... *}{@code /}。3.3.0）
+	 *
+	 * <pre>{@code
+	 * SQL.select().from(Post.instance()).optimizerHint("MAX_EXECUTION_TIME(1000)")
+	 * }</pre>
+	 *
+	 * <p>
+	 * <b>利用者の入力を渡さない。</b>文字がそのまま SQL に入る（{@code ?} では渡せない）。
+	 * コメントを閉じる文字などは断るが、ヒントの中身が正しいかは見ない。
+	 * </p>
+	 *
+	 * <ul>
+	 *   <li>複数回呼ぶと、呼んだ順に空白でつないで並べる</li>
+	 *   <li>綴りの違うヒントや効かないヒントは、MySQL は<b>エラーにせず警告にして無視する</b>。{@code EXPLAIN} などで確かめること</li>
+	 *   <li>件数の SQL（{@code rowCountSql}・{@code countUpTo}）では、外側と内側の {@code SELECT} の両方に書く
+	 *       （{@code MAX_EXECUTION_TIME} は外側、索引や結合のヒントは内側でだけ効くため）</li>
+	 *   <li><b>MariaDB 11.4 は、ヒントをただのコメントとして読み飛ばす</b>（{@code MAX_EXECUTION_TIME} も効かない）</li>
+	 *   <li>PostgreSQL では、組み立てたところで {@code DialectException}（黙って外さない）</li>
+	 * </ul>
+	 *
+	 * @param hint	ヒント
+	 * @return	SelectBuilder
+	 * @throws SqlBuildException	空か、コメントを閉じる・開く文字、{@code ?}、制御文字（改行など）を含むとき
+	 */
+	public SelectBuilder optimizerHint (String hint) {
+
+		if (hint == null || hint.isBlank() || INVALID_HINT.matcher(hint).find()) {
+			throw new SqlBuildException(
+				"optimizerHint に書けない文字列です（空・*/・/*・?・制御文字は使えません）: " + hint);
+		}
+
+		this.optimizerHints.add(hint.strip());
+		return this;
+
+	}
+
+	private void sqlOptimizerHint (SqlWriter sb) {
+
+		if (!optimizerHints.isEmpty()) {
+			sb.dialect().optimizerHint(sb.builder(), optimizerHints);
+		}
 
 	}
 
@@ -850,16 +1012,35 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	@Override
 	public String sql (io.jimble.db.dialect.Dialect dialect) {
 
+		// AS `表__列` を付けるか（3.0.0 から既定は付けない。結果は labels で位置ごとに入れ子にする）
+		return build(dialect, io.jimble.db.internal.sql.select.SelectAlias.enabled(), false);
+
+	}
+
+	/**
+	 * FROM の副問い合わせとしての SQL（3.3.0）。外側が列の名前で引くので、{@code sql.select_alias} でも別名を付けない
+	 */
+	String derivedSql (io.jimble.db.dialect.Dialect dialect) {
+
+		return build(dialect, false, true);
+
+	}
+
+	private String build (io.jimble.db.dialect.Dialect dialect, boolean alias, boolean derived) {
+
 		AtomicInteger hint = sqlLengthHint();
 		int capacity = hint == null ? SQL_CAPACITY : hint.get();
 
 		SqlWriter sb = new SqlWriter(new StringBuilder(capacity), dialect);
 
 		// SELECT（位置ごとの結果のキーと、SELECT 句が値を含むかも、書くのと同じ 1 回のたどりで決める）
-		sqlSelect(sb);
+		sqlSelect(sb, alias, derived);
 
 		// FROM
 		sqlFrom(sb);
+
+		// 副問い合わせの SELECT 句の値も、同じ字面のまま列の型を変える
+		this.resultCacheable &= !sb.sourceValues();
 
 		// WHERE
 		sqlWhere(sb);
@@ -880,6 +1061,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		sqlForUpdate(sb);
 
 		this.subqueryTables = sb.subqueryTables();
+		this.unknownSource = sb.unknownSource();
 
 		if (hint != null) {
 			updateSqlLengthHint(hint, capacity, sb.length());
@@ -890,13 +1072,23 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	}
 
 	/**
+	 * FROM の先頭
+	 */
+	private IFrom firstFrom () {
+
+		return from instanceof FromQuery query ? query.firstOrNull() : from;
+
+	}
+
+	/**
 	 * メインテーブルを取得する
 	 *
-	 * @return  メインテーブル
+	 * @return  メインテーブル。FROM が無いか、先頭が副問い合わせ（{@link SQL#sub}）なら null
 	 */
 	public Table mainTable () {
 
-		if (from == null) {
+		// 副問い合わせが先頭なら、主表は無い（結合した表を主表と取り違えない。3.3.0）
+		if (from == null || firstFrom() instanceof SubQuery) {
 			return null;
 		}
 
@@ -995,16 +1187,62 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 */
 	public String rowCountSql (io.jimble.db.dialect.Dialect dialect) {
 
+		return countSql(dialect, false);
+
+	}
+
+	/**
+	 * 上限つきの件数の SQL（{@code db.countUpTo} が使う。3.3.0）
+	 *
+	 * <p>{@link #rowCountSql(io.jimble.db.dialect.Dialect)} の内側に {@code LIMIT ?} を付けたもの。値は {@link #countUpToParams(long)}。</p>
+	 *
+	 * @param dialect	方言
+	 * @return	SQL
+	 */
+	public String countUpToSql (io.jimble.db.dialect.Dialect dialect) {
+
+		return countSql(dialect, true);
+
+	}
+
+	/**
+	 * 上限つきの件数の SQL のパラメータ（3.3.0）
+	 *
+	 * @param max	数える上限（1 以上）
+	 * @return	パラメータ
+	 * @throws SqlBuildException	上限が 1 より小さいとき
+	 */
+	public List<Object> countUpToParams (long max) {
+
+		if (max < 1) {
+			throw new SqlBuildException("件数の上限は 1 以上にしてください: " + max);
+		}
+
+		List<Object> params = new ArrayList<>(rowCountParams());
+		params.add(max);
+		return params;
+
+	}
+
+	/**
+	 * 件数の SQL（SELECT 句・ORDER BY・LIMIT / OFFSET・ロックは使わない）
+	 */
+	private String countSql (io.jimble.db.dialect.Dialect dialect, boolean limited) {
+
 		SqlWriter sb = new SqlWriter(dialect);
 
-		// SELECT
-		sb.append("SELECT COUNT(__count_table.cnt) AS cnt");
+		// SELECT（ヒントは外側と内側の両方に書く。どちらで効くかがヒントの種類で違う）
+		sb.append("SELECT");
+		sqlOptimizerHint(sb);
+		sb.append(" COUNT(__count_table.cnt) AS cnt");
 
 		// FROM
 		sb.append(" FROM (");
 
 		// SELECT
-		sb.append("SELECT 1 AS cnt");
+		sb.append("SELECT");
+		sqlOptimizerHint(sb);
+		sb.append(" 1 AS cnt");
 
 		// FROM
 		sqlFrom(sb);
@@ -1018,6 +1256,10 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		// HAVING
 		sqlHaving(sb);
 
+		if (limited) {
+			sb.append(" LIMIT ?");
+		}
+
 		sb.append(") __count_table");
 
 		return sb.toString();
@@ -1028,8 +1270,10 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 * SELECT句SQL
 	 *
 	 * @param sb	書き出し先
+	 * @param alias	列に AS `表__列` を付けるか
+	 * @param derived	FROM の副問い合わせとして書くか（詰めた全列の AS `表__列` を外す）
 	 */
-	private void sqlSelect(SqlWriter sb) {
+	private void sqlSelect(SqlWriter sb, boolean alias, boolean derived) {
 
 		/*
 		 * <b>何も出ない組み立てを通さない（D-174）。</b>
@@ -1047,10 +1291,8 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 				"SELECT する列も FROM もありません（列は from(...) のテーブルから並べます）");
 		}
 
-		// AS `表__列` を付けるか（3.0.0 から既定は付けない。結果は labels で位置ごとに入れ子にする）
-		boolean alias = io.jimble.db.internal.sql.select.SelectAlias.enabled();
-
 		sb.append("SELECT");
+		sqlOptimizerHint(sb);
 		if (selectList.isEmpty()) {
 			writeAllColumns(sb, alias);
 			return;
@@ -1060,12 +1302,13 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		boolean parameters = false;
 
 		for (int i = 0; i < selectList.size(); i++) {
-			ISelect select = selectList.get(i);
+			ISelect listed = selectList.get(i);
+			ISelect select = derived && materializedColumns != null ? materializedColumns.getOrDefault(listed, listed) : listed;
 			if (i > 0) {
 				sb.append(",");
 			}
 			sb.append(" ");
-			selectList.get(i).selectSql(sb);
+			select.selectSql(sb);
 			if (alias && select instanceof Column column) {
 				sb.append(" AS ");
 				if (column.getClass() == Column.class) {
@@ -1097,6 +1340,11 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	private void writeAllColumns (SqlWriter sb, boolean alias) {
 
 		List<ITable> tableList = allColumnsTables != null ? allColumnsTables : from.getTableList();
+
+		if (tableList != null && tableList.isEmpty() && firstFrom() instanceof SubQuery) {
+			throw new SqlBuildException(
+				"FROM の副問い合わせの列は、SELECT 句に自分で並べてください（例: SQL.select(hits.column(\"id\")).from(hits)）");
+		}
 
 		allColumnsWritten = true;
 		allColumnsTables = tableList;
@@ -1178,10 +1426,16 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 			return;
 		}
 
+		if (materializedColumns == null) {
+			materializedColumns = new IdentityHashMap<>();
+		}
+
 		for (ITable iTable : tableList) {
 			Table table = (Table) iTable;
 			for (Column column : table.getColumnList()) {
-				select(column.as(column.getJoinSelectName()));
+				ISelect named = column.as(column.getJoinSelectName());
+				materializedColumns.put(named, column);
+				select(named);
 			}
 		}
 
@@ -1327,6 +1581,8 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 			sb.append(" FOR UPDATE NOWAIT");
 		} else if (forUpdateSkipLocked) {
 			sb.append(" FOR UPDATE SKIP LOCKED");
+		} else if (shareLock != null) {
+			sb.append(sb.dialect().shareLock(shareLock));
 		}
 
 	}
