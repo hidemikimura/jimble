@@ -545,6 +545,30 @@ context.response().redirect(Mfa.isPending(context) ? "/login/code" : "/");
 > つまり **`/login/code` には `Auth.PUBLIC` が要ります**（まだログインしていない人が通る道なので）。
 > `Auth.NO_SESSION` は付けないでください——途中の人はセッションに預けてあります。
 
+### 例外ではなく結果で受ける
+
+`complete` は、試しすぎなら **429**、途中の人がいない・猶予を過ぎたなら **401** の `HttpException` を投げます。
+例外にしたくなければ `Mfa.tryComplete` を使います（3.3.0 から）。
+
+```java
+MfaResult result = Mfa.tryComplete(context, request.getString("code"));
+
+switch (result.status()) {
+	case OK          -> context.response().redirect("/");              // 中で Auth.login まで済んでいる
+	case WRONG       -> showError(context, "コードが違います");
+	case LOCKED      -> showError(context, "%d 秒待ってからやり直してください".formatted(result.waitSeconds()));
+	case NOT_PENDING -> context.response().redirect("/login");         // はじめからやり直し
+}
+```
+
+ログインの途中でないところ（大事な操作の前の確かめ直しなど）で使う `Mfa.verify(userId, code)` にも、
+同じ形の `Mfa.check(userId, code)` があります。返るのは `OK` / `WRONG` / `LOCKED` です。
+
+- **違うのは伝え方だけです。**総当たりの数え（`verify` と `check` で1つ）も、同じコードを二度通さないことも、
+  回復コードが一度だけなことも変わりません
+- `LOCKED` のときは**コードを見ていません**。正しいコードでも、待ち時間が明けるまでは通りません
+- 設定の間違い（`auth.mfa.enabled = false` など）と DB の失敗は、これまでどおり例外です
+
 ### 登録
 
 ```java
@@ -619,7 +643,7 @@ TOTP の秘密鍵は、パスワードのハッシュとは違います。
 | | |
 | --- | --- |
 | 待たせる | `Lockout` と同じ仕掛けです（鍵は `mfa:<利用者 ID>`）。**6桁は 100 万通りしかないので、抑えないと1日で当たります** |
-| 待たせ方 | 3回までは待たせず、そのあと 1 → 2 → 4 … 秒。上限 300 秒。超えたら **429** |
+| 待たせ方 | 3回までは待たせず、そのあと 1 → 2 → 4 … 秒。上限 300 秒。待っている間は **429**（`check` / `tryComplete` なら `LOCKED`） |
 | 窓 | 前後1つ（`auth.mfa.window`）。**広げるほど当たりも増えます**——10 にすると当たりが 21 通りぶんになります |
 | 使い回し | **一度通ったコードは、その窓が終わるまで通りません。**同じコードを覗き見て入れ直す手を止めます |
 | 猶予 | パスワードが通ってからコードまで 300 秒（`auth.mfa.pending`）。過ぎたら**はじめからやり直し**です |
@@ -634,6 +658,41 @@ post("/mfa/disable", Mfa2::disable).attribute(Auth.FULL_AUTH, true);
 > **`Mfa.disable` を呼ぶ前に、本人であることを確かめてください。**
 > ここが緩いと、**Cookie を盗んだ側が2要素を外せます**——入れた意味がなくなります。
 > `attribute(Auth.FULL_AUTH, true)` を付けて、**いまパスワードを入れた人だけ**にしてください。
+
+### 管理者がほかの人の設定を外すとき
+
+`Mfa.disable` は、その時点の設定を無条件に消します。管理者が「外す」を確定してから消えるまでの間に
+本人が設定し直すと、**新しい設定まで消えます**。確かめた設定だけを外すなら、目印を取っておいて渡します（3.3.0 から）。
+
+```java
+// 確かめる画面：目印を hidden などに入れておく
+Optional<String> id = Mfa.enrollmentId(userId);   // 有効な設定が無ければ空
+
+// 外す
+if (!Mfa.disableIf(userId, request.getString("enrollment_id"))) {
+	context.flash().put("message", "設定が変わっています。もう一度確かめてください");
+}
+```
+
+- `false` のときは**何も消しません**（ロックアウトの記録も残します）。もう外れていた・目印が空のときも `false` です
+- 目印は設定し直すたびに変わります。**登録し直しを始めた（`enroll`）だけでも変わります**——
+  外すと控えも消えるので、始まっている登録し直しを黙って捨てないためです。ログインでは変わりません
+- 目印から秘密鍵は割り出せません。比べるほかには使わないでください（形は決めていません）
+- 照らし合わせと削除は1つのトランザクションです。設定と回復コードの片方だけが残ることはありません
+
+### 一覧に「設定しているか」を出すとき
+
+`Mfa.isActive` を1人ずつ呼ぶと、行の数だけ SQL が流れます。まとめて調べます（3.3.0 から）。
+
+```java
+Set<Long> active = Mfa.activeUserIds(userIds);   // 有効な人の ID だけ
+
+boolean on = active.contains(row.getLong("id"));  // Long で比べる（Integer を渡すと必ず false）
+```
+
+- 答えは `isActive` と同じです（登録の途中の人は入りません。`auth.mfa.enabled = false` なら空）
+- SQL は1本です（1000 人を超えたら 1000 人ごとに1本）。空の一覧なら流しません。秘密鍵と回復コードは読みません
+- `null` の要素は飛ばし、重複は1人にまとめます。一覧そのものが `null` なら例外です
 
 ### ログインの種別が複数あるとき
 
@@ -658,6 +717,11 @@ Mfa.enroll("operator", staff.id(), staff.email());
 Mfa.activate("operator", staff.id(), code);
 Mfa.disable("operator", staff.id());
 Mfa.remainingRecoveryCodes("operator", staff.id());
+
+// まとめて調べる・結果で受ける・目印が同じときだけ外す
+Mfa.activeUserIds("operator", staffIds);
+Mfa.check("operator", staff.id(), code);
+Mfa.disableIf("operator", staff.id(), enrollmentId);   // Mfa.enrollmentId("operator", staff.id()) で取ったもの
 ```
 
 - **`complete()` に種別を渡す口はありません。**`pending` で預けた種別で確かめます——

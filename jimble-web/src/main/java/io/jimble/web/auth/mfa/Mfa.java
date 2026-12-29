@@ -5,6 +5,7 @@ import io.jimble.db.DBUtil;
 import io.jimble.db.FrameworkTables;
 import io.jimble.db.Tx;
 import io.jimble.db.internal.version.DBVersion;
+import io.jimble.util.annotation.CheckReturnValue;
 import io.jimble.util.data.Data;
 import io.jimble.util.crypto.Aead;
 import io.jimble.util.hash.Hash;
@@ -21,7 +22,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 二要素認証（TOTP。要件 F-W-32）
@@ -128,6 +136,13 @@ public final class Mfa {
 	/** 回復コードの文字（紛らわしいものを外してある） */
 	private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+	/** {@link #activeUserIds} が1本の SQL で調べる人数 */
+	static final int ACTIVE_CHUNK_SIZE = 1000;
+
+	/** 待たせるとき・やり直しのときのステータスコード（{@link #verify} / {@link #complete}） */
+	private static final int LOCKED_STATUS_CODE = 429;
+	private static final int NOT_PENDING_STATUS_CODE = 401;
+
 	/* テーブルを作ったか */
 	private static volatile boolean initialized = false;
 
@@ -213,13 +228,12 @@ public final class Mfa {
 
 		try (DB db = DBUtil.getMainDB(); Tx tx = db.begin()) {
 
-			// 前に途中でやめた控えを消す（いま使っている回復コードは残す）
-			db.delete("DELETE FROM %s WHERE realm = ? AND user_id = ? AND staged = 1"
-				.formatted(table(db, FrameworkTables.AUTH_MFA_RECOVERY)), realm, userId);
-
 			/*
 			 * <b>控えに置く</b>（D-259）。行があれば控えの列だけ書き換え、いまの秘密鍵には触らない。
-			 * 行が無ければ（初めての登録）、まだ有効でない行を作る
+			 * 行が無ければ（初めての登録）、まだ有効でない行を作る。
+			 *
+			 * <b>設定の行を、回復コードより先に触る。</b>activate・disableIf と順番をそろえないと、
+			 * 同時に走ったときに互いの行を待ち合ってデッドロックになる
 			 */
 			int updated = db.update("UPDATE %s SET staged_secret = ?, staged_at = ? WHERE realm = ? AND user_id = ?"
 				.formatted(table(db, FrameworkTables.AUTH_MFA)), Aead.encrypt(base32, key), now, realm, userId);
@@ -229,6 +243,10 @@ public final class Mfa {
 					+ " VALUES (?, ?, '', 0, 0, ?, ?)").formatted(table(db, FrameworkTables.AUTH_MFA))
 					, realm, userId, Aead.encrypt(base32, key), now);
 			}
+
+			// 前に途中でやめた控えを消す（いま使っている回復コードは残す）
+			db.delete("DELETE FROM %s WHERE realm = ? AND user_id = ? AND staged = 1"
+				.formatted(table(db, FrameworkTables.AUTH_MFA_RECOVERY)), realm, userId);
 
 			for (String code : codes) {
 				db.insert("INSERT INTO %s (realm, user_id, code_hash, created_at, staged) VALUES (?, ?, ?, ?, 1)"
@@ -450,6 +468,103 @@ public final class Mfa {
 	}
 
 	/**
+	 * 有効になっている人をまとめて調べる
+	 *
+	 * <p>
+	 * 利用者の一覧に「二要素を設定しているか」を出すときに使う。{@link #isActive(long)} を1人ずつ呼ぶと、
+	 * 行の数だけ SQL が流れる。
+	 * </p>
+	 *
+	 * @param userIds	利用者 ID。{@code null} の要素は飛ばし、重複は1人として扱う
+	 * @return	有効な人の ID（渡した順。書き換えられない）
+	 * @throws IllegalArgumentException	一覧が null のとき
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static Set<Long> activeUserIds (Collection<Long> userIds) {
+
+		return activeUserIds(NO_REALM, userIds);
+
+	}
+
+	/**
+	 * 有効になっている人をまとめて調べる（種別つき）
+	 *
+	 * <p>
+	 * <b>答えは1人ずつの {@link #isActive(String, long)} と同じ。</b>
+	 * {@code auth.mfa.enabled = false} のとき・DB を使わないときは空を返す。
+	 * </p>
+	 *
+	 * <p>
+	 * <b>SQL は1本</b>（1000 人を超えたら、その人数ごとに1本）。空の一覧なら流さない。
+	 * 秘密鍵と回復コードは読まない。
+	 * </p>
+	 *
+	 * @param realm		種別。空文字なら種別なし
+	 * @param userIds	利用者 ID。{@code null} の要素は飛ばし、重複は1人として扱う
+	 * @return	有効な人の ID（渡した順。書き換えられない）
+	 * @throws IllegalArgumentException	種別の形が違うとき、一覧が null のとき
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static Set<Long> activeUserIds (String realm, Collection<Long> userIds) {
+
+		checkRealm(realm);
+
+		if (userIds == null) {
+			throw new IllegalArgumentException("調べる利用者の一覧が null です（誰もいないなら空の一覧を渡してください）");
+		}
+
+		List<Long> targets = userIds.stream().filter(Objects::nonNull).distinct().toList();
+
+		if (targets.isEmpty() || !MfaConf.enabled() || !DBUtil.isUseDB()) {
+			// Set.of() は contains(null) で落ちるので使わない
+			return Collections.emptySet();
+		}
+
+		install();
+
+		Set<Long> active = new LinkedHashSet<>();
+
+		try (DB db = DBUtil.getMainDB()) {
+			for (int from = 0; from < targets.size(); from += ACTIVE_CHUNK_SIZE) {
+				active.addAll(activeIn(db, realm
+					, targets.subList(from, Math.min(from + ACTIVE_CHUNK_SIZE, targets.size()))));
+			}
+		} catch (Exception cause) {
+			throw new IllegalStateException("二要素認証の設定を読めませんでした", cause);
+		}
+
+		// 渡した順にそろえる
+		return targets.stream().filter(active::contains)
+			.collect(Collectors.collectingAndThen(
+				Collectors.toCollection(LinkedHashSet::new), Collections::unmodifiableSet));
+
+	}
+
+	/**
+	 * 1本の SQL で、有効な人を引く
+	 *
+	 * @param db		DB
+	 * @param realm		種別
+	 * @param userIds	利用者 ID（1人以上）
+	 * @return	有効な人の ID
+	 */
+	private static List<Long> activeIn (DB db, String realm, List<Long> userIds) {
+
+		List<Object> params = new ArrayList<>();
+		params.add(realm);
+		params.addAll(userIds);
+
+		String marks = String.join(", ", Collections.nCopies(userIds.size(), "?"));
+
+		return db.selectList("SELECT user_id FROM %s WHERE realm = ? AND user_id IN (%s) AND activated_at > 0"
+				.formatted(table(db, FrameworkTables.AUTH_MFA), marks), params.toArray())
+			.stream().map(row -> row.getLong("user_id")).toList();
+
+	}
+
+	/**
 	 * やめる
 	 *
 	 * <p>
@@ -497,6 +612,162 @@ public final class Mfa {
 
 	}
 
+	/**
+	 * いま有効な設定の目印
+	 *
+	 * @param userId	利用者 ID
+	 * @return	目印。有効な設定が無ければ空
+	 * @see #enrollmentId(String, long)
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static Optional<String> enrollmentId (long userId) {
+
+		return enrollmentId(NO_REALM, userId);
+
+	}
+
+	/**
+	 * いま有効な設定の目印（種別つき）
+	 *
+	 * <p>
+	 * {@link #disableIf} に渡して、<b>確かめたときの設定のまま変わっていなければ外す</b>ために使う。
+	 * </p>
+	 *
+	 * <ul>
+	 *   <li>設定し直すと、同じ秒のうちでも別の値になる。<b>登録し直しを始めた（{@link #enroll}）だけでも変わる</b></li>
+	 *   <li>ログインや回復コードを使っただけでは変わらない</li>
+	 *   <li>秘密鍵は割り出せない。画面の hidden に入れてよい</li>
+	 *   <li>形は決めていない。比べるほかに使わないこと</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * <b>{@code auth.mfa.enabled = false} でも返す</b>——切っている間も {@link #disable} と同じように外せる。
+	 * 「いま二要素が掛かるか」は {@link #isActive} で見ること。
+	 * </p>
+	 *
+	 * @param realm		種別。空文字なら種別なし
+	 * @param userId	利用者 ID
+	 * @return	目印。有効な設定が無い（登録の途中を含む）・DB を使わないなら空
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static Optional<String> enrollmentId (String realm, long userId) {
+
+		checkRealm(realm);
+
+		if (!DBUtil.isUseDB()) {
+			return Optional.empty();
+		}
+
+		install();
+
+		return enrollmentIdOf(row(realm, userId));
+
+	}
+
+	/**
+	 * 目印が同じときだけやめる
+	 *
+	 * @param userId		利用者 ID
+	 * @param enrollmentId	{@link #enrollmentId(long)} で取った目印
+	 * @return	やめた場合 = true
+	 * @see #disableIf(String, long, String)
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static boolean disableIf (long userId, String enrollmentId) {
+
+		return disableIf(NO_REALM, userId, enrollmentId);
+
+	}
+
+	/**
+	 * 目印が同じときだけやめる（種別つき）
+	 *
+	 * <p>
+	 * 管理者が「この人の二要素を外す」を確定してから実際に消えるまでの間に、
+	 * 本人が設定し直していたら、<b>何も消さずに false を返す</b>（ロックアウトの記録も残す）。
+	 * {@link #disable} は、そのときの設定を無条件に消す。
+	 * </p>
+	 *
+	 * <p>
+	 * 照らし合わせと削除は、設定の行に鍵をかけて1つのトランザクションで行う。
+	 * 設定と回復コードの片方だけが残ることは無い。
+	 * </p>
+	 *
+	 * <p><b>呼ぶ前に、外してよい人かを確かめること</b>（{@link #disable} と同じ）。</p>
+	 *
+	 * @param realm			種別。空文字なら種別なし
+	 * @param userId		利用者 ID
+	 * @param enrollmentId	{@link #enrollmentId(String, long)} で取った目印。null と空文字は、どの設定とも同じにならない
+	 * @return	やめた場合 = true。設定が変わっていた・もう無い場合 = false
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static boolean disableIf (String realm, long userId, String enrollmentId) {
+
+		checkRealm(realm);
+
+		if (enrollmentId == null || enrollmentId.isEmpty() || !DBUtil.isUseDB()) {
+			return false;
+		}
+
+		install();
+
+		try (DB db = DBUtil.getMainDB(); Tx tx = db.begin()) {
+
+			// 行に鍵をかけてから読む。設定し直しが確定する途中なら、終わるのを待って新しいほうと比べる
+			Data row = db.select("SELECT secret, activated_at, staged_secret FROM %s WHERE realm = ? AND user_id = ? FOR UPDATE"
+				.formatted(table(db, FrameworkTables.AUTH_MFA)), realm, userId).orElse(null);
+
+			if (!enrollmentIdOf(row).equals(Optional.of(enrollmentId))) {
+				return false;
+			}
+
+			db.delete("DELETE FROM %s WHERE realm = ? AND user_id = ?"
+				.formatted(table(db, FrameworkTables.AUTH_MFA)), realm, userId);
+			db.delete("DELETE FROM %s WHERE realm = ? AND user_id = ?"
+				.formatted(table(db, FrameworkTables.AUTH_MFA_RECOVERY)), realm, userId);
+
+			tx.commit();
+
+		} catch (Exception cause) {
+			throw new IllegalStateException("二要素認証をやめられませんでした", cause);
+		}
+
+		Lockout.clear(lockoutKey(realm, userId));
+
+		return true;
+
+	}
+
+	/**
+	 * 行から目印を作る
+	 *
+	 * <p>
+	 * <b>保存してある暗号文のハッシュにする。</b>{@link Aead} は暗号化のたびに乱数を混ぜるので、
+	 * 設定し直せば必ず別の値になる。列を足さないので、前の版が書いた行にもそのまま使える。
+	 * </p>
+	 *
+	 * <p>
+	 * <b>登録し直しの控えも混ぜる。</b>外すと控えも消えるので、
+	 * 目印を取ったあとに始まった登録し直しを黙って捨てないようにする。
+	 * </p>
+	 *
+	 * @param row	行。無ければ null
+	 * @return	目印。有効な設定でなければ空
+	 */
+	private static Optional<String> enrollmentIdOf (Data row) {
+
+		if (row == null || row.getLong("activated_at") <= 0) {
+			return Optional.empty();
+		}
+
+		return Optional.of(Hash.sha256(row.getString("secret") + '\n' + row.getStringOptional("staged_secret")));
+
+	}
+
 	// endregion
 
 	// region 確かめる
@@ -528,8 +799,50 @@ public final class Mfa {
 	 * @param userId	利用者 ID
 	 * @param code		入力されたもの
 	 * @return	合っていた場合 = true
+	 * @throws HttpException	試しすぎのとき（429）。例外にしたくなければ {@link #check(String, long, String)}
 	 */
 	public static boolean verify (String realm, long userId, String code) {
+
+		return okOrThrow(check(realm, userId, code));
+
+	}
+
+	/**
+	 * コードを確かめて、結果を返す（待たせるときも例外にしない）
+	 *
+	 * @param userId	利用者 ID
+	 * @param code		入力されたもの
+	 * @return	結果（{@code OK} / {@code WRONG} / {@code LOCKED}）
+	 * @see #check(String, long, String)
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static MfaResult check (long userId, String code) {
+
+		return check(NO_REALM, userId, code);
+
+	}
+
+	/**
+	 * コードを確かめて、結果を返す（種別つき。待たせるときも例外にしない）
+	 *
+	 * <p>
+	 * <b>違うのは、待たせることの伝え方だけ</b>——{@link #verify(String, long, String)} もこれを呼んでいる。
+	 * 総当たりの数え（両方で1つ）・同じコードを二度通さないこと・回復コードが一度だけなことは同じ。
+	 * </p>
+	 *
+	 * <p>
+	 * <b>設定の間違いと DB の失敗は例外のまま</b>（コードが違うように見せない）。
+	 * </p>
+	 *
+	 * @param realm		種別。空文字なら種別なし
+	 * @param userId	利用者 ID
+	 * @param code		入力されたもの
+	 * @return	結果（{@code OK} / {@code WRONG} / {@code LOCKED}。{@code NOT_PENDING} は返さない）
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static MfaResult check (String realm, long userId, String code) {
 
 		checkRealm(realm);
 
@@ -538,23 +851,42 @@ public final class Mfa {
 		String lockoutKey = lockoutKey(realm, userId);
 
 		// 確かめる前に数える（同時に送られても素通りさせない。D-216）
-		if (Lockout.attempt(lockoutKey) > 0) {
-			throw new HttpException(429, "しばらく待ってからやり直してください");
+		long waitSeconds = Lockout.attempt(lockoutKey);
+
+		if (waitSeconds > 0) {
+			return MfaResult.locked(waitSeconds);
 		}
 
 		Data row = row(realm, userId);
 
 		if (row == null || row.getLong("activated_at") <= 0) {
-			return false;
+			return MfaResult.WRONG;
 		}
 
 		if (verifyTotp(realm, userId, row, code) || verifyRecovery(realm, userId, code)) {
 			Lockout.clear(lockoutKey);
-			return true;
+			return MfaResult.OK;
 		}
 
 		// 失敗はもう数えてある
-		return false;
+		return MfaResult.WRONG;
+
+	}
+
+	/**
+	 * 結果を、{@link #verify} / {@link #complete} の形（真偽と例外）に直す
+	 *
+	 * @param result	結果
+	 * @return	合っていた場合 = true
+	 */
+	private static boolean okOrThrow (MfaResult result) {
+
+		return switch (result.status()) {
+			case OK -> true;
+			case WRONG -> false;
+			case LOCKED -> throw new HttpException(LOCKED_STATUS_CODE, "しばらく待ってからやり直してください");
+			case NOT_PENDING -> throw new HttpException(NOT_PENDING_STATUS_CODE, "はじめからやり直してください");
+		};
 
 	}
 
@@ -815,13 +1147,36 @@ public final class Mfa {
 	 * @param context	コンテキスト
 	 * @param code		入力されたもの
 	 * @return	ログインできた場合 = true
+	 * @throws HttpException	試しすぎのとき（429）、途中の人がいない・猶予を過ぎたとき（401）。
+	 *							例外にしたくなければ {@link #tryComplete}
 	 */
 	public static boolean complete (WebContext context, String code) {
+
+		return okOrThrow(tryComplete(context, code));
+
+	}
+
+	/**
+	 * コードを受け取ってログインまで済ませ、結果を返す（待たせるとき・やり直しのときも例外にしない）
+	 *
+	 * <p>
+	 * {@link #complete} の、例外を投げない形。{@code OK} なら<b>中で {@link Auth#login} まで済んでいる</b>。
+	 * {@code LOCKED} のときは途中の人が残るので、待てば続きから入れられる
+	 * （待つ間に {@code auth.mfa.pending} の猶予を過ぎれば {@code NOT_PENDING}）。
+	 * </p>
+	 *
+	 * @param context	コンテキスト
+	 * @param code		入力されたもの
+	 * @return	結果（{@code OK} / {@code WRONG} / {@code LOCKED} / {@code NOT_PENDING}）
+	 * @since 3.3.0
+	 */
+	@CheckReturnValue
+	public static MfaResult tryComplete (WebContext context, String code) {
 
 		Principal principal = pendingPrincipal(context);
 
 		if (!principal.isAuthenticated()) {
-			throw new HttpException(401, "はじめからやり直してください");
+			return MfaResult.NOT_PENDING;
 		}
 
 		/*
@@ -830,8 +1185,10 @@ public final class Mfa {
 		 */
 		String realm = context.session().get(slot(context, KEY_PENDING_REALM));   // 無ければ空文字（種別なし）
 
-		if (!verify(realm, principal.id(), code)) {
-			return false;
+		MfaResult result = check(realm, principal.id(), code);
+
+		if (!result.isOk()) {
+			return result;
 		}
 
 		/*
@@ -850,7 +1207,7 @@ public final class Mfa {
 		// 途中の人を預けたのと同じ種別（いまのルートの Auth.REALM）でログインする（D-185）
 		Auth.login(context, principal, Auth.realmOf(context));
 
-		return true;
+		return result;
 
 	}
 

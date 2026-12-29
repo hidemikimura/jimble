@@ -18,6 +18,9 @@
 | | |
 |---|---|
 | **`Dsl.exists(副問い合わせ)` / `Dsl.notExists(副問い合わせ)`** | 左辺の無い `EXISTS (...)` / `NOT EXISTS (...)` です。外の表の列を参照する相関副問い合わせを、`and` / `or` / `Dsl.anyOf` の中や `UPDATE` / `DELETE` の `where`、`SQL.template` でも書けます |
+| **`Mfa.activeUserIds(ids)`（二要素が有効な人をまとめて調べる）** | 利用者の一覧に「二要素を設定しているか」を出すのに `Mfa.isActive` を1人ずつ呼ぶと、行の数だけ SQL が流れていました。有効な人の ID だけを `Set<Long>` で返します。SQL は1本（1000 人を超えたら 1000 人ごとに1本）で、秘密鍵と回復コードは読みません。答えは1人ずつの `isActive` と同じです。空の一覧なら SQL を流さず、`null` の要素は飛ばし、一覧そのものが `null` なら例外です。種別つきの形（`activeUserIds(realm, ids)`）もあります |
+| **`Mfa.check` / `Mfa.tryComplete`（待たせるときに例外を投げない）** | `Mfa.verify` と `Mfa.complete` は、試しすぎると 429 の例外を投げます（`complete` は、途中の人がいないと 401 も）。同じことを `MfaResult` で返す形です。`status()` は `OK` / `WRONG` / `LOCKED`、`tryComplete` だけ `NOT_PENDING` も返し、`LOCKED` のときは `waitSeconds()` で残りの秒数が取れます。`verify` / `complete` はこれを呼んで例外に直すだけになり、数え方も投げる例外も変わりません |
+| **`Mfa.enrollmentId` / `Mfa.disableIf`（確かめた設定だけを外す）** | `Mfa.disable` はその時点の設定を無条件に消すので、管理者が「外す」を確定してから消えるまでの間に本人が設定し直すと、新しい設定まで消えていました。`enrollmentId` で取った目印を `disableIf` に渡すと、設定が変わっていれば何も消さずに `false` を返します（ロックアウトの記録も残します）。登録し直しを始めただけでも目印は変わります。**表に列は足していません。**目印は保存してある暗号文（暗号化のたびに乱数が混ざる）から作るので、上げる前の登録にもそのまま使え、3.2.0 以前と同時に動いていても、どちらの版で設定し直されたかを問わず見分けます |
 
 ### 直したこと
 
@@ -30,6 +33,8 @@
 
 | | |
 |---|---|
+| **`Mfa.enroll` が行に触る順番を変えました** | 設定の行を先に、回復コードをあとにしました。結果は変わりません。前の順番のままだと、`Mfa.disableIf` と同時に走ったときにデッドロックになります。3.2.0 以前と同時に動いている間は、前の版の `enroll` と新しい版の `disableIf` が同じ人に重なると、片方が例外になることがあります（トランザクションごと巻き戻るので、設定と回復コードの片方だけが残ることはありません。やり直せば通ります） |
+| **AI 向けの skill `jimble-web-auth-methods` に、上の `Mfa` のメソッドを書きました** | 8 KB の上限に収めるため、古い版の経緯の説明を縮めました。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-db-template` を足しました（`jimble-db-select` から分けました）** | `jimble-db-select` が 1 つ 8 KB の上限に近づいたので、`SQL.template` の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
 ---
