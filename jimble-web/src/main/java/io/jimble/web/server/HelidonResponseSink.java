@@ -246,15 +246,6 @@ final class HelidonResponseSink implements ResponseSink {
 	}
 
 	@Override
-	public void redirect (String url) {
-
-		response.status(Status.FOUND_302);
-		header("Location", url);
-		response.send();
-
-	}
-
-	@Override
 	public OutputStream outputStream () {
 
 		streamed = true;

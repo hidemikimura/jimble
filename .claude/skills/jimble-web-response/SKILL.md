@@ -14,6 +14,7 @@ context.response().text("text");                   // 組み立てる。送信�
 context.response().json("posts", list);            // 同じ
 context.response().view("blog/posts.jte");
 context.response().redirect("/");                  // 302
+context.response().redirect("/new", 301);          // 301・302・303・307・308 だけ（3.3.0）
 context.response().code(201).send();
 ```
 
@@ -28,6 +29,9 @@ JSON も返す口にしたいなら `json(...)` で別に返す（元に戻す�
   サンプルはどれも `json()` で終わっている。明示するのは**本文なしで終わらせたいとき**だけ（`code(204).send()`）
 - **`send("...")` のように引数を渡すと、その場で送る**（組み立てない）。文字列を返すなら `text("...")`
 - **`send()` を2回呼ぶとエラー。**`after` や `error` の中では `isSent()` を見てから触る
+
+- **`redirect(url, 301)` にも既定の `no-store` が付く**（ブラウザは覚えない）。覚えさせるなら先に `setResponseHeader("Cache-Control", ...)`。
+  メソッドを保つのは 307 / 308。この2つは POST から自分自身へも `RedirectLoopException`（PRG は 302 / 303）
 
 大きいものは `context.response().outputStream()` に直接書く。
 **呼んだ時点でステータス・Cookie・Cache-Control が決まる**ので、`code(...)` やヘッダはその前に（送ったあとのヘッダ・Cookie は例外）。

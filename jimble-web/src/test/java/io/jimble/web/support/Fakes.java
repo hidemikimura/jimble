@@ -225,13 +225,6 @@ public final class Fakes {
 		}
 
 		@Override
-		public void redirect (String url) {
-			this.status = 302;
-			headers.put("Location", url);
-			markSent(null);
-		}
-
-		@Override
 		public OutputStream outputStream () {
 			sent = true;
 			return buffer;

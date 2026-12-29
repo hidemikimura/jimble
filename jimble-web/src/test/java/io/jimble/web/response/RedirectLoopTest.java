@@ -148,13 +148,13 @@ class RedirectLoopTest {
 	void unparsableLocationIsNotLoop () {
 
 		try (WebContext context = Fakes.context("GET", "/x")) {
-			assertFalse(RedirectLoop.isLoop(context.request(), "http://[bad"));
-			assertTrue(RedirectLoop.isLoop(context.request(), "/x"));
-			assertTrue(RedirectLoop.isLoop(context.request(), "/x/"));
-			assertTrue(RedirectLoop.isLoop(context.request(), "/./x"));
+			assertFalse(RedirectLoop.isLoop(context.request(), "http://[bad", 302));
+			assertTrue(RedirectLoop.isLoop(context.request(), "/x", 302));
+			assertTrue(RedirectLoop.isLoop(context.request(), "/x/", 302));
+			assertTrue(RedirectLoop.isLoop(context.request(), "/./x", 302));
 			// {@code //x} はスキーム相対（ホスト x）なので別の場所
-			assertFalse(RedirectLoop.isLoop(context.request(), "//x"));
-			assertFalse(RedirectLoop.isLoop(context.request(), "/x?a=1"));
+			assertFalse(RedirectLoop.isLoop(context.request(), "//x", 302));
+			assertFalse(RedirectLoop.isLoop(context.request(), "/x?a=1", 302));
 		}
 
 	}

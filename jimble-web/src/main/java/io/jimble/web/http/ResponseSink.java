@@ -140,11 +140,34 @@ public interface ResponseSink {
 	void sendFile (Path path, String fileName);
 
 	/**
-	 * リダイレクトする
+	 * リダイレクトする（302）
 	 *
 	 * @param url	遷移先
 	 */
-	void redirect (String url);
+	default void redirect (String url) {
+
+		redirect(url, 302);
+
+	}
+
+	/**
+	 * 状態コードを選んでリダイレクトする
+	 *
+	 * <p>
+	 * <b>どの実装でも同じ番号になるように、ここに1つだけ書く。</b>
+	 * 番号が転送のものかどうかは {@code Response.redirect(url, code)} が先に確かめる。
+	 * </p>
+	 *
+	 * @param url			遷移先
+	 * @param statusCode	状態コード
+	 */
+	default void redirect (String url, int statusCode) {
+
+		status(statusCode);
+		header("Location", url);
+		send();
+
+	}
 
 	/**
 	 * 出力ストリーム

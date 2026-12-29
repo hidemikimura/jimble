@@ -684,11 +684,17 @@ public final class Response extends Data {
 
 	// region リダイレクトレスポンス
 
+	/** リダイレクトに使える状態コード（300・304・305・306 は、Location へ移る番号ではない） */
+	private static final java.util.Set<Integer> REDIRECT_CODES = java.util.Set.of(301, 302, 303, 307, 308);
+
 	/* リダイレクトレスポンス */
 	private String redirectResponse = null;
 
+	/* リダイレクトの状態コード */
+	private int redirectCode = 302;
+
 	/**
-	 * リダイレクトレスポンスを設定する
+	 * リダイレクトレスポンスを設定する（302）
 	 *
 	 * <p>
 	 * <b>飛び先がいま処理しているリクエストと同じ URL なら {@link RedirectLoopException} を投げる。</b>
@@ -711,14 +717,52 @@ public final class Response extends Data {
 	 */
 	public Response redirect (String redirectResponse) {
 
-		if (RedirectLoop.isLoop(request, redirectResponse)) {
+		return redirect(redirectResponse, 302);
+
+	}
+
+	/**
+	 * 状態コードを選んでリダイレクトレスポンスを設定する
+	 *
+	 * <table>
+	 *   <caption>番号の選び方</caption>
+	 *   <tr><th></th><th>次は GET になりうる</th><th>メソッドと本文を保つ</th></tr>
+	 *   <tr><td>一時的</td><td>302（303 は必ず GET）</td><td>307</td></tr>
+	 *   <tr><td>恒久的</td><td>301</td><td>308</td></tr>
+	 * </table>
+	 *
+	 * <p>
+	 * <b>301 / 308 でも、既定の {@code Cache-Control: no-store} が付く</b>（ほかの応答と同じ）ので、
+	 * そのままではブラウザは転送を覚えない。覚えさせるなら {@code Cache-Control} を自分で決める。
+	 * </p>
+	 *
+	 * <p>
+	 * 自分自身へ戻る転送は {@link #redirect(String)} と同じく止める。
+	 * 307 / 308 は POST も POST のまま戻ってくるので、<b>GET / HEAD 以外でも止める</b>。
+	 * </p>
+	 *
+	 * @param redirectResponse	飛び先
+	 * @param code				状態コード（301・302・303・307・308）
+	 * @return	Response
+	 * @throws IllegalArgumentException	ほかの状態コードを渡したとき
+	 * @throws RedirectLoopException	飛び先がいまのリクエストと同じ URL のとき
+	 */
+	public Response redirect (String redirectResponse, int code) {
+
+		if (!REDIRECT_CODES.contains(code)) {
+			throw new IllegalArgumentException(
+				"リダイレクトに使える状態コードは 301・302・303・307・308 です: " + code);
+		}
+
+		if (RedirectLoop.isLoop(request, redirectResponse, code)) {
 			throw new RedirectLoopException(redirectResponse, request.url());
 		}
 
-		code(302);
+		code(code);
 		this.isResponseStarted = true;
 		claimBody("redirect");
 		this.redirectResponse = redirectResponse;
+		this.redirectCode = code;
 		return this;
 
 	}
@@ -1397,7 +1441,14 @@ public final class Response extends Data {
 		// リダイレクトレスポンス
 		if (redirectResponse != null) {
 			flushCookies();
-			sink.redirect(redirectResponse);
+			// あとから code(...) で変えられていても、ログには実際に返した番号を出す
+			this.responseCode = redirectCode;
+			if (redirectCode == 302) {
+				// アプリが作った ResponseSink が redirect(url) だけを実装していても、これまでどおり呼ぶ
+				sink.redirect(redirectResponse);
+			} else {
+				sink.redirect(redirectResponse, redirectCode);
+			}
 			afterResponse();
 			return this;
 		}
