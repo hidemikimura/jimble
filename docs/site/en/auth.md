@@ -547,6 +547,30 @@ When `complete` returns true it has **already called `Auth.login`** for you.
 > Which means **`/login/code` needs `Auth.PUBLIC`** — it is a path people take before they
 > are logged in. Do not add `Auth.NO_SESSION`: the half-way user lives in the session.
 
+### A result instead of an exception
+
+`complete` throws an `HttpException`: **429** after too many attempts, **401** when nobody is waiting or the grace
+period has passed. If you would rather not deal with exceptions, use `Mfa.tryComplete` (since 3.3.0).
+
+```java
+MfaResult result = Mfa.tryComplete(context, request.getString("code"));
+
+switch (result.status()) {
+	case OK          -> context.response().redirect("/");              // Auth.login has already run inside
+	case WRONG       -> showError(context, "That code is not right");
+	case LOCKED      -> showError(context, "Try again in %d seconds".formatted(result.waitSeconds()));
+	case NOT_PENDING -> context.response().redirect("/login");         // start over
+}
+```
+
+`Mfa.verify(userId, code)`, for use outside the login flow (re-checking before a sensitive action, say), has the
+same counterpart: `Mfa.check(userId, code)`, which returns `OK` / `WRONG` / `LOCKED`.
+
+- **Only the way it is reported differs.** The brute-force count (shared by `verify` and `check`), refusing a code
+  twice, and single-use recovery codes are all the same
+- On `LOCKED` **the code was not looked at**. Even the right code does not pass until the wait is over
+- Misconfiguration (`auth.mfa.enabled = false`, for one) and DB failures still throw
+
 ### Enrolling
 
 ```java
@@ -621,7 +645,7 @@ Phones get lost. This is the way back.
 | | |
 | --- | --- |
 | Slowing down | The same `Lockout` machinery (keyed `mfa:<user id>`). **Six digits is a million guesses — unthrottled, a day is enough** |
-| The shape | Three free attempts, then 1 → 2 → 4 … seconds, capped at 300. Over the cap the answer is **429** |
+| The shape | Three free attempts, then 1 → 2 → 4 … seconds, capped at 300. While waiting the answer is **429** (`LOCKED` from `check` / `tryComplete`) |
 | Window | One step either way (`auth.mfa.window`). **Widening it widens the target** — at 10 there are 21 winning codes |
 | Reuse | **A code that worked will not work again in its window.** That stops someone reusing one they watched being typed |
 | Grace | 300 seconds between the password and the code (`auth.mfa.pending`). After that, **start over** |
@@ -637,6 +661,44 @@ post("/mfa/disable", Mfa2::disable).attribute(Auth.FULL_AUTH, true);
 > stole the cookie remove the second factor** — which is the whole of it. Put
 > `attribute(Auth.FULL_AUTH, true)` on the route so only someone who **just typed the
 > password** can get there.
+
+### When an administrator removes someone else's
+
+`Mfa.disable` removes whatever is there at that moment. If the user re-enrols between the administrator
+confirming and the removal running, **the new enrolment goes too**. To remove only the enrolment you looked at,
+take its id first and pass it back (since 3.3.0).
+
+```java
+// the confirmation screen: keep the id in a hidden field
+Optional<String> id = Mfa.enrollmentId(userId);   // empty when nothing is active
+
+// remove
+if (!Mfa.disableIf(userId, request.getString("enrollment_id"))) {
+	context.flash().put("message", "The enrolment has changed. Please check again");
+}
+```
+
+- On `false`, **nothing is removed** (the lockout record stays too). It is also `false` when the enrolment is
+  already gone or the id is empty
+- The id changes on every re-enrolment. **Merely starting one (`enroll`) changes it** — removal drops the staged
+  enrolment as well, and this keeps one in progress from being thrown away silently. Signing in does not change it
+- The secret cannot be worked out from the id. Use it for comparison only; its format is not promised
+- The comparison and the removal are one transaction. You never end up with only the enrolment or only the
+  recovery codes
+
+### Showing who has it on in a list
+
+Calling `Mfa.isActive` per person runs one SQL statement per row. Ask for them together (since 3.3.0).
+
+```java
+Set<Long> active = Mfa.activeUserIds(userIds);   // only the ids that are active
+
+boolean on = active.contains(row.getLong("id"));  // compare as Long (an Integer is never contained)
+```
+
+- The answer matches `isActive` (someone mid-enrolment is not included; empty when `auth.mfa.enabled = false`)
+- One SQL statement (one per 1000 people beyond that), and none for an empty list. Secrets and recovery codes are not read
+- `null` elements are skipped and duplicates collapse into one. A `null` list throws
 
 ### More than one kind of login
 
@@ -661,6 +723,11 @@ Mfa.enroll("operator", staff.id(), staff.email());
 Mfa.activate("operator", staff.id(), code);
 Mfa.disable("operator", staff.id());
 Mfa.remainingRecoveryCodes("operator", staff.id());
+
+// ask for many, get a result back, remove only if unchanged
+Mfa.activeUserIds("operator", staffIds);
+Mfa.check("operator", staff.id(), code);
+Mfa.disableIf("operator", staff.id(), enrollmentId);   // taken with Mfa.enrollmentId("operator", staff.id())
 ```
 
 - **`complete()` takes no realm.** It checks against the realm given to `pending` — if the

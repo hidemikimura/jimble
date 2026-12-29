@@ -1,6 +1,6 @@
 ---
 name: jimble-web-auth-methods
-description: jimble の Web でパスワード以外のログインの方法を書くときに使う。二要素認証（TOTP。Mfa.pending / complete / enroll / activate・回復コード・ログインの種別）、パスキー（Passkey・rp_id・登録は FULL_AUTH から・SaaS の PasskeyRp・Auth を使わないアプリの authenticate）、「Google でログイン」（OIDC。Oidc.start / callback・版による引数・二要素の画面を渡す）を含む。
+description: jimble の Web でパスワード以外のログインの方法を書くときに使う。二要素認証（TOTP。Mfa.pending / complete / enroll / activate・activeUserIds・check・disableIf・回復コード・ログインの種別）、パスキー（Passkey・rp_id・登録は FULL_AUTH から・SaaS の PasskeyRp・Auth を使わないアプリの authenticate）、「Google でログイン」（OIDC。Oidc.start / callback・版による引数・二要素の画面を渡す）を含む。
 ---
 
 # jimble の二要素認証・パスキー・OIDC
@@ -28,7 +28,7 @@ if (!Mfa.complete(context, context.request().bodyAll().getString("code"))) {   /
 ```
 
 登録は `Mfa.enroll(利用者 ID, 表示名)` → **QR を見せる** → `Mfa.activate(利用者 ID, code)`。
-**`enroll` だけでは有効にならない**（読み取りに失敗した人を締め出さないため）。
+**`enroll` だけでは有効にならない。**
 
 - **コードを入れるまでは「ログインしていない」。**`Auth.principal` は `ANONYMOUS`
 - **`auth.mfa.secret_key` が無ければ `enroll` は例外。**秘密鍵は暗号化して持つ（`cipher.key` を流用しない。`jimble-web-auth`）
@@ -36,6 +36,10 @@ if (!Mfa.complete(context, context.request().bodyAll().getString("code"))) {   /
 - **登録し直し（もう有効な人の `enroll`）は控えに置かれ、新しいコードで `activate` が通るまで、いまの設定が効く**（2.2.4）。途中でやめても外れない
 - `Mfa.disable` は **`attribute(Auth.FULL_AUTH, true)` を付けたルートから**呼ぶ
 - 総当たりは `Lockout` が抑える（超えると 429）。**一度通ったコードは再利用できない**
+- 例外にしないなら `verify` → `Mfa.check(id, code)`、`complete` → `Mfa.tryComplete(context, code)`。
+  `status()` は `OK` / `WRONG` / `LOCKED`（`waitSeconds()`）、`tryComplete` は `NOT_PENDING` も（3.3.0）
+- **一覧なら `Mfa.activeUserIds(ids)`**（`Set<Long>`。3.3.0）。`isActive` を1人ずつ呼ばない・表を直接読まない
+- **管理者が外すなら** `Mfa.enrollmentId(id)` を控えて `Mfa.disableIf(id, 目印)`。設定が変わっていれば消さず `false`（3.3.0）
 - QR 画像は作らない（`enrollment.uri()` を画面側で描く）。SMS / メールは無い
 - **ログインの種別が複数ある（運用者と利用者など、別の表から ID を引く）なら種別を渡す**：
   `Mfa.isActive("operator", id)` / `Mfa.pending(context, principal, "operator")` /
@@ -60,11 +64,9 @@ get("/auth/google/callback", Oidc.callback("google", App::findOrCreate, "/login/
 - 設定は `auth.oidc.<名前>.*`。`client_secret` は環境変数から
 - 認可コード + PKCE のみ。**暗黙フローは無い**
 - ID トークンの検証は枠組みがやる（`alg` はヘッダを信じない・`iss` は完全一致・`aud`/`azp`・`exp`/`iat`・`nonce`）
-- **断る理由は返さない**（401 だけ。どこまで通ったかを測らせない）
+- **断る理由は返さない**（401 だけ）
 - **二要素認証を使うなら第3引数を渡す。**渡さないと、二要素を有効にしている人は 401 で入れない
-  （0.6.0 は黙って入れていた＝OIDC だと二要素が飛んでいた）
-- 3引数の `Oidc.callback(名前, 関数, 画面)` は、**そのルートの `Auth.REALM` の二要素認証を見る**（2.2.3。それまでは種別なしを見て、種別つきのルートでは二要素が素通りした）。
-  別の種別を見るなら4引数で渡す
+- 3引数の `Oidc.callback(名前, 関数, 画面)` は、**そのルートの `Auth.REALM` の二要素認証を見る**（2.2.3 から）。別の種別なら4引数
 
 ## パスキー（パスワードなしのログイン。2.4.0）
 
@@ -94,7 +96,7 @@ get("/passkey.js", Passkey.script()).attribute(Auth.PUBLIC, true);   // ブラ�
   - **`authenticate` はログインさせない。**通れば利用者 ID、通らなければ空（理由はログだけ）。返った ID で止めた・消した・テナント違いを引き直し、
     `session().regenerateId()` してから自分のログインを入れる
   - チャレンジを置く・消すときに中で `session().save()` する。表は既定のデータソース（main DB）。`framework_tables` は効かない
-- サイトを渡さない `Passkey.list(realm, userId)` と `deleteAll(realm, userId)` は、**2.7.16 から `(realm, user_id)` の索引で引く**
-  （前は種別の全員の行をなめた）。索引は jimble が表の版で足す。**アプリのマイグレーションで足さない**
+- サイトを渡さない `Passkey.list(realm, userId)` と `deleteAll(realm, userId)` の索引は jimble が足す（2.7.16）。
+  **アプリのマイグレーションで足さない**
 
 詳しくは <https://jimble.io/ja/auth.md>。
