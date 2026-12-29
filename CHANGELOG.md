@@ -4,7 +4,7 @@
 
 ---
 
-## 3.3.0（未リリース）
+## 3.3.0（2026-12-29）
 
 ### 上げる前に見るところ
 
@@ -50,6 +50,13 @@
 | **AI 向けの skill `jimble-web-auth-methods` に、上の `Mfa` のメソッドを書きました** | 8 KB の上限に収めるため、古い版の経緯の説明を縮めました。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-db-template` を足しました（`jimble-db-select` から分けました）** | `jimble-db-select` が 1 つ 8 KB の上限に近づいたので、`SQL.template` の節を分けました。書いてあった決まりは消していません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-web-response` に、`SpaRouter.notFoundUnder` を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+
+### 依存
+
+| | |
+|---|---|
+| **logback 1.6.8 → 1.6.10** | 変更のほとんどは `KryoEncoder` / `KryoDecoder`（ログを Kryo の形で書く・読む部品）で、jimble は使っていません。自分で使っているアプリは、読む側を書く側より先か同時に上げてください（1.6.9 から書く形が変わり、1.6.8 までの `KryoDecoder` では読めません。1.6.10 の `KryoDecoder` は、1.6.8 までに書いたものを既定では読みません） |
+| **OpenTelemetry 1.69.0 → 1.69.1（jimble-otel）** | メトリクスの記録と設定の読み込みの直しです。jimble の使い方（スパンを作って OTLP で送る）は変わりません |
 
 ---
 
