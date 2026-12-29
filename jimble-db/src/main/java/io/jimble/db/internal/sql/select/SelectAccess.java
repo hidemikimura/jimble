@@ -1,6 +1,7 @@
 package io.jimble.db.internal.sql.select;
 
 import io.jimble.db.sql.SelectBuilder;
+import io.jimble.util.data.definition.ITable;
 
 import java.util.List;
 import java.util.function.Function;
@@ -21,8 +22,10 @@ public final class SelectAccess {
 	 * @param labels		直前の sql() で書いた、位置ごとの結果のキー（null の位置はドライバの列名。sql() の前なら null）
 	 * @param cacheable		直前の sql() の SELECT 句が値を含まず、結果の列の読み方を覚えてよいか
 	 * @param simple		主キーだけを SELECT する写し
+	 * @param subqueryTables	直前の sql() で書いた副問い合わせの中の表（sql() の前なら null。3.3.0）
 	 */
-	public record Access (Function<SelectBuilder, List<String>> labels, java.util.function.Predicate<SelectBuilder> cacheable, Function<SelectBuilder, SelectBuilder> simple) {}
+	public record Access (Function<SelectBuilder, List<String>> labels, java.util.function.Predicate<SelectBuilder> cacheable, Function<SelectBuilder, SelectBuilder> simple,
+		Function<SelectBuilder, List<ITable>> subqueryTables) {}
 
 	/* 渡し方 */
 	private static volatile Access access;
@@ -80,6 +83,18 @@ public final class SelectAccess {
 	public static SelectBuilder simple (SelectBuilder builder) {
 
 		return access(builder).simple().apply(builder);
+
+	}
+
+	/**
+	 * 直前の sql() で書いた副問い合わせの中の表（入れ子の中も含む。3.3.0）
+	 *
+	 * @param builder	ビルダー
+	 * @return	表（sql() の前なら null）
+	 */
+	public static List<ITable> subqueryTables (SelectBuilder builder) {
+
+		return access(builder).subqueryTables().apply(builder);
 
 	}
 

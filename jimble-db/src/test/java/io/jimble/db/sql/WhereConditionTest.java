@@ -1,6 +1,7 @@
 package io.jimble.db.sql;
 
 import io.jimble.db.sql.definition.column.Column;
+import io.jimble.db.sql.query.dsl.Dsl;
 import io.jimble.db.sql.query.where.IWhere;
 
 import org.junit.jupiter.api.DisplayName;
@@ -351,7 +352,7 @@ class WhereConditionTest {
 			.from(TestSchema.Feed.instance())
 			.where(TestSchema.Feed.site_id.eq(ID).and(TestSchema.Feed.title.like("%あ%")));
 
-		SelectBuilder builder = select(ID.exists(sub));
+		SelectBuilder builder = select(Dsl.exists(sub));
 
 		String sql = builder.sql();
 
@@ -359,8 +360,76 @@ class WhereConditionTest {
 		assertFalse(sql.contains("NOT EXISTS"), "NOT EXISTS になっています: " + sql);
 		assertTrue(sql.contains("`feed`"), "副問い合わせが入っていません: " + sql);
 
+		// 左辺が無い（かつては `site`.`id` EXISTS (...) になり、DB で構文エラーだった。3.3.0）
+		assertTrue(sql.contains(" WHERE ( EXISTS (SELECT"), sql);
+
 		// 副問い合わせの中のパラメータも、外側と同じ並びに出る
 		assertEquals(List.of("%あ%"), builder.params(), sql);
+
+		assertTrue(select(Dsl.notExists(sub)).sql().contains(" WHERE ( NOT EXISTS (SELECT"), "NOT EXISTS になっていません");
+
+		// 3.2.0 までの回避の書き方も、同じ字面のまま動く
+		assertEquals(sql, select(new io.jimble.db.sql.query.where.WhereQuery((io.jimble.db.sql.query.dsl.IDsl) null).exists(sub)).sql());
+
+	}
+
+	@Test
+	@DisplayName("3.3.0 and / or / anyOf の中の EXISTS でも、パラメータは書いた順に出る")
+	void existsParamOrder () {
+
+		SelectBuilder a = SQL.select(TestSchema.Feed.id).from(TestSchema.Feed.instance()).where(TestSchema.Feed.title.eq("a"));
+		SelectBuilder b = SQL.select(TestSchema.Feed.id).from(TestSchema.Feed.instance()).where(TestSchema.Feed.title.eq("b"));
+
+		SelectBuilder builder = select(ID.eq(1L).and(Dsl.exists(a)).or(COUNT.eq(2L)))
+			.where(Dsl.anyOf(Dsl.notExists(b), NAME.eq("n")), COUNT.gt(3L));
+
+		assertEquals(List.of(1L, "a", 2L, "b", "n", 3L), builder.params(), builder.sql());
+		assertEquals(6, builder.sql().chars().filter(c -> c == '?').count());
+
+	}
+
+	@Test
+	@DisplayName("3.3.0 3.2.0 までの NOT EXISTS の回避（FreeSQL の NOT を左に置く）は、同じ字面のまま動く")
+	@SuppressWarnings("removal")
+	void freeSqlNotExists () {
+
+		SelectBuilder sub = SQL.select(TestSchema.Feed.id).from(TestSchema.Feed.instance());
+
+		assertTrue(select(new io.jimble.db.sql.query.where.WhereQuery(new io.jimble.db.sql.query.dsl.FreeSQL("NOT")).exists(sub)).sql()
+			.contains(" WHERE (NOT EXISTS (SELECT"));
+
+	}
+
+	@Test
+	@DisplayName("3.3.0 sql() を上書きしたビルダーも、副問い合わせに置ける（中の表は分からないので拾わない）")
+	void overriddenBuilder () {
+
+		SelectBuilder raw = new SelectBuilder(TestSchema.Feed.id) {
+			@Override
+			public String sql (io.jimble.db.dialect.Dialect dialect) {
+				return "SELECT 1";
+			}
+		};
+
+		assertTrue(select(Dsl.exists(raw)).sql().contains("EXISTS (SELECT 1)"));
+		assertTrue(select(ID.in(raw)).sql().contains("IN (SELECT 1)"));
+
+	}
+
+	@Test
+	@DisplayName("3.3.0 列・式・比較のあとの exists(...) と Dsl.exists(null) は、組み立てで断る")
+	@SuppressWarnings("removal")
+	void existsWithLeftSide () {
+
+		SelectBuilder sub = SQL.select(TestSchema.Feed.id).from(TestSchema.Feed.instance());
+
+		SqlBuildException ex = assertThrows(SqlBuildException.class, () -> ID.exists(sub));
+		assertTrue(ex.getMessage().contains("Dsl.exists"), ex.getMessage());
+		assertThrows(SqlBuildException.class, () -> ID.eq(1L).exists(sub));
+		assertThrows(SqlBuildException.class, () -> ID.eq(1L).and(ID.eq(2L)).exists(sub));
+		assertThrows(SqlBuildException.class, () -> Dsl.caseWhen().exists(sub));
+		assertThrows(SqlBuildException.class, () -> Dsl.exists(null));
+		assertThrows(SqlBuildException.class, () -> Dsl.notExists(null));
 
 	}
 

@@ -154,6 +154,15 @@ These are the cases that count as "pinned down".
 > by the unique key `code`, so it errs on the safe side (any update to that table
 > evicts everything). With `SELECT *` this does not happen.
 
+### Tables inside subqueries
+
+The entry is **also dropped when a table inside `in(subquery)`, `Dsl.exists(...)` and so on is changed** (since 3.3.0; up to 3.2.0 it was not, and the old result was returned until `sql_cache.ttl` ran out).
+There is no telling which rows affected the result, so an update to any row of that table drops it. With a frequently updated table in the subquery, the cache rarely hits.
+
+> [!trap]
+> **Tables written inside the text of `new FreeSQL(...)` are not seen.** Changing only such a table does not drop the entry,
+> and the old result is returned until `sql_cache.ttl` runs out. Write the subquery with the builder, or do not use `selectCached`.
+
 ### Transactions
 
 **Inside a transaction it neither reads nor writes.**

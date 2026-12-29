@@ -36,7 +36,8 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	static {
 		// 位置ごとの結果のキーと主キーだけの写しを、jimble の中（DB）にだけ渡す
 		io.jimble.db.internal.sql.select.SelectAccess.install(new io.jimble.db.internal.sql.select.SelectAccess.Access(
-			builder -> builder.resultLabels, builder -> builder.resultCacheable, SelectBuilder::simpleBuilder));
+			builder -> builder.resultLabels, builder -> builder.resultCacheable, SelectBuilder::simpleBuilder,
+			builder -> builder.subqueryTables));
 	}
 
 	/*
@@ -50,6 +51,9 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 * 含むと結果の列の型が値で変わる（SELECT ? AS v は 5 なら BIGINT、"a" なら VARCHAR）ので、列の読み方を覚えない
 	 */
 	boolean resultCacheable = false;
+
+	/* 直前の sql() で書いた副問い合わせの中の表（3.3.0）。SQL 結果キャッシュの依存に足す。sql() の前なら null */
+	private List<ITable> subqueryTables = null;
 
 	/**
 	 * コンストラクタ
@@ -874,6 +878,8 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 
 		// FOR UPDATE
 		sqlForUpdate(sb);
+
+		this.subqueryTables = sb.subqueryTables();
 
 		if (hint != null) {
 			updateSqlLengthHint(hint, capacity, sb.length());

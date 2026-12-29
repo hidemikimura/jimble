@@ -1,6 +1,6 @@
 ---
 name: jimble-db
-description: jimble で DB を扱うときに最初に使う。全体の決まり（JPA ではない・組み立てと実行が分かれている・select は Optional・失敗は非検査の例外で 0 件は失敗ではない・非推奨の API）と、引く（jimble-db-select）・結果の Data（jimble-db-data）・書く（jimble-db-write）・トランザクションとロック（jimble-db-tx）・マイグレーションとコード生成（jimble-db-migration）・設定と Redis（jimble-db-config）のどの skill を読むかの案内。
+description: jimble で DB を扱うときに最初に使う。全体の決まり（JPA ではない・組み立てと実行が分かれている・select は Optional・失敗は非検査の例外で 0 件は失敗ではない・非推奨の API）と、引く（jimble-db-select）・形の決まった SELECT の使い回し（jimble-db-template）・結果の Data（jimble-db-data）・書く（jimble-db-write）・トランザクションとロック（jimble-db-tx）・マイグレーションとコード生成（jimble-db-migration）・設定と Redis（jimble-db-config）のどの skill を読むかの案内。
 ---
 
 # jimble の DB
@@ -55,7 +55,8 @@ int updated = db.update(...);          // 0件は 0
 
 | やること | skill |
 | --- | --- |
-| 引く（`select` / `selectList`・条件・OR と括弧・`in`・結合・インデックスのヒント・ページング・カーソル・形の決まった SELECT の `SQL.template`） | `jimble-db-select` |
+| 引く（`select` / `selectList`・条件・OR と括弧・`in`・`Dsl.exists`・結合・インデックスのヒント・ページング・カーソル） | `jimble-db-select` |
+| 形の決まった SELECT を値だけ差し替えて使い回す（`SQL.template`・`Dsl.param`・`bind`） | `jimble-db-template` |
 | 結果の `Data` を読む（テーブル名でネスト・文字列の SQL は平ら・JSON の列・getter の例外・`Data.put`） | `jimble-db-data` |
 | 入れる・直す・消す（`insert` / `insertKey` / `update` / `delete` / `execute`・`setRow` と許す列・バッチ・時刻）と、どこで catch するか | `jimble-db-write` |
 | トランザクション（`Tx`・`DB_004` / `DB_005`・入れ子）・コミットと外へ出すもの・ロック（`DBLock` / `RedisLock`） | `jimble-db-tx` |

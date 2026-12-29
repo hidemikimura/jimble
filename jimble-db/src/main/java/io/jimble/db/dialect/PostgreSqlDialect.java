@@ -163,7 +163,7 @@ public final class PostgreSqlDialect implements Dialect {
 	 *
 	 * <p>
 	 * 日付の書式はアプリ側（Java）で整えるか、
-	 * {@code Dsl.freeSql} でその製品の書き方を直接書く。
+	 * {@code new FreeSQL} でその製品の書き方を直接書く。
 	 * </p>
 	 */
 	@Override

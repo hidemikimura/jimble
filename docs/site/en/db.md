@@ -171,7 +171,7 @@ The other way round, **things that differ only in name we do line up silently**
 NULL as an empty string, so swapping the name alone would change the result
 compared with MySQL).
 
-When you really do want the product's own syntax, `Dsl.freeSql(...)` is the way out.
+When you really do want the product's own syntax, `new FreeSQL(...)` is the way out.
 
 ### Things to watch
 
