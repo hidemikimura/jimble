@@ -16,8 +16,9 @@ import java.util.Objects;
  * </p>
  *
  * <p>
- * <b>GET / HEAD のときだけ見る。</b>{@code POST /login} を受けて {@code /login} に 302 で返すのは
+ * <b>301 / 302 / 303 は GET / HEAD のときだけ見る。</b>{@code POST /login} を受けて {@code /login} に 302 で返すのは
  * 入力し直しの画面へ戻す普通の形（PRG）で、ブラウザは次を GET で取りに来るので回らない。
+ * <b>307 / 308 はどのメソッドでも見る。</b>メソッドも本文もそのままで取りに来るので、POST でも回る。
  * </p>
  *
  * <p>
@@ -33,20 +34,22 @@ final class RedirectLoop {
 	private RedirectLoop () {}
 
 	/**
-	 * 飛び先がいまのリクエストと同じ URL か
+	 * この転送で、いまのリクエストに戻ってくるか
 	 *
-	 * @param request	リクエスト
-	 * @param location	飛び先
-	 * @return	同じなら true
+	 * @param request		リクエスト
+	 * @param location		飛び先
+	 * @param statusCode	転送の状態コード
+	 * @return	戻ってくるなら true
 	 */
-	static boolean isLoop (Request request, String location) {
+	static boolean isLoop (Request request, String location, int statusCode) {
 
 		if (request == null || location == null || location.isBlank()) {
 			return false;
 		}
 
+		boolean keepsMethod = statusCode == 307 || statusCode == 308;
 		String method = request.method();
-		if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
+		if (!keepsMethod && !"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
 			return false;
 		}
 

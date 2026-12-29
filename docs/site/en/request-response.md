@@ -129,6 +129,7 @@ context.response().send("text");                   // text/plain
 context.response().json("posts", list);            // JSON
 context.response().view("blog/posts.jte");         // template
 context.response().redirect("/");                  // 302
+context.response().redirect("/new", 301);          // choose the status (301, 302, 303, 307, 308)
 context.response().download(file, "report.xlsx");  // download
 context.response().code(201).send();               // no body
 ```
@@ -156,9 +157,33 @@ mistake. The body itself is not written to the log.
 `RedirectLoopException` (500) is thrown.** Sent as-is, the browser would fetch the same URL
 again and the same handler would answer with the same target — it never stops. The exception
 goes to `error(...)` like any other, so whether to show a page or return JSON is decided there.
-Only GET / HEAD are checked; sending `POST /login` back to `/login` (PRG) is not stopped.
+With 302 only GET / HEAD are checked; sending `POST /login` back to `/login` (PRG) is not stopped (for 307 / 308, see the section below).
 Only a one-hop loop back to itself is detected — `/a → /b → /a` across separate requests cannot
 be seen from inside one request.
+
+### Choosing the redirect status
+
+`redirect(url)` sends 302. Use `redirect(url, code)` for another status.
+Only 301, 302, 303, 307 and 308 are accepted; anything else is an `IllegalArgumentException`.
+
+| | POST may turn into GET | Method and body are kept |
+| --- | --- | --- |
+| Temporary | 302 (303 is always GET) | 307 |
+| Permanent (the URL has moved) | 301 | 308 |
+
+- **301 / 308 also get the default `Cache-Control: no-store`, like every other response.**
+  As it stands the browser does not remember the redirect and asks the server every time. Set the header first only if you want it remembered.
+  **A target the browser has remembered cannot be corrected from the server**, so start with a short time or `no-cache` (check every time)
+
+```java
+context.response()
+	.setResponseHeader("Cache-Control", "public, max-age=3600")
+	.redirect("/new", 301);
+```
+
+- Redirecting to itself is a `RedirectLoopException` with any status.
+  **307 / 308 bring a POST back as a POST**, so they are stopped for methods other than GET / HEAD too (to send `POST /login` back to `/login`, use 302 or 303)
+- The status is fixed by `redirect(...)`. Calling `code(...)` afterwards does not change it
 
 ## Streaming something large
 

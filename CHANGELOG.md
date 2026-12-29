@@ -28,6 +28,8 @@
 | **`Mfa.enrollmentId` / `Mfa.disableIf`（確かめた設定だけを外す）** | `Mfa.disable` はその時点の設定を無条件に消すので、管理者が「外す」を確定してから消えるまでの間に本人が設定し直すと、新しい設定まで消えていました。`enrollmentId` で取った目印を `disableIf` に渡すと、設定が変わっていれば何も消さずに `false` を返します（ロックアウトの記録も残します）。登録し直しを始めただけでも目印は変わります。**表に列は足していません。**目印は保存してある暗号文（暗号化のたびに乱数が混ざる）から作るので、上げる前の登録にもそのまま使え、3.2.0 以前と同時に動いていても、どちらの版で設定し直されたかを問わず見分けます |
 | **`RateLimits.tryConsume`（数えるだけで、応答に触らない流量制限）** | `RateLimits.apply` は、数えるとヘッダを付け、超えると本文の無い 429 を送ります。自前の画面を出す・一部だけ省いて 200 で返す・残りの回数を見せない、という場面では `RateLimits.store().consume(...)` を直に呼ぶしかなく、設定のオフ・除外・置き場が落ちたとき・枠の分け方を書き直す必要がありました。`tryConsume(context, 宣言)` は `apply` と同じ数え方で `RateLimitResult` だけを返します（同じ宣言なら同じ枠）。MQ・バッチ用に、鍵を直に渡す `tryConsume(鍵, 回数, 時間)` もあります。`apply` はこれを使う形になり、応答は変わりません |
 | **`RateLimitResult.retryAfterSeconds()` / `counted()`** | 待つ秒数（切り上げ済み。`Retry-After` にそのまま書けます）と、数えたかどうかです。オフ・除外・鍵が空・置き場が使えないときは、許可で `counted()` が `false` になります。 |
+| **`Response.redirect(url, code)`（リダイレクトの状態コードを選ぶ）** | 301・302・303・307・308 を選べます。ほかは `IllegalArgumentException` です。`redirect(url)` は 302 のままで、先に決めたヘッダは残り、アクセスログにも返した番号が出ます。**301 / 308 にも既定の `Cache-Control: no-store` が付く**ので、ブラウザに覚えさせるときは自分で決めてください。自分自身への転送はどの番号でも止めます。307 / 308 は POST のまま戻ってきて回るので、GET / HEAD 以外でも止めます（[リクエストとレスポンス](docs/site/ja/request-response.md)） |
+| **`ResponseSink.redirect(url, statusCode)`** | 既定の実装があるので、`ResponseSink` を自分で実装しているテストはそのままコンパイルできます。302 のときは、これまでどおり `redirect(url)` を呼びます |
 
 ### 直したこと
 
@@ -40,6 +42,8 @@
 
 | | |
 |---|---|
+| **`redirect(url)` のあとに `code(...)` を呼んだときの、アクセスログの番号** | 返すのは前から 302 でしたが、ログには `code(...)` の番号が出ていました。返した番号を出します |
+| **AI 向けの skill `jimble-web-response` に、`redirect(url, code)` を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **`Mfa.enroll` が行に触る順番を変えました** | 設定の行を先に、回復コードをあとにしました。結果は変わりません。前の順番のままだと、`Mfa.disableIf` と同時に走ったときにデッドロックになります。3.2.0 以前と同時に動いている間は、前の版の `enroll` と新しい版の `disableIf` が同じ人に重なると、片方が例外になることがあります（トランザクションごと巻き戻るので、設定と回復コードの片方だけが残ることはありません。やり直せば通ります） |
 | **AI 向けの skill `jimble-web-server` に、`RateLimits.tryConsume` を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-web-auth-methods` に、上の `Mfa` のメソッドを書きました** | 8 KB の上限に収めるため、古い版の経緯の説明を縮めました。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |

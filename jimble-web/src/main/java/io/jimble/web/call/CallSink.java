@@ -132,15 +132,6 @@ final class CallSink implements ResponseSink {
 	}
 
 	@Override
-	public void redirect (String url) {
-
-		this.statusCode = 302;
-		headers.put("Location", url);
-		this.sent = true;
-
-	}
-
-	@Override
 	public OutputStream outputStream () {
 
 		sent = true;

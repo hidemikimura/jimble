@@ -129,6 +129,7 @@ context.response().send("text");                   // text/plain
 context.response().json("posts", list);            // JSON
 context.response().view("blog/posts.jte");         // テンプレート
 context.response().redirect("/");                  // 302
+context.response().redirect("/new", 301);          // 番号を選ぶ（301・302・303・307・308）
 context.response().download(file, "報告書.xlsx");  // ダウンロード
 context.response().code(201).send();               // 本文なし
 ```
@@ -156,8 +157,32 @@ context.response().code(201).send();               // 本文なし
 **`redirect()` の飛び先が、いま処理しているリクエストと同じ URL なら `RedirectLoopException` が投げられます**（500）。
 そのまま返すとブラウザが同じ URL を取りに来て、同じ処理が同じ飛び先を返す——止まりません。
 例外は他と同じく `error(...)` に渡るので、画面へ飛ばすか JSON を返すかはそちらで決めます。
-見るのは GET / HEAD のときだけで、`POST /login` から `/login` へ戻す（PRG）は止めません。
+302 では GET / HEAD のときだけ見るので、`POST /login` から `/login` へ戻す（PRG）は止めません（307 / 308 は下の節）。
 見つけられるのは自分自身へ戻る1段だけで、`/a → /b → /a` のように別のリクエストをまたぐものは分かりません。
+
+### リダイレクトの状態コードを選ぶ
+
+`redirect(url)` は 302 です。ほかの番号にするなら `redirect(url, code)` を使います。
+受けるのは 301・302・303・307・308 だけで、ほかは `IllegalArgumentException` です。
+
+| | POST が GET に変わりうる | メソッドと本文を保つ |
+| --- | --- | --- |
+| 一時的 | 302（303 は必ず GET） | 307 |
+| 恒久的（URL が変わった） | 301 | 308 |
+
+- **301 / 308 にも、ほかの応答と同じく既定で `Cache-Control: no-store` が付きます。**
+  そのままではブラウザは転送を覚えず、毎回サーバーに来ます。覚えさせたいときだけ、先に決めてください。
+  **長く覚えたブラウザの転送先は、サーバーからは直せません。**はじめは短くするか、`no-cache`（毎回確かめる）にします
+
+```java
+context.response()
+	.setResponseHeader("Cache-Control", "public, max-age=3600")
+	.redirect("/new", 301);
+```
+
+- 自分自身への転送は、どの番号でも `RedirectLoopException` です。
+  **307 / 308 は POST も POST のまま戻ってくる**ので、GET / HEAD 以外でも止めます（`POST /login` から `/login` へ戻すなら 302 か 303）
+- 番号は `redirect(...)` で決まります。あとから `code(...)` を呼んでも変わりません
 
 ## 大きいものを流す
 

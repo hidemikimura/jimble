@@ -213,7 +213,6 @@ public final class ResponseGoldenCases {
 		@Override public void send (byte[] body) { sent = true; headers.add("send bytes " + body.length); }
 		@Override public void send (InputStream stream, long contentLength) { sent = true; headers.add("send stream"); }
 		@Override public void sendFile (Path path, String fileName) { sent = true; }
-		@Override public void redirect (String url) { sent = true; }
 		@Override public OutputStream outputStream () { sent = true; return OutputStream.nullOutputStream(); }
 
 	}
