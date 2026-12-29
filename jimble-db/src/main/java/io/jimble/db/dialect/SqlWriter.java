@@ -198,7 +198,20 @@ public final class SqlWriter {
 	 */
 	public SqlWriter subquery (SelectBuilder select) {
 
-		sb.append(select.sql(dialect));
+		return subquery(select, select.sql(dialect));
+
+	}
+
+	/**
+	 * 組み立てた副問い合わせを書く（字面を別に作ったとき。FROM の副問い合わせが使う）
+	 *
+	 * @param select	副問い合わせ（{@code sql} を組み立てたもの）
+	 * @param sql		字面
+	 * @return	自分
+	 */
+	public SqlWriter subquery (SelectBuilder select, String sql) {
+
+		sb.append(sql);
 
 		addSubqueryTables(select.tableList());
 		addSubqueryTables(SelectAccess.subqueryTables(select));

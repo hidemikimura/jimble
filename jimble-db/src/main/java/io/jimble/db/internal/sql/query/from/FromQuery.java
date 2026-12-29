@@ -159,6 +159,32 @@ public class FromQuery implements IFrom {
 	}
 
 	/**
+	 * FROM の先頭（結合の前。無ければ null。3.3.0）
+	 *
+	 * @return	先頭
+	 */
+	public IFrom firstOrNull () {
+
+		return !fromList.isEmpty() && fromList.getFirst() instanceof FromQueryInner inner ? inner.from : null;
+
+	}
+
+	/**
+	 * FROM と結合に並んでいるもの（3.3.0）
+	 *
+	 * @return	並び
+	 */
+	public List<IFrom> sources () {
+
+		List<IFrom> sources = new ArrayList<>();
+		for (IFrom from : fromList) {
+			sources.add(from instanceof FromQueryInner inner ? (inner.from != null ? inner.from : inner.join) : from);
+		}
+		return sources;
+
+	}
+
+	/**
 	 * 最初の FROM のテーブル（テーブルでなければ null）。並びを作らずに見る
 	 *
 	 * @return	テーブル

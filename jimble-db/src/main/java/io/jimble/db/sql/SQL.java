@@ -50,6 +50,37 @@ public class SQL {
 	}
 
 	/**
+	 * FROM や結合に置く、別名つきの副問い合わせを作る（3.3.0）
+	 *
+	 * <pre>{@code
+	 * SubQuery hits = SQL.sub(
+	 *     SQL.select(Comment.post_id, Dsl.count().as("n")).from(Comment.instance()).groupBy(Comment.post_id), "hits");
+	 *
+	 * db.selectList(SQL.select(Post.id, hits.column("n"))
+	 *     .from(Post.instance())
+	 *     .inner(hits).on(hits.column("post_id").eq(Post.id))
+	 *     .where(hits.column("n").ge(10)));
+	 * }</pre>
+	 *
+	 * <ul>
+	 *   <li>外側の列は {@link SubQuery#column(String)} で指し、SELECT 句に並べる
+	 *       （{@code SQL.select()} と列を省いても、副問い合わせの列は出ない）</li>
+	 *   <li>中の SELECT 句の名前は重ねない（結合した 2 つの表の {@code id} など）。{@code as(...)} で分ける</li>
+	 *   <li>渡したビルダーは写さずに持つ。そのあと書き換えないこと</li>
+	 * </ul>
+	 *
+	 * @param select	副問い合わせ
+	 * @param alias		別名（英数字と _ $。{@code __} は使えない）
+	 * @return	FROM や結合に渡すもの
+	 * @throws SqlBuildException	null か、別名の形が違うとき
+	 */
+	public static SubQuery sub (SelectBuilder select, String alias) {
+
+		return new SubQuery(select, alias);
+
+	}
+
+	/**
 	 * INSERT文SQLビルダーを作成する
 	 *
 	 * @return	SQLビルダー

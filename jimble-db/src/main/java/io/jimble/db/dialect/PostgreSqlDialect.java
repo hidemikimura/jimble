@@ -549,6 +549,13 @@ public final class PostgreSqlDialect implements Dialect {
 	}
 
 	@Override
+	public void optimizerHint (StringBuilder sb, java.util.List<String> hints) {
+
+		throw unsupported("オプティマイザヒント（%s）".formatted(String.join(" ", hints)));
+
+	}
+
+	@Override
 	public String insertIgnorePrefix () {
 
 		return "";

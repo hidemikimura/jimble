@@ -55,11 +55,11 @@ int updated = db.update(...);          // 0件は 0
 
 | やること | skill |
 | --- | --- |
-| 引く（`select` / `selectList`・条件・OR と括弧・`in`・`Dsl.exists`・結合・インデックスのヒント・ページング・カーソル） | `jimble-db-select` |
+| 引く（`select` / `selectList`・条件・OR と括弧・`in`・`Dsl.exists`・結合・ヒント・`SQL.sub`・`countUpTo`・ページング・カーソル） | `jimble-db-select` |
 | 形の決まった SELECT を値だけ差し替えて使い回す（`SQL.template`・`Dsl.param`・`bind`） | `jimble-db-template` |
 | 結果の `Data` を読む（テーブル名でネスト・文字列の SQL は平ら・JSON の列・getter の例外・`Data.put`） | `jimble-db-data` |
 | 入れる・直す・消す（`insert` / `insertKey` / `update` / `delete` / `execute`・`setRow` と許す列・バッチ・時刻）と、どこで catch するか | `jimble-db-write` |
-| トランザクション（`Tx`・`DB_004` / `DB_005`・入れ子）・コミットと外へ出すもの・ロック（`DBLock` / `RedisLock`） | `jimble-db-tx` |
+| トランザクション（`Tx`・`DB_004` / `DB_005`・入れ子）・コミットと外へ出すもの・ロック（`forUpdate` / `forShare`・`DBLock` / `RedisLock`） | `jimble-db-tx` |
 | マイグレーション（起動時・CLI・`migrateCheck`）・コード生成（クラス名・外す表・生成物） | `jimble-db-migration` |
 | `db.<名前>` の設定（プール・Agroal・`required`・`framework_tables`）・SQL 結果キャッシュ・Redis・製品の違い | `jimble-db-config` |
 

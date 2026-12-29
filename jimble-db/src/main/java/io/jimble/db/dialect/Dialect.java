@@ -353,6 +353,15 @@ public sealed interface Dialect permits MySqlDialect, PostgreSqlDialect {
 	 */
 	void indexHint (StringBuilder sb, IndexHint hint, java.util.List<String> indexNames);
 
+	/**
+	 * オプティマイザヒントを {@code SELECT} の直後に書く（3.3.0）
+	 *
+	 * @param sb	出力先
+	 * @param hints	ヒント（確かめてあるもの。1つ以上）
+	 * @throws DialectException	ヒントが無い製品（PostgreSQL）
+	 */
+	void optimizerHint (StringBuilder sb, java.util.List<String> hints);
+
 	// endregion
 
 	// region INSERT

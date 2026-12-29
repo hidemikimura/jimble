@@ -402,6 +402,13 @@ public final class MySqlDialect implements Dialect {
 	}
 
 	@Override
+	public void optimizerHint (StringBuilder sb, java.util.List<String> hints) {
+
+		sb.append(" /*+ ").append(String.join(" ", hints)).append(" */");
+
+	}
+
+	@Override
 	public String insertIgnorePrefix () {
 
 		return "IGNORE ";

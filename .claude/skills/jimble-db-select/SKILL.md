@@ -1,6 +1,6 @@
 ---
 name: jimble-db-select
-description: jimble の SQL ビルダーで行を引くときに使う。select（Optional）と selectList、where の重ね方と NULL の比較、OR と括弧（Dsl.anyOf・a.or(b).and(c) の読み方）、in と空のリスト、1つの値の場所にリストを渡さない、EXISTS と相関副問い合わせ（Dsl.exists / Dsl.notExists）、結合と on、インデックスのヒント（MySQL）、ページング、キーセット（カーソル）方式のページング（selectKeyset・次があるか）、DB のカーソル（selectListWithFetcher）の閉じ方を含む。形の決まった SELECT の使い回し（SQL.template）は jimble-db-template。
+description: jimble の SQL ビルダーで行を引くときに使う。select（Optional）と selectList、where の重ね方と NULL の比較、OR と括弧（Dsl.anyOf・a.or(b).and(c) の読み方）、in と空のリスト、1つの値の場所にリストを渡さない、EXISTS と相関副問い合わせ（Dsl.exists / Dsl.notExists）、結合と on、ヒント（MySQL。インデックス・optimizerHint）、FROM の副問い合わせ（SQL.sub）、上限つきの件数（countUpTo）、ページング、キーセット（カーソル）方式のページング（selectKeyset・次があるか）、DB のカーソル（selectListWithFetcher）の閉じ方を含む。形の決まった SELECT の使い回し（SQL.template）は jimble-db-template。
 ---
 
 # jimble の DB で引く
@@ -82,6 +82,16 @@ OR や括弧は `Dsl.anyOf(...)` / `Dsl.allOf(...)` でまとめる。
 
 インデックスのヒント（MySQL。2.5.0）はテーブルに付けて渡す：`from(Orders.instance().forceIndex("orders__created_at"))`、`left(Customer.instance().useIndex("customer__code"))`、`ignoreIndex("PRIMARY")`。
 **PostgreSQL では組み立てたところで `DialectException`**（黙って外さない）。最後の手段にし、`EXPLAIN` で効いていることを確かめる。
+
+**オプティマイザヒント**（MySQL。3.3.0）は `.optimizerHint("MAX_EXECUTION_TIME(1000)")`。**利用者の入力を渡さない**（そのまま SQL に入る）。PostgreSQL は `DialectException`。
+
+## FROM の副問い合わせと上限つきの件数（3.3.0）
+
+`SubQuery hits = SQL.sub(SQL.select(Comment.post_id, Dsl.count().as("n"))....groupBy(Comment.post_id), "hits")` を `from` / 結合に渡す。
+外の列は `hits.column("n")` で指し、**`SELECT` 句に自分で並べる**。結果は `row.getData("hits")`。
+
+「1000 件以上」で足りるなら `db.countUpTo(builder, 1001)`（上限で読むのを止める）。
+**`limit` / `offset` / `paging` は見ない**（ページのビルダーをそのまま渡せる）。`limit` 後の件数は `SQL.sub` で包む。
 
 ## ページングとカーソル
 

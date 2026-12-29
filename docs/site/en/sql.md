@@ -144,6 +144,78 @@ You can list as many names as you like. Anything that does not look like a name 
 >
 > **PostgreSQL has no hints, so building it raises `DialectException`** (it is not silently dropped; dropping it would leave "fast on MySQL, slow on PostgreSQL" unnoticed).
 
+### Optimizer hints (MySQL)
+
+`optimizerHint(...)` writes `/*+ ... */` right after `SELECT` (since 3.3.0).
+
+```java
+SQL.select()
+	.from(Post.instance())
+	.where(Post.title.like(keyword))
+	.optimizerHint("MAX_EXECUTION_TIME(1000)")      // SELECT /*+ MAX_EXECUTION_TIME(1000) */ ...
+```
+
+With `MAX_EXECUTION_TIME(1000)`, MySQL stops the query after one second (`SqlExecuteException`). It suits search lists that can get heavy.
+Call it more than once and the hints line up in the order you called.
+
+> [!TRAP]
+> **Never pass user input.** The text goes into the SQL as is (it cannot be a `?` parameter).
+> Text containing `*/`, `/*`, `?` or control characters (line breaks and so on), or empty text, is a `SqlBuildException` right at the call. Whether the hint itself is correct is not checked.
+
+- **MySQL ignores a misspelled or ineffective hint instead of failing** (a warning only). Confirm with `EXPLAIN`
+- It also goes into the count SQL (`selectListWithRowCount`, `countUpTo`), in both the outer and the inner `SELECT` (`MAX_EXECUTION_TIME` only works in the outer one, index and join hints only in the inner one)
+- It survives `copy()` and `SQL.template`. A hint cannot hold a value marker (`Dsl.param`)
+- **On PostgreSQL, building it raises `DialectException`** (it is not silently dropped). To cap the running time, use `statement_timeout`
+
+## Subqueries in `FROM` (`SQL.sub`)
+
+Pass `SQL.sub(subquery, "alias")` to `from` or a join (since 3.3.0).
+
+```java
+SubQuery hits = SQL.sub(
+	SQL.select(Comment.post_id, Dsl.count().as("n"))
+		.from(Comment.instance())
+		.where(Comment.published.eq(true))
+		.groupBy(Comment.post_id), "hits");
+
+List<Data> rows = db.selectList(SQL.select(Post.title, hits.column("n"))
+	.from(Post.instance())
+	.inner(hits).on(hits.column("post_id").eq(Post.id))
+	.where(hits.column("n").ge(10L)));
+
+rows.getFirst().getData("hits").getLong("n");      // the result nests under the alias
+```
+
+- **Refer to its columns with `hits.column("name")`, and list them in the `SELECT` yourself.** The name is the column name in the inner `SELECT`, or the one given with `as(...)`.
+  `SQL.select()` without columns is a `SqlBuildException` when `from` holds only the subquery; joined to a table, only the table's columns come out
+- Do not repeat a name inside (the `id` of two joined tables, for example). Tell them apart with `as(...)`
+- The alias is up to 64 letters, digits, `_` and `$`. `__` is not allowed (it separates table names in results)
+- Values bind in the order written. Those of the inner `where` / `having` / `limit` come before those of the outer `where`
+- `selectCached` is also cleared when a table inside changes
+- The builder you pass is kept, not copied. Do not change it afterwards
+- A builder whose `from` starts with a subquery cannot be used with `selectKeyset` or `selectListPerformance` (they need a table with a primary key first)
+
+## Counting up to a limit (`countUpTo`)
+
+Where "1000 or more" is enough, this avoids counting every row (since 3.3.0).
+
+```java
+long hits = db.countUpTo(builder, 1001);
+String text = hits > 1000 ? "1000 or more" : String.valueOf(hits);
+// SELECT COUNT(...) FROM (SELECT 1 ... WHERE ... LIMIT ?) ...
+```
+
+It uses the builder's conditions, joins, `groupBy` and `having` as they are, and stops reading once the limit is reached. The builder is not changed.
+
+> [!TRAP]
+> **The builder's `limit` / `offset` / `paging` / `orderBy` and locks (`forUpdate` and so on) are ignored.**
+> That lets you pass the builder that fetches a page and count the total (same as the count in `selectListWithRowCount`).
+> If you need the count after `limit`, wrap it in `SQL.sub` and take `Dsl.count()`.
+
+- With `groupBy` it counts the groups. It has to read until the grouping is done, so it may not stop early
+- **When few rows match, the limit is never reached and it reads to the end.** It does not make a condition without an index fast
+- The limit is 1 or more (0 or less is a `SqlBuildException`). A `SQL.template` cannot be passed
+
 ## Inserting, updating, deleting
 
 ```java

@@ -133,6 +133,33 @@ A rollback-only outer `commit()` rolls everything back and throws `TransactionEx
 **Catching the inner exception in the outer one and carrying on does not let the outer one commit.**
 Nor can you commit the outer one partway (the inner `checkpoint()` does nothing).
 
+## Locking the rows you read (`forUpdate` / `forShare`)
+
+| | Another `forShare` on the row | Another `forUpdate`, `UPDATE`, `DELETE` | Use it when |
+| --- | --- | --- | --- |
+| `forUpdate()` | Waits | Waits | **You will update the row you read** |
+| `forShare()` (3.3.0) | **Does not wait** | Waits | You only need the row not to change or vanish until you commit |
+
+```java
+db.transaction(tx -> {
+	// Make sure the shop is not closed, then insert the order. Orders for the same shop do not wait for each other
+	db.select(SQL.select().from(Shop.instance()).where(Shop.id.eq(shopId), Shop.open.eq(true)).forShare())
+		.orElseThrow(() -> new HttpException(409, "This shop is not taking orders"));
+	db.insert(...);
+});
+```
+
+Both have a `...NoWait()` that fails instead of waiting (`SqlExecuteException`), and a `...SkipLocked()` that skips rows it cannot lock.
+
+> [!TRAP]
+> **If you will update the row you read, use `forUpdate`, not `forShare`.**
+> Two transactions can hold a shared lock at the same time. If both then `UPDATE` the row, each waits for the other's shared lock, which is a **deadlock**, and one of them fails.
+
+- **Use them inside a transaction.** Outside one nothing throws, but the lock is released at the end of the statement and protects nothing (same for `forUpdate`)
+- Inside a transaction, `selectCached` / `selectListCached` skip the cache, read from the DB and take the lock. **Outside one they may answer from the cache, without a lock** (same for `forUpdate`)
+- Combining a `forUpdate` variant with a `forShare` variant, or two `forShare` variants that wait differently, is a `SqlBuildException`
+- MySQL has `FOR SHARE` since 8.0
+
 ## Locking with a DB row (`DBLock`)
 
 Where there is no Redis, `DBLock` lets you run "one at a time per key".

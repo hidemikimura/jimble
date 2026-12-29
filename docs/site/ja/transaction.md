@@ -134,6 +134,33 @@ try {
 **中の例外を外で受け止めて続けても、外は確定できません。**
 外を途中まで確定させることもできません（中の `checkpoint()` は何もしません）。
 
+## 読んだ行をロックする（`forUpdate` / `forShare`）
+
+| | 同じ行への相手の `forShare` | 相手の `forUpdate`・`UPDATE`・`DELETE` | 使う場面 |
+| --- | --- | --- | --- |
+| `forUpdate()` | 待たせる | 待たせる | **読んだ行を、このあと自分で更新する** |
+| `forShare()`（3.3.0） | **待たせない** | 待たせる | 読んだ行が、確定するまで変わらない・消えないことだけを確かめる |
+
+```java
+db.transaction(tx -> {
+	// 店が閉じられないことを確かめて、注文を入れる。同じ店の注文どうしは待ち合わない
+	db.select(SQL.select().from(Shop.instance()).where(Shop.id.eq(shopId), Shop.open.eq(true)).forShare())
+		.orElseThrow(() -> new HttpException(409, "この店は受け付けていません"));
+	db.insert(...);
+});
+```
+
+どちらも、待たずに失敗する `〜NoWait()`（`SqlExecuteException`）と、取れない行を飛ばす `〜SkipLocked()` があります。
+
+> [!TRAP]
+> **読んだ行を更新するなら、`forShare` ではなく `forUpdate` を使います。**
+> 共有ロックは 2 つのトランザクションが同時に持てます。両方が同じ行を `UPDATE` すると、互いに相手の共有ロックが外れるのを待って**デッドロック**になり、片方が失敗します。
+
+- **トランザクションの中で使います。**外でも例外にはなりませんが、ロックは文の終わりで外れ、何も守りません（`forUpdate` も同じです）
+- `selectCached` / `selectListCached` は、トランザクションの中ならキャッシュを使わず DB で引いてロックを取ります。**外ではキャッシュから返ることがあり、ロックは取りません**（`forUpdate` も同じです）
+- `forUpdate` 系と `forShare` 系、待ち方の違う `forShare` 系は、同時に指定すると `SqlBuildException` です
+- MySQL の `FOR SHARE` は 8.0 からです
+
 ## DB の行でロックする（`DBLock`）
 
 Redis が無い場所では、`DBLock` で「同じキーの処理を1つずつ」にできます。
