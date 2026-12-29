@@ -5,6 +5,7 @@ import io.jimble.util.data.definition.ITable;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * {@link SelectBuilder} の中身を jimble の中（DB）にだけ渡す（3.0.0）
@@ -23,9 +24,10 @@ public final class SelectAccess {
 	 * @param cacheable		直前の sql() の SELECT 句が値を含まず、結果の列の読み方を覚えてよいか
 	 * @param simple		主キーだけを SELECT する写し
 	 * @param subqueryTables	直前の sql() で書いた副問い合わせの中の表（sql() の前なら null。3.3.0）
+	 * @param unknownSource	直前の sql() で、中の表が分からない FROM の副問い合わせを書いたか（3.3.0）
 	 */
-	public record Access (Function<SelectBuilder, List<String>> labels, java.util.function.Predicate<SelectBuilder> cacheable, Function<SelectBuilder, SelectBuilder> simple,
-		Function<SelectBuilder, List<ITable>> subqueryTables) {}
+	public record Access (Function<SelectBuilder, List<String>> labels, Predicate<SelectBuilder> cacheable, Function<SelectBuilder, SelectBuilder> simple,
+		Function<SelectBuilder, List<ITable>> subqueryTables, Predicate<SelectBuilder> unknownSource) {}
 
 	/* 渡し方 */
 	private static volatile Access access;
@@ -95,6 +97,18 @@ public final class SelectAccess {
 	public static List<ITable> subqueryTables (SelectBuilder builder) {
 
 		return access(builder).subqueryTables().apply(builder);
+
+	}
+
+	/**
+	 * 直前の sql() で、中の表が分からない FROM の副問い合わせを書いたか（入れ子の中も含む。3.3.0）
+	 *
+	 * @param builder	ビルダー
+	 * @return	書いていれば true
+	 */
+	public static boolean unknownSource (SelectBuilder builder) {
+
+		return access(builder).unknownSource().test(builder);
 
 	}
 

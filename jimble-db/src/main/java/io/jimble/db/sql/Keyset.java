@@ -387,7 +387,7 @@ public final class Keyset {
 
 		Table mainTable = builder.mainTable();
 		if (mainTable == null) {
-			throw new SqlBuildException("キーセットで引くビルダーに from(...) がありません");
+			throw new SqlBuildException("キーセットで引くビルダーに from(表) がありません（先頭に副問い合わせは置けません。表を先頭にして結合してください）");
 		}
 
 		for (Column pk : primaryKeys(mainTable)) {

@@ -34,6 +34,12 @@ public final class SqlWriter {
 	/* 書いた副問い合わせの中の表（副問い合わせを書くまで作らない。3.3.0） */
 	private List<ITable> subqueryTables = null;
 
+	/* 中の表が分からない FROM の副問い合わせを書いたか（入れ子の中も含む。3.3.0） */
+	private boolean unknownSource = false;
+
+	/* SELECT 句に値を含む FROM の副問い合わせを書いたか（3.3.0） */
+	private boolean sourceValues = false;
+
 	/**
 	 * コンストラクタ
 	 *
@@ -198,7 +204,31 @@ public final class SqlWriter {
 	 */
 	public SqlWriter subquery (SelectBuilder select) {
 
-		sb.append(select.sql(dialect));
+		return subquery(select, select.sql(dialect));
+
+	}
+
+	/**
+	 * FROM の副問い合わせを書く（括弧は付けない）
+	 *
+	 * @param select	副問い合わせ（組み立てたもの）
+	 * @param sql		字面
+	 * @param known		中の FROM の表が分かるか
+	 * @return	自分
+	 */
+	public SqlWriter subquerySource (SelectBuilder select, String sql, boolean known) {
+
+		unknownSource |= !known;
+		sourceValues |= !SelectAccess.cacheable(select);
+		return subquery(select, sql);
+
+	}
+
+	private SqlWriter subquery (SelectBuilder select, String sql) {
+
+		sb.append(sql);
+
+		unknownSource |= SelectAccess.unknownSource(select);
 
 		addSubqueryTables(select.tableList());
 		addSubqueryTables(SelectAccess.subqueryTables(select));
@@ -214,7 +244,31 @@ public final class SqlWriter {
 	 */
 	public void inheritSubqueries (SqlWriter other) {
 
+		unknownSource |= other.unknownSource;
 		addSubqueryTables(other.subqueryTables());
+
+	}
+
+	/**
+	 * 中の表が分からない FROM の副問い合わせを書いたか（入れ子の中も含む）。書いていれば、結果をキャッシュできない
+	 *
+	 * @return	書いていれば true
+	 */
+	public boolean unknownSource () {
+
+		return unknownSource;
+
+	}
+
+	/**
+	 * SELECT 句に値を含む FROM の副問い合わせを書いたか。
+	 * 書いていれば、同じ字面でも値で列の型が変わるので、結果の列の読み方を覚えられない
+	 *
+	 * @return	書いていれば true
+	 */
+	public boolean sourceValues () {
+
+		return sourceValues;
 
 	}
 

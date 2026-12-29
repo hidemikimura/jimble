@@ -149,6 +149,79 @@ SQL.select()
 >
 > **PostgreSQL にはヒントが無いので、組み立てたところで `DialectException` になります**（黙って外しません。外すと「MySQL では速いのに PostgreSQL では遅い」が気づかれないまま残ります）。
 
+### オプティマイザヒント（MySQL）
+
+`optimizerHint(...)` は、`SELECT` の直後に `/*+ ... */` を書きます（3.3.0 から）。
+
+```java
+SQL.select()
+	.from(Post.instance())
+	.where(Post.title.like(keyword))
+	.optimizerHint("MAX_EXECUTION_TIME(1000)")      // SELECT /*+ MAX_EXECUTION_TIME(1000) */ ...
+```
+
+`MAX_EXECUTION_TIME(1000)` は、1 秒を超えたら MySQL が打ち切ります（`SqlExecuteException`）。重くなりうる検索の一覧に向きます。
+複数回呼ぶと、呼んだ順に並びます。
+
+> [!TRAP]
+> **利用者の入力を渡さないでください。**文字がそのまま SQL に入ります（`?` では渡せません）。
+> `*/`・`/*`・`?`・制御文字（改行など）を含むもの、空のものは、呼んだところで `SqlBuildException` です。ヒントの中身が正しいかは見ません。
+
+- **綴りの違うヒントや効かないヒントは、MySQL はエラーにせず無視します**（警告だけ）。`EXPLAIN` で確かめてください
+- **MariaDB 11.4 は、ヒントをただのコメントとして読み飛ばします**（`MAX_EXECUTION_TIME` も効きません）。接続先が MariaDB なら `max_statement_time` を使ってください
+- 件数の SQL（`selectListWithRowCount`・`countUpTo`）にも付きます。外側と内側の `SELECT` の両方に書きます（`MAX_EXECUTION_TIME` は外側、索引や結合のヒントは内側でだけ効くためです）
+- `copy()` と `SQL.template` でも残ります。ヒントに値の印（`Dsl.param`）は置けません
+- **PostgreSQL では、組み立てたところで `DialectException`** です（黙って外しません）。実行時間を抑えるなら `statement_timeout` を使ってください
+
+## `FROM` の副問い合わせ（`SQL.sub`）
+
+`SQL.sub(副問い合わせ, "別名")` を `from` や結合に渡します（3.3.0 から）。
+
+```java
+SubQuery hits = SQL.sub(
+	SQL.select(Comment.post_id, Dsl.count().as("n"))
+		.from(Comment.instance())
+		.where(Comment.published.eq(true))
+		.groupBy(Comment.post_id), "hits");
+
+List<Data> rows = db.selectList(SQL.select(Post.title, hits.column("n"))
+	.from(Post.instance())
+	.inner(hits).on(hits.column("post_id").eq(Post.id))
+	.where(hits.column("n").ge(10L)));
+
+rows.getFirst().getData("hits").getLong("n");      // 結果は別名でネストする
+```
+
+- **外側の列は `hits.column("名前")` で指し、`SELECT` 句に自分で並べます。**名前は、中の `SELECT` 句の列の名前か `as(...)` で付けた名前です。
+  `SQL.select()` と列を省いて副問い合わせだけを `from` に置くと `SqlBuildException`、表と結合したときは表の列だけが出ます
+- 中の名前は重ねないでください（結合した 2 つの表の `id` など）。`as(...)` で分けます
+- 別名は英数字と `_` `$` の 64 文字までです。`__` と末尾の `_` は使えません（結果を表の名前で分ける区切りのため）
+- 値は書いた順に入ります。中の `where` / `having` / `limit` の値は、外の `where` の値より先です
+- `selectCached` は、中の表が書き換わったときも消えます。中の `FROM` を `new FreeSQL(...)` で書いて表が分からないときは、キャッシュしません
+- 渡したビルダーは写さずに持ちます。そのあと書き換えないでください
+- `from` の先頭が副問い合わせのビルダーは、`selectKeyset` と `selectListPerformance` では引けません（主キーのある表が先頭に要ります）
+
+## 上限つきの件数（`countUpTo`）
+
+「1000 件以上」が分かれば足りるところで、全件を数えずに済ませます（3.3.0 から）。
+
+```java
+long hits = db.countUpTo(builder, 1001);
+String text = hits > 1000 ? "1000 件以上" : hits + " 件";
+// SELECT COUNT(...) FROM (SELECT 1 ... WHERE ... LIMIT ?) ...
+```
+
+ビルダーの条件・結合・`groupBy`・`having` をそのまま使い、当たる行が上限に届いたら読むのを止めます。ビルダーは書き換えません。
+
+> [!TRAP]
+> **ビルダーの `limit` / `offset` / `paging` / `orderBy` とロック（`forUpdate` など）は見ません。**
+> ページを引くビルダーをそのまま渡して総件数を数えるためです（`selectListWithRowCount` の件数と同じ）。
+> `limit` で絞ったあとの件数が要るなら、`SQL.sub` で包んで `Dsl.count()` を取ります。
+
+- `groupBy` があれば、まとまりの数を数えます。まとめ終わるまでは読むので、早く止まらないことがあります
+- **条件に当たる行が少ないと、上限に届かず最後まで読みます。**索引の無い条件が速くなるわけではありません
+- 上限は 1 以上です（0 以下は `SqlBuildException`）。`SQL.template` で作ったものは渡せません
+
 ## 入れる・直す・消す
 
 ```java

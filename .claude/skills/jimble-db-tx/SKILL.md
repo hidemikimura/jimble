@@ -1,6 +1,6 @@
 ---
 name: jimble-db-tx
-description: jimble の DB でトランザクションかロックを書くときに使う。3つの書き方（db.transaction・transactionResult・try (Tx tx = db.begin())）、commit / checkpoint / rollback、中で SQL の失敗を catch すると DB_004 で確定しないこと、入れ子と DB_005、検査例外の DB_006、コミットの中で積むもの・外へ出すもの、DBLock と RedisLock を含む。
+description: jimble の DB でトランザクションかロックを書くときに使う。3つの書き方（db.transaction・transactionResult・try (Tx tx = db.begin())）、commit / checkpoint / rollback、中で SQL の失敗を catch すると DB_004 で確定しないこと、入れ子と DB_005、検査例外の DB_006、コミットの中で積むもの・外へ出すもの、行のロック（forUpdate / forShare）、DBLock と RedisLock を含む。
 ---
 
 # jimble のトランザクションとロック
@@ -70,6 +70,15 @@ try (Tx tx = db.begin()) {
 （`jimble-mq` の skill）。
 
 ## ロック
+
+### 読んだ行（`forUpdate` / `forShare`）
+
+- **読んだ行を更新するなら `.forUpdate()`。**変わらない・消えないことだけを確かめるなら `.forShare()`（3.3.0。`forShare` どうしは待ち合わない）
+- **`forShare` で読んだ行を更新しない**（2 つのトランザクションが同じことをするとデッドロック）
+- `〜NoWait()` は待たずに `SqlExecuteException`、`〜SkipLocked()` は取れない行を飛ばす。`forUpdate` 系と `forShare` 系の併用は `SqlBuildException`
+- **トランザクションの中で使う。**外では例外にならず、何も守らない。外の `selectCached` はキャッシュから返り、ロックを取らない
+
+### 名前でロックする（`DBLock` / `RedisLock`）
 
 ```java
 DBLock.create(db, "daily");            // キーの行を作る（あれば何もしない）。起動のたびに呼んでよい。void
