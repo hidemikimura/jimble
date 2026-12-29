@@ -104,6 +104,13 @@ class SelectExtrasIntegrationTest {
 
 	}
 
+	/* MariaDB か（方言は MySQL と同じ） */
+	private static boolean mariaDb () {
+
+		return !postgres() && DBUtil.getMainDB().select("SELECT VERSION() AS v").orElseThrow().getString("v").contains("MariaDB");
+
+	}
+
 	private static SelectBuilder sites () {
 
 		return SQL.select(TestSchema.Site.id).from(TestSchema.Site.instance());
@@ -130,6 +137,14 @@ class SelectExtrasIntegrationTest {
 		if (postgres()) {
 			assertThrows(DialectException.class, () -> db.selectList(heavy));
 			assertThrows(DialectException.class, () -> db.countUpTo(heavy, 10));
+			return;
+		}
+
+		if (mariaDb()) {
+			// ヒントはコメントとして読み飛ばされる。文が壊れないことだけを見る
+			SelectBuilder light = sites().where(TestSchema.Site.id.le(3L)).optimizerHint("MAX_EXECUTION_TIME(1000)");
+			assertEquals(3, db.selectList(light).size());
+			assertEquals(3L, db.countUpTo(light, 10));
 			return;
 		}
 
@@ -288,6 +303,14 @@ class SelectExtrasIntegrationTest {
 
 		DB db = DBUtil.getMainDB();
 		SelectBuilder builder = sites().where(TestSchema.Site.feed_count.ge(0L));
+
+		if (mariaDb()) {
+			// MariaDB は ANALYZE 文。表ごとの実際の行数が r_rows に出る
+			Data site = db.selectList("ANALYZE " + builder.countUpToSql(db.dialect()), builder.countUpToParams(11)).stream()
+				.filter(row -> "site".equals(row.getString("table"))).findFirst().orElseThrow();
+			assertEquals(11.0, Double.parseDouble(site.getString("r_rows")), site.toString());
+			return;
+		}
 
 		List<Data> plan = db.selectList("EXPLAIN ANALYZE " + builder.countUpToSql(db.dialect()), builder.countUpToParams(11));
 		String text = String.join("\n", plan.stream().map(row -> String.valueOf(row.values().iterator().next())).toList());

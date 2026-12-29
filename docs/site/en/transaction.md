@@ -158,7 +158,7 @@ Both have a `...NoWait()` that fails instead of waiting (`SqlExecuteException`),
 - **Use them inside a transaction.** Outside one nothing throws, but the lock is released at the end of the statement and protects nothing (same for `forUpdate`)
 - Inside a transaction, `selectCached` / `selectListCached` skip the cache, read from the DB and take the lock. **Outside one they may answer from the cache, without a lock** (same for `forUpdate`)
 - Combining a `forUpdate` variant with a `forShare` variant, or two `forShare` variants that wait differently, is a `SqlBuildException`
-- MySQL has `FOR SHARE` since 8.0
+- On MySQL / MariaDB it is written as `LOCK IN SHARE MODE` (same meaning as `FOR SHARE`), because MariaDB has no `FOR SHARE`. `...NoWait` / `...SkipLocked` use executable comments per product (`/*!80000 ... */ /*M! ... */`)
 
 ## Locking with a DB row (`DBLock`)
 

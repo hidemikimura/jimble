@@ -27,7 +27,12 @@ class ForShareTest {
 	private static final List<UnaryOperator<SelectBuilder>> UPDATE = List.of(
 		SelectBuilder::forUpdate, SelectBuilder::forUpdateNoWait, SelectBuilder::forUpdateSkipLocked);
 
-	private static final List<String> SQLS = List.of(" FOR SHARE", " FOR SHARE NOWAIT", " FOR SHARE SKIP LOCKED");
+	/* MySQL と MariaDB の両方が読める書き方（MariaDB に FOR SHARE は無い） */
+	private static final List<String> MYSQL = List.of(" LOCK IN SHARE MODE",
+		" /*!80000 FOR SHARE NOWAIT */ /*M! LOCK IN SHARE MODE NOWAIT */",
+		" /*!80000 FOR SHARE SKIP LOCKED */ /*M! LOCK IN SHARE MODE SKIP LOCKED */");
+
+	private static final List<String> POSTGRES = List.of(" FOR SHARE", " FOR SHARE NOWAIT", " FOR SHARE SKIP LOCKED");
 
 	private static SelectBuilder select () {
 
@@ -36,18 +41,18 @@ class ForShareTest {
 	}
 
 	@Test
-	@DisplayName("文の最後に書く（MySQL / PostgreSQL とも同じ）。copy・template でも引き継ぎ、件数の SQL には出ない")
+	@DisplayName("文の最後に書く。copy・template でも引き継ぎ、件数の SQL には出ない")
 	void writes () {
 
 		for (Dialect dialect : List.of(MySqlDialect.INSTANCE, PostgreSqlDialect.INSTANCE)) {
 			for (int i = 0; i < SHARE.size(); i++) {
 				SelectBuilder builder = SHARE.get(i).apply(select());
-				assertEquals(select().sql(dialect) + SQLS.get(i), builder.sql(dialect));
+				assertEquals(select().sql(dialect) + (dialect == MySqlDialect.INSTANCE ? MYSQL : POSTGRES).get(i), builder.sql(dialect));
 				assertEquals(builder.sql(dialect), builder.copy().sql(dialect));
 				assertFalse(builder.rowCountSql(dialect).contains("SHARE"));
 				SelectTemplate template = SQL.template(SHARE.get(i).apply(SQL.select(TestSchema.Site.id)
 					.from(TestSchema.Site.instance()).where(TestSchema.Site.id.eq(Dsl.param("id")))));
-				assertTrue(template.bind("id", 1L).sql(dialect).endsWith(SQLS.get(i)));
+				assertTrue(template.bind("id", 1L).sql(dialect).endsWith((dialect == MySqlDialect.INSTANCE ? MYSQL : POSTGRES).get(i)));
 			}
 		}
 
@@ -73,7 +78,7 @@ class ForShareTest {
 
 		assertThrows(SqlBuildException.class, () -> select().forShare().forShareNoWait());
 		assertThrows(SqlBuildException.class, () -> select().forShareSkipLocked().forShareNoWait());
-		assertTrue(select().forShareNoWait().forShareNoWait().sql(MySqlDialect.INSTANCE).endsWith(" FOR SHARE NOWAIT"));
+		assertTrue(select().forShareNoWait().forShareNoWait().sql(MySqlDialect.INSTANCE).endsWith(MYSQL.get(1)));
 
 	}
 

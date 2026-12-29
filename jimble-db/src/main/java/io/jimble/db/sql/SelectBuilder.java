@@ -799,7 +799,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 
 	// region FOR SHARE（3.3.0）
 
-	/* 共有ロックの字面（指定していなければ null） */
+	/* 共有ロックの待ち方（"" / " NOWAIT" / " SKIP LOCKED"。指定していなければ null） */
 	private String shareLock = null;
 
 	/**
@@ -815,12 +815,14 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 * 同じ行を更新すると、互いに相手のロックを待ってデッドロックになる。
 	 * </p>
 	 *
+	 * <p>MySQL / MariaDB には、両方が読める {@code LOCK IN SHARE MODE}（意味は同じ）で書く。</p>
+	 *
 	 * @return	SelectBuilder
 	 * @throws SqlBuildException	{@code forUpdate} 系か、待ち方の違う {@code forShare} 系と両方指定したとき
 	 */
 	public SelectBuilder forShare () {
 
-		return share(" FOR SHARE");
+		return share("");
 
 	}
 
@@ -834,7 +836,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 */
 	public SelectBuilder forShareNoWait () {
 
-		return share(" FOR SHARE NOWAIT");
+		return share(" NOWAIT");
 
 	}
 
@@ -848,21 +850,21 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 */
 	public SelectBuilder forShareSkipLocked () {
 
-		return share(" FOR SHARE SKIP LOCKED");
+		return share(" SKIP LOCKED");
 
 	}
 
-	private SelectBuilder share (String sql) {
+	private SelectBuilder share (String wait) {
 
 		if (forUpdate || forUpdateNoWait || forUpdateSkipLocked) {
 			throw bothLocks();
 		}
-		if (shareLock != null && !shareLock.equals(sql)) {
-			throw new SqlBuildException("待ち方の違う共有ロックを 2 つ指定しています（%s と %s）。どちらか 1 つにしてください"
-				.formatted(shareLock.trim(), sql.trim()));
+		if (shareLock != null && !shareLock.equals(wait)) {
+			throw new SqlBuildException("待ち方の違う共有ロックを 2 つ指定しています（FOR SHARE%s と FOR SHARE%s）。どちらか 1 つにしてください"
+				.formatted(shareLock, wait));
 		}
 
-		this.shareLock = sql;
+		this.shareLock = wait;
 		return this;
 
 	}
@@ -909,6 +911,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	 *   <li>綴りの違うヒントや効かないヒントは、MySQL は<b>エラーにせず警告にして無視する</b>。{@code EXPLAIN} などで確かめること</li>
 	 *   <li>件数の SQL（{@code rowCountSql}・{@code countUpTo}）では、外側と内側の {@code SELECT} の両方に書く
 	 *       （{@code MAX_EXECUTION_TIME} は外側、索引や結合のヒントは内側でだけ効くため）</li>
+	 *   <li><b>MariaDB 11.4 は、ヒントをただのコメントとして読み飛ばす</b>（{@code MAX_EXECUTION_TIME} も効かない）</li>
 	 *   <li>PostgreSQL では、組み立てたところで {@code DialectException}（黙って外さない）</li>
 	 * </ul>
 	 *
@@ -1579,7 +1582,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 		} else if (forUpdateSkipLocked) {
 			sb.append(" FOR UPDATE SKIP LOCKED");
 		} else if (shareLock != null) {
-			sb.append(shareLock);
+			sb.append(sb.dialect().shareLock(shareLock));
 		}
 
 	}

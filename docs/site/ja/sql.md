@@ -168,6 +168,7 @@ SQL.select()
 > `*/`・`/*`・`?`・制御文字（改行など）を含むもの、空のものは、呼んだところで `SqlBuildException` です。ヒントの中身が正しいかは見ません。
 
 - **綴りの違うヒントや効かないヒントは、MySQL はエラーにせず無視します**（警告だけ）。`EXPLAIN` で確かめてください
+- **MariaDB 11.4 は、ヒントをただのコメントとして読み飛ばします**（`MAX_EXECUTION_TIME` も効きません）。接続先が MariaDB なら `max_statement_time` を使ってください
 - 件数の SQL（`selectListWithRowCount`・`countUpTo`）にも付きます。外側と内側の `SELECT` の両方に書きます（`MAX_EXECUTION_TIME` は外側、索引や結合のヒントは内側でだけ効くためです）
 - `copy()` と `SQL.template` でも残ります。ヒントに値の印（`Dsl.param`）は置けません
 - **PostgreSQL では、組み立てたところで `DialectException`** です（黙って外しません）。実行時間を抑えるなら `statement_timeout` を使ってください

@@ -163,6 +163,7 @@ Call it more than once and the hints line up in the order you called.
 > Text containing `*/`, `/*`, `?` or control characters (line breaks and so on), or empty text, is a `SqlBuildException` right at the call. Whether the hint itself is correct is not checked.
 
 - **MySQL ignores a misspelled or ineffective hint instead of failing** (a warning only). Confirm with `EXPLAIN`
+- **MariaDB 11.4 skips the hint as a plain comment** (`MAX_EXECUTION_TIME` has no effect either). On MariaDB, use `max_statement_time`
 - It also goes into the count SQL (`selectListWithRowCount`, `countUpTo`), in both the outer and the inner `SELECT` (`MAX_EXECUTION_TIME` only works in the outer one, index and join hints only in the inner one)
 - It survives `copy()` and `SQL.template`. A hint cannot hold a value marker (`Dsl.param`)
 - **On PostgreSQL, building it raises `DialectException`** (it is not silently dropped). To cap the running time, use `statement_timeout`

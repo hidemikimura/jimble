@@ -401,6 +401,27 @@ public final class MySqlDialect implements Dialect {
 
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * <b>MariaDB には {@code FOR SHARE} が無い。</b>この方言は MySQL と MariaDB の両方に流すので、
+	 * 待つほうは両方が読める {@code LOCK IN SHARE MODE}（意味は同じ）で書く。
+	 * {@code NOWAIT} / {@code SKIP LOCKED} は両方が読める書き方が無いので、
+	 * 製品ごとの実行コメントを並べる（MariaDB は {@code /*!80000} を、MySQL は {@code /*M!} を読み飛ばす）。
+	 * </p>
+	 */
+	@Override
+	public String shareLock (String wait) {
+
+		if (wait.isEmpty()) {
+			return " LOCK IN SHARE MODE";
+		}
+
+		return " /*!80000 FOR SHARE%s */ /*M! LOCK IN SHARE MODE%s */".formatted(wait, wait);
+
+	}
+
 	@Override
 	public void optimizerHint (StringBuilder sb, java.util.List<String> hints) {
 

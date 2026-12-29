@@ -354,6 +354,18 @@ public sealed interface Dialect permits MySqlDialect, PostgreSqlDialect {
 	void indexHint (StringBuilder sb, IndexHint hint, java.util.List<String> indexNames);
 
 	/**
+	 * 共有ロックの句（3.3.0）
+	 *
+	 * @param wait	待ち方（{@code ""}・{@code " NOWAIT"}・{@code " SKIP LOCKED"}）
+	 * @return	句（前に空白を付ける）
+	 */
+	default String shareLock (String wait) {
+
+		return " FOR SHARE" + wait;
+
+	}
+
+	/**
 	 * オプティマイザヒントを {@code SELECT} の直後に書く（3.3.0）
 	 *
 	 * @param sb	出力先

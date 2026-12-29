@@ -18,10 +18,10 @@
 | | |
 |---|---|
 | **`Dsl.exists(副問い合わせ)` / `Dsl.notExists(副問い合わせ)`** | 左辺の無い `EXISTS (...)` / `NOT EXISTS (...)` です。外の表の列を参照する相関副問い合わせを、`and` / `or` / `Dsl.anyOf` の中や `UPDATE` / `DELETE` の `where`、`SQL.template` でも書けます |
-| **`SelectBuilder.optimizerHint("MAX_EXECUTION_TIME(1000)")`（MySQL）** | `SELECT` の直後に `/*+ ... */` を書きます。複数回呼ぶと並びます。文字がそのまま SQL に入るので、**利用者の入力を渡さないでください**（`*/`・`/*`・`?`・制御文字・空は `SqlBuildException`）。PostgreSQL は、インデックスのヒントと同じく `DialectException` です。`copy()` と `SQL.template` で残り、件数の SQL（`rowCountSql`・`countUpTo`）では**外側と内側の両方の `SELECT`** に書きます。MySQL では `MAX_EXECUTION_TIME` は外側でだけ、索引や結合のヒントは表のある内側でだけ効くためです（[SQL DSL](docs/site/ja/sql.md)） |
+| **`SelectBuilder.optimizerHint("MAX_EXECUTION_TIME(1000)")`（MySQL）** | `SELECT` の直後に `/*+ ... */` を書きます。複数回呼ぶと並びます。文字がそのまま SQL に入るので、**利用者の入力を渡さないでください**（`*/`・`/*`・`?`・制御文字・空は `SqlBuildException`）。PostgreSQL は、インデックスのヒントと同じく `DialectException` です。**MariaDB 11.4 はヒントをコメントとして読み飛ばし、効きません**（方言が MySQL と同じなので、組み立てでは断れません）。`copy()` と `SQL.template` で残り、件数の SQL（`rowCountSql`・`countUpTo`）では**外側と内側の両方の `SELECT`** に書きます。MySQL では `MAX_EXECUTION_TIME` は外側でだけ、索引や結合のヒントは表のある内側でだけ効くためです（[SQL DSL](docs/site/ja/sql.md)） |
 | **`SQL.sub(副問い合わせ, "別名")`（`FROM` と結合の副問い合わせ）** | 外側の列は `hits.column("n")` で指し、結果は `row.getData("hits")` に入ります。値は書いた順に入り、結果キャッシュは中の表の更新でも消えます。`sql.select_alias = true` でも、中の列には `表__列` の別名を付けません（外側が列の名前で引くため） |
 | **`db.countUpTo(ビルダー, 上限)`（上限つきの件数）** | 当たる行が上限に届いたら読むのを止めます。「1000 件以上」が分かれば足りる一覧で、全件を数えずに済みます。ビルダーの条件・結合・`groupBy`・`having` を使い、ビルダーは書き換えません。**`limit` / `offset` / `paging` / `orderBy` とロックは見ません**。ページを引くビルダーをそのまま渡して総件数を数える使い方で、`selectListWithRowCount` の件数と扱いをそろえるためです。`limit` のあとの件数は `SQL.sub` で包んで数えます |
-| **`forShare()` / `forShareNoWait()` / `forShareSkipLocked()`（共有ロック）** | 読んだ行が確定まで変わらないことを、読む側どうしを待たせずに確かめます。`forUpdate` 系と同時に指定すると `SqlBuildException` です。トランザクションの外と `selectCached` 系の扱いは `forUpdate` 系と同じです。**読んだ行を更新するなら `forUpdate` を使ってください**（共有ロックを持つ 2 つのトランザクションが同じ行を更新するとデッドロックになります。[トランザクション](docs/site/ja/transaction.md)） |
+| **`forShare()` / `forShareNoWait()` / `forShareSkipLocked()`（共有ロック）** | 読んだ行が確定まで変わらないことを、読む側どうしを待たせずに確かめます。MySQL / MariaDB には、MariaDB に `FOR SHARE` が無いので `LOCK IN SHARE MODE`（同じ意味）で書きます。`forUpdate` 系と同時に指定すると `SqlBuildException` です。トランザクションの外と `selectCached` 系の扱いは `forUpdate` 系と同じです。**読んだ行を更新するなら `forUpdate` を使ってください**（共有ロックを持つ 2 つのトランザクションが同じ行を更新するとデッドロックになります。[トランザクション](docs/site/ja/transaction.md)） |
 
 ### 直したこと
 

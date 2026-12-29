@@ -159,7 +159,7 @@ db.transaction(tx -> {
 - **トランザクションの中で使います。**外でも例外にはなりませんが、ロックは文の終わりで外れ、何も守りません（`forUpdate` も同じです）
 - `selectCached` / `selectListCached` は、トランザクションの中ならキャッシュを使わず DB で引いてロックを取ります。**外ではキャッシュから返ることがあり、ロックは取りません**（`forUpdate` も同じです）
 - `forUpdate` 系と `forShare` 系、待ち方の違う `forShare` 系は、同時に指定すると `SqlBuildException` です
-- MySQL の `FOR SHARE` は 8.0 からです
+- MySQL / MariaDB には `LOCK IN SHARE MODE`（`FOR SHARE` と同じ意味）で書きます。MariaDB に `FOR SHARE` が無いためです。`〜NoWait` / `〜SkipLocked` は、製品ごとの実行コメント（`/*!80000 ... */ /*M! ... */`）で書き分けます
 
 ## DB の行でロックする（`DBLock`）
 

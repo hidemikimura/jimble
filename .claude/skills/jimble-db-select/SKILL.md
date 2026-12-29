@@ -83,7 +83,7 @@ OR や括弧は `Dsl.anyOf(...)` / `Dsl.allOf(...)` でまとめる。
 インデックスのヒント（MySQL。2.5.0）はテーブルに付けて渡す：`from(Orders.instance().forceIndex("orders__created_at"))`、`left(Customer.instance().useIndex("customer__code"))`、`ignoreIndex("PRIMARY")`。
 **PostgreSQL では組み立てたところで `DialectException`**（黙って外さない）。最後の手段にし、`EXPLAIN` で効いていることを確かめる。
 
-**オプティマイザヒント**（MySQL。3.3.0）は `.optimizerHint("MAX_EXECUTION_TIME(1000)")`。**利用者の入力を渡さない**（そのまま SQL に入る）。PostgreSQL は `DialectException`。
+**オプティマイザヒント**（MySQL。3.3.0）は `.optimizerHint("MAX_EXECUTION_TIME(1000)")`。**利用者の入力を渡さない**（そのまま SQL に入る）。PostgreSQL は `DialectException`、MariaDB 11.4 は黙って読み飛ばす。
 
 ## FROM の副問い合わせと上限つきの件数（3.3.0）
 
