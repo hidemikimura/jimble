@@ -165,7 +165,7 @@ SQL.select().from(Post.instance()).where(Post.id.eq(1L));
 （PostgreSQL の `concat()` は NULL を空文字として飲み込むので、
 名前だけ置き換えると MySQL と結果が変わります）。
 
-どうしてもその製品の書き方を使いたいときは `Dsl.freeSql(...)` で逃げられます。
+どうしてもその製品の書き方を使いたいときは `new FreeSQL(...)` で逃げられます。
 
 ### 気をつけること
 

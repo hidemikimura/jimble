@@ -160,7 +160,7 @@ The entry is **also dropped when a table inside `in(subquery)`, `Dsl.exists(...)
 There is no telling which rows affected the result, so an update to any row of that table drops it. With a frequently updated table in the subquery, the cache rarely hits.
 
 > [!trap]
-> **Tables written inside the text of `Dsl.freeSql(...)` are not seen.** Changing only such a table does not drop the entry,
+> **Tables written inside the text of `new FreeSQL(...)` are not seen.** Changing only such a table does not drop the entry,
 > and the old result is returned until `sql_cache.ttl` runs out. Write the subquery with the builder, or do not use `selectCached`.
 
 ### Transactions

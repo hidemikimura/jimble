@@ -389,6 +389,34 @@ class WhereConditionTest {
 	}
 
 	@Test
+	@DisplayName("3.3.0 3.2.0 までの NOT EXISTS の回避（FreeSQL の NOT を左に置く）は、同じ字面のまま動く")
+	@SuppressWarnings("removal")
+	void freeSqlNotExists () {
+
+		SelectBuilder sub = SQL.select(TestSchema.Feed.id).from(TestSchema.Feed.instance());
+
+		assertTrue(select(new io.jimble.db.sql.query.where.WhereQuery(new io.jimble.db.sql.query.dsl.FreeSQL("NOT")).exists(sub)).sql()
+			.contains(" WHERE (NOT EXISTS (SELECT"));
+
+	}
+
+	@Test
+	@DisplayName("3.3.0 sql() を上書きしたビルダーも、副問い合わせに置ける（中の表は分からないので拾わない）")
+	void overriddenBuilder () {
+
+		SelectBuilder raw = new SelectBuilder(TestSchema.Feed.id) {
+			@Override
+			public String sql (io.jimble.db.dialect.Dialect dialect) {
+				return "SELECT 1";
+			}
+		};
+
+		assertTrue(select(Dsl.exists(raw)).sql().contains("EXISTS (SELECT 1)"));
+		assertTrue(select(ID.in(raw)).sql().contains("IN (SELECT 1)"));
+
+	}
+
+	@Test
 	@DisplayName("3.3.0 列・式・比較のあとの exists(...) と Dsl.exists(null) は、組み立てで断る")
 	@SuppressWarnings("removal")
 	void existsWithLeftSide () {

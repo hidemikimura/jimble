@@ -331,7 +331,8 @@ public final class SqlCacheTags {
 			builder.sql(Dialects.defaultDialect());
 			tables = SelectAccess.subqueryTables(builder);
 		}
-		return tables;
+		// sql(...) を上書きしたビルダーは、組み立てても分からない
+		return tables == null ? List.of() : tables;
 
 	}
 

@@ -231,7 +231,8 @@ public final class SqlWriter {
 
 	private void addSubqueryTables (List<ITable> tables) {
 
-		if (tables.isEmpty()) {
+		// null は、sql(...) を上書きしたビルダー（中の表は分からない）
+		if (tables == null || tables.isEmpty()) {
 			return;
 		}
 		if (subqueryTables == null) {

@@ -785,7 +785,8 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere exists(Object value) {
 
-			if (this.left != null || this.leftExpression != null) {
+			// FreeSQL だけは通す（new FreeSQL("NOT") を左に置いた NOT EXISTS は 3.2.0 までも正しい SQL だった）
+			if (this.left != null || (this.leftExpression != null && !(this.leftExpression instanceof io.jimble.db.sql.query.dsl.FreeSQL))) {
 				throw new io.jimble.db.sql.SqlBuildException(
 					"列や式に exists(...) は付けられません（EXISTS に左辺はありません）。"
 						+ "Dsl.exists(副問い合わせ) を使い、外の表との結びつきは副問い合わせの where に書いてください"
