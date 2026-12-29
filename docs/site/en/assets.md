@@ -113,7 +113,7 @@ During a release, while the old and new versions run side by side, a browser tha
 Once the CDN stores that HTML under the JS URL, **the page stays broken until the CDN drops it, even after every server runs the new version.**
 
 - **Directories are relative to where the SPA is mounted.** For `/app/assets/...` of a SPA mounted at `/app`, write `"/assets/"`
-  (`route(...)` below takes the full path including the mount point, so the two are written differently)
+  (`route(...)` below takes the full path including the mount point, so the two are written differently. `"/app/assets/"` would not match, and logs a WARN at startup)
 - Leading and trailing `/` make no difference. The directory itself (`/app/assets`) is a 404 too. `/app/assets-list` does not match
 - If the file exists, the response is the same as before. The check runs before any `route(...)` rewrite
 - An empty string, `"/"`, or a directory containing `..`, `*` or `%` is an `IllegalArgumentException` at startup

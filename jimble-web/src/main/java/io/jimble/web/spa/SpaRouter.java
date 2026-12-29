@@ -161,6 +161,24 @@ public final class SpaRouter {
 	}
 
 	/**
+	 * 入口も含めて書いたように見える場所
+	 *
+	 * <p>{@link #route} は入口も含めて書くので、間違えやすい。間違えると黙って効かない。</p>
+	 *
+	 * @param mountPath	SPA の入口（例 {@code /app}。ルートなら空）
+	 * @return	場所（登録順）
+	 */
+	List<String> placesWrittenWithMount (String mountPath) {
+
+		String mount = AssetPath.normalizeBase(mountPath);
+
+		return mount.isEmpty()
+			? List.of()
+			: notFoundPlaces.stream().filter(place -> (place + "/").startsWith(mount + "/")).toList();
+
+	}
+
+	/**
 	 * 無いファイルを 404 にする場所の下か
 	 *
 	 * @param path	入口からの相対のパス（デコードして、安全だと確かめたもの。先頭の「/」は無し）

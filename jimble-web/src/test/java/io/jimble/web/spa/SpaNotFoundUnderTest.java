@@ -2,6 +2,7 @@ package io.jimble.web.spa;
 
 import com.typesafe.config.ConfigFactory;
 import io.jimble.util.conf.Conf;
+import io.jimble.util.log.Log;
 import io.jimble.web.assets.Resources;
 import io.jimble.web.context.WebContext;
 import io.jimble.web.server.Dispatcher;
@@ -13,7 +14,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.event.Level;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -212,6 +216,33 @@ class SpaNotFoundUnderTest {
 	void rejectsBadPlaces (String place) {
 
 		assertThrows(IllegalArgumentException.class, () -> new SpaRouter().notFoundUnder(place));
+
+	}
+
+	@Test
+	@DisplayName("入口も含めて書いた場所は効かないので、組み立てのときに WARN で知らせる")
+	void warnsWhenMountIsIncluded () {
+
+		List<String> warnings = new ArrayList<>();
+		Log.sink((loggerName, level, message, data, throwable) -> {
+			if (level == Level.WARN) {
+				warnings.add(message);
+			}
+		});
+
+		try {
+
+			SpaHandler.mount("/app", "test-spa", spa -> spa.notFoundUnder("/assets/", "/application/"));
+			SpaHandler.mount("/", "test-spa", spa -> spa.notFoundUnder("/app/assets/"));
+			assertEquals(List.of(), warnings);
+
+			SpaHandler.mount("/app", "test-spa", spa -> spa.notFoundUnder("/app/assets/"));
+			assertEquals(1, warnings.size());
+			assertTrue(warnings.getFirst().contains("/app/app/assets/"), warnings.getFirst());
+
+		} finally {
+			Log.resetSink();
+		}
 
 	}
 
