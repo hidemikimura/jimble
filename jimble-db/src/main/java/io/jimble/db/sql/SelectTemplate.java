@@ -3,6 +3,7 @@ package io.jimble.db.sql;
 import io.jimble.db.dialect.Dialect;
 import io.jimble.db.dialect.DialectException;
 import io.jimble.db.dialect.Dialects;
+import io.jimble.db.internal.sql.query.parameter.ColumnValueCheck;
 import io.jimble.db.internal.sql.query.parameter.Parameter;
 import io.jimble.db.internal.sql.template.TemplateScope;
 import io.jimble.util.internal.array.ArrayUtil;
@@ -365,7 +366,7 @@ public final class SelectTemplate {
 	 *
 	 * @param namesAndValues	名前と値を交互に並べたもの
 	 * @return	値を入れた SELECT
-	 * @throws SqlBuildException	名前の過不足・名前と値の組になっていない・値の形が合わないとき
+	 * @throws SqlBuildException	名前の過不足・名前と値の組になっていない・値の形や列の型が合わないとき
 	 */
 	public BoundSelect bind (Object...namesAndValues) {
 
@@ -426,11 +427,12 @@ public final class SelectTemplate {
 			Object slot = slots[i];
 			if (slot instanceof TemplateParam param) {
 				if (param.isList()) {
+					ColumnValueCheck.list(param.column(), lists.get(param.name()));
 					params.addAll(lists.get(param.name()));
 				} else if (countSlots[i]) {
 					params.add(countValue(param.name(), given.get(param.name())));
 				} else {
-					params.add(given.get(param.name()));
+					params.add(ColumnValueCheck.single(param.column(), given.get(param.name())));
 				}
 			} else {
 				params.add(slot);

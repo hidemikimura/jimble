@@ -60,6 +60,8 @@ description: jimble の版を上げるとき・古い版（1.x など）のコ�
 - **3.2.0 から getter が1つの値だけのリスト（`bodyQuery()` の `["5"]`）をその値として読む。**3.1.1 まで 500 だった `bodyQuery().getInt(...)` が読める。
   `getString(キー, 既定)` は `[""]`（`?e=`）で既定を返す（前は `""`）。2つ以上の値を 422 にするなら規則に `single()`（`jimble-web-validation`）
 - **3.3.0 から `列.exists(...)` は `SqlBuildException`。**3.2.0 までは `列 EXISTS (...)` になり、DB で必ず構文エラーだった。`Dsl.exists(副問い合わせ)` に直す（`jimble-db-select`）
+- **3.4.0 から、列の型と合わない値との比較は `SqlBuildException`**（数の列に `"abc"` や `""`、`boolean` の列に `"true"` など。MySQL は違う行に当たっていた）。
+  リクエストの文字を `eq` に渡しているところを `getLong` / `getBoolean` に直す。すぐ直せなければ `sql.value_check = warn`（4.0 でなくなる）
 - codegen の出力が変わった版（2.2.4・2.5.4）は、上げたあと `codegenCheck` が差分を出したら `codegen` で作り直してコミットする（`jimble-db-migration`）
 - jooby_base から移した `batch_master` や MQ の表を使うなら 2.5.9 以上（`jimble-batch-run`）
 - `router.ignore_case` と `router.redirect_to_canonical` を両方使うなら 2.5.11 以上（`jimble-web`）

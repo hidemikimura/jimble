@@ -80,6 +80,44 @@ OR や括弧は `Dsl.anyOf(...)` / `Dsl.allOf(...)` でまとめます（1.5.0 �
 > **`NULL` との比較は `is_null()` / `is_not_null()` で書きます。**
 > `eq(null)` / `not(null)` は組み立て時に `SqlBuildException` になります。`= NULL` はどの行にも当たらないためです。
 
+### 列の型と合わない値は断ります（3.4.0）
+
+```java
+.where(Post.id.eq("abc"))        // SqlBuildException
+.where(Post.id.eq("12"))         // 通る（数として読める文字）
+.where(Post.published.eq("true")) // SqlBuildException
+```
+
+MySQL / MariaDB は数の列と文字を比べるとき、`'abc'` を **0**、`'12abc'` を **12** と読みます。例外にならないので、
+誤った値が**黙って違う行に当たっていました**（MariaDB では `DELETE ... WHERE id = '12abc'` が 12 の行を消します）。
+jimble は生成された列の型と照らし、DB に投げる前に `SqlBuildException` にします。
+
+| 列の型 | 通す値 | 断る値 |
+| --- | --- | --- |
+| `long` / `int` / `double` | 数の型すべて、`Boolean`、数として読める文字（`"12"` `" 12 "` `"+1.5"` `"1e3"`） | 空文字、`"abc"` `"12abc"` `"12,000"` `"NaN"`、全角の数字、日時、enum、`UUID`、`Data`、バイナリ |
+| `boolean` | `Boolean`、数の型すべて、数として読める文字（`"1"` `"0"`） | **`"true"` `"false"`**（MySQL はどちらも 0 と読みます）、空文字、上と同じ型 |
+| `Date` | `Date`・`Timestamp`・java.time の日付と日時、日時の形の文字（`"2026-12-01"` `"2026/12/01 10:00"` `"2026-12-01T10:00:00+09:00"` `"20261201"`）、同じ形の数、0 | `"abc"`、空文字、`"2026-12"`、`"2026-13-01"`、エポックの秒とミリ秒、時刻だけ、`Boolean`、enum、`UUID`、`Data`、バイナリ |
+| `String` / `Data` | すべて | なし |
+
+- `eq` `not` `gt` `lt` `ge` `le` `between`（両端）`in` `not_in`（要素ごと）を見ます。`like` などの文字の照合、列や式（`Dsl`）、副問い合わせは見ません
+- `SQL.template` の値の印は、`bind` のときに見ます
+- **値は変えません。**通した値は、これまでと同じ形で DB に渡ります（PostgreSQL が `bigint` の列と `"12"` を比べられず断るのも、これまでどおりです）
+- 例外の文には列と型だけを書き、値は出しません
+
+> [!TRAP]
+> **リクエストの文字をそのまま渡すと、数でない入力（`?id=abc`）で 500 になります。**
+> [検査](./validation)を先に通すか、`getLong` などで型を直してから渡してください。検索欄が空なら、条件ごと外します。
+
+> [!NOTE]
+> **見ないところがあります。**`apply(Data)`・`SQL.sub(...)` の列・`TemporaryColumn`・`Column` を継承した列・`UPDATE` の `SET` と `INSERT` の値です。
+> `SET` と `INSERT` は、strict モードの MySQL / MariaDB と PostgreSQL なら DB が断ります（`sql_mode` から strict を外していると、黙って 0 が入ります）。
+> **生成器が型を読み違えている列**は、正しい値も断ります。PostgreSQL の `interval`・範囲型・配列と、名前に `int` / `date` を含む独自の型（`fingerprint` など）は、
+> `int` か `Date` の列として生成されます。その列は `new TemporaryColumn("表", "列")` で比べてください（検査しません）。
+> **`String` の列に数を渡すのも通します。**MySQL では `code = 12` が `'12abc'` にも当たるので、文字にして渡してください。
+
+上げてすぐに直せないときは、`sql.value_check = warn` で例外の代わりに WARN のログにできます（同じ列と型の組は 1 度だけ出ます）。
+**その間は、これまでどおり違う行に当たります。**この設定は 4.0 でなくします。
+
 ## `EXISTS`（相関副問い合わせ）
 
 `Dsl.exists(...)` / `Dsl.notExists(...)` に副問い合わせを渡します（3.3.0 から）。
@@ -432,6 +470,7 @@ List<Data> posts    = db.selectListCached(POSTS_IN.bind("site", siteId, "ids", i
 > **空の一覧も渡せません**（`in` に空の一覧を渡せないのと同じ）。
 > **列や式などの SQL の部品も渡せません**（印の場所はもう `?` なので、部品のオブジェクトがそのまま送られてしまいます）。
 > 列と比べるなら、印ではなくその列を置いた template を作ってください。
+> **列の型と合わない値も渡せません**（3.4.0。[列の型と合わない値](#列の型と合わない値は断ります340)と同じ決まりを `bind` のときに見ます）。
 > **`starts_with` / `contains` / `ends_with` には印を置けません**（値に `%` を付けて文字列にするためです）。
 > `like(Dsl.param("q"))` にして、`%` を付けてエスケープした値を `bind` してください。
 

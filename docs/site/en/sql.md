@@ -75,6 +75,44 @@ without parentheses as `a OR b AND c`, that is `a OR (b AND c)`).
 > **Compare with `NULL` using `is_null()` / `is_not_null()`.**
 > `eq(null)` / `not(null)` throw `SqlBuildException` while the SQL is being built, because `= NULL` matches no row.
 
+### Values that do not fit the column type are refused (3.4.0)
+
+```java
+.where(Post.id.eq("abc"))        // SqlBuildException
+.where(Post.id.eq("12"))         // fine (text that reads as a number)
+.where(Post.published.eq("true")) // SqlBuildException
+```
+
+When MySQL / MariaDB compare a numeric column with text, they read `'abc'` as **0** and `'12abc'` as **12**. Nothing fails,
+so a wrong value **quietly matched the wrong row** (on MariaDB, `DELETE ... WHERE id = '12abc'` deletes row 12).
+jimble checks the value against the type of the generated column and throws `SqlBuildException` before anything is sent.
+
+| Column type | Accepted | Refused |
+| --- | --- | --- |
+| `long` / `int` / `double` | Any number type, `Boolean`, text that reads as a number (`"12"` `" 12 "` `"+1.5"` `"1e3"`) | Empty text, `"abc"` `"12abc"` `"12,000"` `"NaN"`, full-width digits, dates, enums, `UUID`, `Data`, binary |
+| `boolean` | `Boolean`, any number type, text that reads as a number (`"1"` `"0"`) | **`"true"` `"false"`** (MySQL reads both as 0), empty text, and the same types as above |
+| `Date` | `Date`, `Timestamp`, java.time dates and date-times, date-shaped text (`"2026-12-01"` `"2026/12/01 10:00"` `"2026-12-01T10:00:00+09:00"` `"20261201"`), numbers of the same shape, 0 | `"abc"`, empty text, `"2026-12"`, `"2026-13-01"`, epoch seconds and milliseconds, a time alone, `Boolean`, enums, `UUID`, `Data`, binary |
+| `String` / `Data` | Everything | Nothing |
+
+- Checked: `eq` `not` `gt` `lt` `ge` `le` `between` (both ends) `in` `not_in` (each element). Text matching such as `like`, columns and expressions (`Dsl`), and subqueries are not checked
+- Markers in `SQL.template` are checked at `bind`
+- **Values are never converted.** What passes reaches the DB exactly as before (PostgreSQL still refuses to compare a `bigint` column with `"12"`)
+- The message names the column and the types, never the value
+
+> [!TRAP]
+> **Pass request text straight through and a non-numeric input (`?id=abc`) becomes a 500.**
+> [Validate](./validation) first, or convert with `getLong` and the like. When a search box is empty, leave the condition out.
+
+> [!NOTE]
+> **Some places are not checked:** `apply(Data)`, columns of `SQL.sub(...)`, `TemporaryColumn`, subclasses of `Column`, and the values of `UPDATE ... SET` and `INSERT`.
+> For `SET` and `INSERT`, MySQL / MariaDB in strict mode and PostgreSQL refuse the value themselves (with strict removed from `sql_mode`, a 0 is stored silently).
+> **Columns whose type the generator misreads** refuse correct values too. On PostgreSQL, `interval`, range and array types, and your own types whose name contains
+> `int` / `date` (`fingerprint`, say) are generated as `int` or `Date`. Compare those with `new TemporaryColumn("table", "column")`, which is not checked.
+> **A number given to a `String` column passes too.** On MySQL `code = 12` also matches `'12abc'`, so pass it as text.
+
+If you cannot fix the callers right after upgrading, `sql.value_check = warn` logs a WARN instead of throwing (once per column and type).
+**While it is on, wrong values keep matching the wrong rows, as before.** The setting goes away in 4.0.
+
 ## `EXISTS` (correlated subqueries)
 
 Pass a subquery to `Dsl.exists(...)` / `Dsl.notExists(...)` (since 3.3.0).
@@ -432,6 +470,7 @@ List<Data> posts    = db.selectListCached(POSTS_IN.bind("site", siteId, "ids", i
 > **An empty list is refused as well** (just as `in` refuses one).
 > **So are SQL parts such as columns and expressions** (the marker is already a `?`, so the part object itself would be sent).
 > To compare with a column, build a template with that column in place of the marker.
+> **Nor values that do not fit the column type** (3.4.0; the [same rules](#values-that-do-not-fit-the-column-type-are-refused-340) are applied at `bind`).
 > **`starts_with` / `contains` / `ends_with` cannot take a marker** (they turn the value into a string with `%`).
 > Use `like(Dsl.param("q"))` and bind the value with the `%` added and escaped.
 

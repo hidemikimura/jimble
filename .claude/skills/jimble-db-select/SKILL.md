@@ -40,6 +40,9 @@ Data post = db.select(SQL.select().from(Post.instance()).where(Post.id.eq(id)))
 - **`列.eq(null)` / `not(null)` は `SqlBuildException`。**NULL の比較は `is_null()` / `is_not_null()`。
   値が null かもしれない変数を `eq(x)` に渡すところは、分けて書く
 
+- **列の型と合わない値は `SqlBuildException`**（3.4.0）。数の列に `"abc"`・`""`・日時、`boolean` の列に `"true"`、`Date` の列にエポックのミリ秒など。
+  `"12"` や `"2026-12-01"` は通る。**リクエストの文字は検査してから `getLong` / `getBoolean` で渡す**（`apply` と `SET` / `INSERT` は見ない）
+
 OR や括弧は `Dsl.anyOf(...)` / `Dsl.allOf(...)` でまとめる。
 
 ```java

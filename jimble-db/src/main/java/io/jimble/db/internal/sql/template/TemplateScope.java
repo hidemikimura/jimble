@@ -2,8 +2,10 @@ package io.jimble.db.internal.sql.template;
 
 import io.jimble.db.sql.SqlBuildException;
 import io.jimble.db.sql.TemplateParam;
+import io.jimble.db.sql.definition.column.Column;
 
 import java.util.concurrent.Callable;
+import java.util.function.BiFunction;
 
 /**
  * {@link io.jimble.db.sql.SelectTemplate} を組み立てている最中か（3.0.0）
@@ -26,7 +28,35 @@ public final class TemplateScope {
 	/* 値の並びの印を SQL の字面に埋めるときの区切り（識別子にも ? にも出ない文字） */
 	public static final char TOKEN = '\u0000';
 
+	/* 印に比べる列を覚えさせる作り方（TemplateParam が読み込まれるときに入れる） */
+	private static volatile BiFunction<TemplateParam, Column, TemplateParam> columnBinder;
+
 	private TemplateScope () {}
+
+	/**
+	 * 印に比べる列を覚えさせる作り方を入れる（{@link TemplateParam} だけが呼ぶ）
+	 *
+	 * @param binder	作り方
+	 */
+	public static void installColumnBinder (BiFunction<TemplateParam, Column, TemplateParam> binder) {
+
+		columnBinder = binder;
+
+	}
+
+	/**
+	 * 比べる列を覚えた印にする（{@code bind} のときに、値を列の型と照らす。D-308）
+	 *
+	 * @param param		印
+	 * @param column	比べる列
+	 * @return	列を覚えた印（元の印は変えない）
+	 */
+	public static TemplateParam onColumn (TemplateParam param, Column column) {
+
+		// 印があるなら TemplateParam は読み込み済みなので、必ず入っている
+		return columnBinder.apply(param, column);
+
+	}
 
 	/**
 	 * template を組み立てている最中として呼ぶ

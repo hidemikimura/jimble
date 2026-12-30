@@ -1,6 +1,7 @@
 package io.jimble.db.sql.query.where;
 
 import io.jimble.db.dialect.SqlWriter;
+import io.jimble.db.internal.sql.query.parameter.ColumnValueCheck;
 import io.jimble.db.internal.sql.query.parameter.Parameter;
 import io.jimble.db.sql.query.dsl.IDsl;
 import io.jimble.db.sql.query.select.ISelect;
@@ -606,7 +607,7 @@ public class WhereQuery implements IWhere {
 			if (value == null) {
 				throw nullComparison("eq", "is_null()");
 			}
-			setRight(new Eq(value));
+			setRight(new Eq(ColumnValueCheck.single(this.left, value)));
 			return this;
 
 		}
@@ -620,7 +621,7 @@ public class WhereQuery implements IWhere {
 			if (value == null) {
 				throw nullComparison("not", "is_not_null()");
 			}
-			setRight(new Not(value));
+			setRight(new Not(ColumnValueCheck.single(this.left, value)));
 			return this;
 
 		}
@@ -631,7 +632,7 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere gt(Object value) {
 
-			setRight(new Gt(value));
+			setRight(new Gt(ColumnValueCheck.single(this.left, value)));
 			return this;
 
 		}
@@ -642,7 +643,7 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere lt(Object value) {
 
-			setRight(new Lt(value));
+			setRight(new Lt(ColumnValueCheck.single(this.left, value)));
 			return this;
 
 		}
@@ -653,7 +654,7 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere ge(Object value) {
 
-			setRight(new Ge(value));
+			setRight(new Ge(ColumnValueCheck.single(this.left, value)));
 			return this;
 
 		}
@@ -664,7 +665,7 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere le(Object value) {
 
-			setRight(new Le(value));
+			setRight(new Le(ColumnValueCheck.single(this.left, value)));
 			return this;
 
 		}
@@ -697,7 +698,7 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere between(Object value1, Object value2) {
 
-			setRight(new BetWeen(value1, value2));
+			setRight(new BetWeen(ColumnValueCheck.single(this.left, value1), ColumnValueCheck.single(this.left, value2)));
 			return this;
 
 		}
@@ -763,7 +764,7 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere in(Object value) {
 
-			setRight(new In(value));
+			setRight(new In(ColumnValueCheck.list(this.left, value)));
 			return this;
 
 		}
@@ -774,7 +775,7 @@ public class WhereQuery implements IWhere {
 		@Override
 		public IWhere not_in(Object value) {
 
-			setRight(new NotIn(value));
+			setRight(new NotIn(ColumnValueCheck.list(this.left, value)));
 			return this;
 
 		}
