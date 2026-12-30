@@ -5,6 +5,9 @@ import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier;
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
+import org.gradle.api.artifacts.result.ResolutionResult;
+import org.gradle.api.artifacts.result.ResolvedComponentResult;
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.plugins.JavaPluginExtension;
@@ -60,6 +63,8 @@ public final class JimbleInfoSupport {
 			task.getGradleVersion().set(project.getGradle().getGradleVersion());
 			task.getPlugins().set(project.provider(() -> List.of("io.jimble.jte", "io.jimble.run", "io.jimble.db").stream()
 				.filter(project.getPluginManager()::hasPlugin).toList()));
+			task.getWatched().set(project.provider(() -> watched(project)));
+			task.getUnresolved().set(project.provider(() -> unresolved(project)));
 			task.getCommands().set(project.provider(() -> commands(project)));
 			task.getTablesDir().set(project.getLayout().dir(project.provider(() -> tablesDir(project))));
 			task.getRunOnCheck().set(project.provider(() -> project.getExtensions()
@@ -122,10 +127,77 @@ public final class JimbleInfoSupport {
 
 	}
 
+	private static boolean generates (JimbleDbExtension db) {
+
+		return db != null && db.getAutoGenerate().get();
+
+	}
+
+	private static final List<String> CLASSPATHS = List.of(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME
+		, JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME, JavaPlugin.TEST_RUNTIME_CLASSPATH_CONFIGURATION_NAME);
+
+	private static java.util.stream.Stream<ResolutionResult> resolved (Project project) {
+
+		return CLASSPATHS.stream().map(project.getConfigurations()::findByName).filter(java.util.Objects::nonNull)
+			.map(it -> it.getIncoming().getResolutionResult());
+
+	}
+
+	/* 依存している隣のモジュール（間接も） */
+	private static List<Project> dependencies (Project project) {
+
+		return resolved(project).flatMap(it -> it.getAllComponents().stream()).map(ResolvedComponentResult::getId)
+			.filter(ProjectComponentIdentifier.class::isInstance).map(ProjectComponentIdentifier.class::cast)
+			.filter(it -> it.getBuild().getBuildPath().equals(buildPath(project)))
+			.map(it -> project.getRootProject().findProject(it.getProjectPath()))
+			.filter(it -> it != null && !it.equals(project)).distinct().toList();
+
+	}
+
+	private static String buildPath (Project project) {
+
+		return project.getRootProject().getBuildTreePath();
+
+	}
+
+	/* 解決できなかった依存（理由の文は、リポジトリの場所が入りうるので出さない） */
+	private static List<String> unresolved (Project project) {
+
+		return resolved(project).flatMap(it -> it.getAllDependencies().stream()).filter(UnresolvedDependencyResult.class::isInstance)
+			.map(it -> it.getRequested().getDisplayName()).distinct().sorted().toList();
+
+	}
+
+	/* 直したら、前に確かめた結果が古くなるもの */
+	private static List<java.io.File> watched (Project project) {
+
+		java.util.Set<java.io.File> files = new java.util.LinkedHashSet<>();
+
+		for (String name : List.of("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle", "gradle.properties", "gradle/libs.versions.toml")) {
+			files.add(project.getRootProject().file(name));
+		}
+
+		java.util.stream.Stream.concat(java.util.stream.Stream.of(project), dependencies(project).stream()).forEach(it -> {
+			for (String name : List.of("src", "conf", "build.gradle.kts", "build.gradle", "gradle.properties")) {
+				files.add(it.file(name));
+			}
+			JavaPluginExtension java = it.getExtensions().findByType(JavaPluginExtension.class);
+			if (java != null) {
+				var build = it.getLayout().getBuildDirectory().get().getAsFile().toPath();
+				// 生成したもの（build/ の下）は、ビルドのたびに新しくなる
+				java.getSourceSets().forEach(set -> set.getAllSource().getSrcDirs().stream()
+					.filter(dir -> !dir.toPath().startsWith(build)).forEach(files::add));
+			}
+		});
+
+		return new java.util.ArrayList<>(files);
+
+	}
+
 	private static Map<String, List<String>> commands (Project project) {
 
 		JimbleDbExtension db = project.getExtensions().findByType(JimbleDbExtension.class);
-		boolean generates = db != null && db.getAutoGenerate().get();
+		boolean generates = generates(db) || dependencies(project).stream().anyMatch(it -> generates(it.getExtensions().findByType(JimbleDbExtension.class)));
 		Map<String, List<String>> result = new LinkedHashMap<>();
 
 		for (InfoCommand command : COMMANDS) {

@@ -4,6 +4,8 @@ import io.jimble.util.internal.Docs;
 import io.jimble.util.log.Log;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +56,10 @@ public final class ConfCheck {
 	/** 設定キー：アプリのキー（{@code "shop"} や {@code "server.my_option"}） */
 	public static final String KEY_APP_KEYS = "jimble.app_keys";
 
+	private static final String WEB = "io.jimble.web.server.WebConfSchema";
+
+	private static final String DB = "io.jimble.db.DbConfSchema";
+
 	/** WARN のログを出して続ける（既定） */
 	public static final String MODE_WARN = "warn";
 
@@ -64,21 +70,27 @@ public final class ConfCheck {
 	public static final String MODE_OFF = "off";
 
 	/**
-	 * 任意のモジュールの最上位の名前 → 定義のクラス
+	 * jimble のモジュール（共通のものを除く）の最上位の名前 → 定義のクラス
 	 *
 	 * <p>
 	 * 渡し忘れに気づけるように、名前だけを知っている（クラスは読み込まない）。
 	 * </p>
 	 */
-	private static final Map<String, String> OPTIONAL = Map.of(
-		"mq", "io.jimble.mq.MqConfSchema"
-		, "batch", "io.jimble.batch.BatchConfSchema"
-		, "scheduler", "io.jimble.batch.BatchConfSchema"
-		, "batch_manager", "io.jimble.batch.manager.BatchManagerConfSchema"
-		, "mcp", "io.jimble.mcp.McpConfSchema");
+	private static final Map<String, String> KNOWN = known();
 
-	/* 使っていれば JimbleServer.start などが自分で渡すもの */
-	private static final List<String> STANDARD = List.of("io.jimble.web.server.WebConfSchema", "io.jimble.db.DbConfSchema");
+	private static Map<String, String> known () {
+
+		Map<String, String> known = new LinkedHashMap<>();
+		List.of("server", "router", "cookie", "csrf", "session", "upload", "assets", "template", "security_headers", "auth", "rate_limit", "altcha", "validation", "proxy", "sse").forEach(name -> known.put(name, WEB));
+		List.of("db", "db_sticky", "log", "migration", "codegen", "sql", "cache", "sql_cache", "redis").forEach(name -> known.put(name, DB));
+		known.put("mq", "io.jimble.mq.MqConfSchema");
+		List.of("batch", "scheduler").forEach(name -> known.put(name, "io.jimble.batch.BatchConfSchema"));
+		known.put("batch_manager", "io.jimble.batch.manager.BatchManagerConfSchema");
+		known.put("mcp", "io.jimble.mcp.McpConfSchema");
+
+		return Collections.unmodifiableMap(known);
+
+	}
 
 	/* もう確かめた設定と、そのときのモジュール（2度言わない） */
 	private static volatile Done done = new Done(null, Set.of());
@@ -144,7 +156,7 @@ public final class ConfCheck {
 
 		List<String> appKeys = conf.has(KEY_APP_KEYS) ? conf.getStringListOptional(KEY_APP_KEYS) : null;
 
-		return new ConfInspector(conf, merge(schemas), appKeys, OPTIONAL).inspect();
+		return new ConfInspector(conf, merge(schemas), appKeys, KNOWN).inspect();
 
 	}
 
@@ -155,7 +167,7 @@ public final class ConfCheck {
 	 */
 	static List<String> schemaClasses () {
 
-		return Stream.concat(STANDARD.stream(), OPTIONAL.values().stream().distinct().sorted()).toList();
+		return KNOWN.values().stream().distinct().toList();
 
 	}
 

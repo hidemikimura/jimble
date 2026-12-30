@@ -83,7 +83,7 @@ JsonSchema.object()
 `pattern`, `format`, `maxLength`, `oneOf` and `$ref` cannot be written (so nothing is declared that is not checked).
 If you need them, check inside the tool and return `ToolResult.error`.
 
-**A condition that is declared but has no effect is reported as a WARN when the tool is registered** (`max` on a string, `options` on an integer, a path `{name}` missing from `input`, and so on).
+**A condition that is declared but has no effect is reported as a WARN when the first list or call arrives** (for a `RouteTool`, on registration) (`max` on a string, `options` on an integer, a path `{name}` missing from `input`, and so on).
 Assert in a test that there are none, or set `mcp.strict_schema = true` to make registration fail.
 
 ```java snippet=mcp-schema-problems

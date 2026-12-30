@@ -103,8 +103,8 @@ public final class McpHeaders {
 			}
 
 			if (!matches(headerValue, bodyValue)) {
-				return "%s ヘッダの値 '%s' が本文の '%s' と一致しません"
-					.formatted(entry.getKey(), headerValue, bodyValue);
+				// 引数の値は載せない（秘密が入りうる）
+				return "%s ヘッダの値が、本文の引数と一致しません".formatted(entry.getKey());
 			}
 
 		}

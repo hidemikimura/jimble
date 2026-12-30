@@ -83,7 +83,7 @@ JsonSchema.object()
 `pattern`・`format`・`maxLength`・`oneOf`・`$ref` は書けません（確かめないものを宣言させないため）。
 要るならツールの中で見て、`ToolResult.error` を返してください。
 
-**書いてあるのに効かない宣言は、登録したときに WARN で出ます**（文字列に付けた `max`、整数に付けた `options`、`input` に無いパスの `{name}` など）。
+**書いてあるのに効かない宣言は、最初に一覧か呼び出しが来たときに WARN で出ます**（`RouteTool` は登録したとき）。文字列に付けた `max`、整数に付けた `options`、`input` に無いパスの `{name}` などです。
 テストで空であることを確かめるか、`mcp.strict_schema = true` で登録ごと止められます。
 
 ```java snippet=mcp-schema-problems

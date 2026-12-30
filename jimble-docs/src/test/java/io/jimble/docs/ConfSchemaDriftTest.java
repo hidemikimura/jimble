@@ -6,6 +6,8 @@ import io.jimble.mcp.McpConfSchema;
 import io.jimble.mq.MqConfSchema;
 import io.jimble.util.conf.Conf;
 import io.jimble.util.conf.ConfCheck;
+import io.jimble.util.conf.ConfProblem;
+import io.jimble.util.conf.UtilConfSchema;
 import io.jimble.util.conf.ConfKey;
 import io.jimble.util.conf.ConfSchema;
 import io.jimble.util.conf.ConfType;
@@ -144,6 +146,27 @@ class ConfSchemaDriftTest {
 
 		assertTrue(compared > 100, "比べた数が少なすぎる（探し方が壊れている）: " + compared);
 		assertEquals(List.of(), wrong);
+
+	}
+
+	@Test
+	@DisplayName("渡していないモジュールのキーは「知らない」ではなく「確かめていない」と言う（定義に最上位の名前を足したら ConfCheck にも足す）")
+	void unpassedModulesAreUnchecked () {
+
+		Set<String> tops = ALL.keys().stream().map(key -> key.path().substring(0, key.path().indexOf('.'))).collect(Collectors.toCollection(TreeSet::new));
+		String hocon = "jimble.app_keys = []\n" + tops.stream().filter(top -> !top.equals("jimble")).map(top -> top + ".some_key = 1\n").collect(Collectors.joining());
+		Conf before = Conf.conf();
+
+		try {
+			Conf.replace(ConfigFactory.parseString(hocon));
+			Set<String> common = UtilConfSchema.schema().keys().stream().map(key -> key.path().substring(0, key.path().indexOf('.'))).collect(Collectors.toSet());
+			List<String> unknown = ConfCheck.inspect(Conf.conf()).problems().stream()
+				.filter(problem -> problem.kind() == ConfProblem.Kind.UNKNOWN && !common.contains(problem.key().split("\\.")[0]))
+				.map(ConfProblem::toString).toList();
+			assertEquals(List.of(), unknown);
+		} finally {
+			Conf.replace(before.config());
+		}
 
 	}
 

@@ -809,7 +809,7 @@ public class Data extends LinkedHashMap<String, Object> {
 			return Optional.of(Collections.unmodifiableList(res));
 		}
 
-		return Optional.of(Collections.unmodifiableList(convertToDataList(key, object)));
+		return Optional.of(convertToDataList(key, object).stream().map(Data::readOnlyCopy).toList());
 
 	}
 

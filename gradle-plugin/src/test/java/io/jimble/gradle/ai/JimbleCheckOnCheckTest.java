@@ -13,6 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -154,6 +156,87 @@ class JimbleCheckOnCheckTest {
 		assertTrue(result.getOutput().contains(":web:jimbleCheck SKIPPED"), result.getOutput());
 		assertFalse(result.getOutput().contains(":web:migrate"), result.getOutput());
 		assertFalse(result.getOutput().contains(":web:codegen"), result.getOutput());
+
+	}
+
+	/* プラグイン自身のテストの JUnit を借りる（取りに行かない） */
+	private static String junit () {
+
+		String jars = Stream.of(System.getProperty("java.class.path").split(java.io.File.pathSeparator))
+			.filter(path -> path.matches(".*(junit|opentest4j|apiguardian|jspecify)[^/\\\\]*\\.jar"))
+			.map(path -> "\"" + path.replace("\\", "/") + "\"").collect(Collectors.joining(", "));
+
+		return "dependencies { testImplementation(files(" + jars + ")) }\n";
+
+	}
+
+	private void tests (String module) throws IOException {
+
+		write(module + "/src/test/java/app/OkTest.java", "package app;\nclass OkTest { @org.junit.jupiter.api.Test void ok () { } }\n");
+		write(module + "/src/test/java/app/NgTest.java", "package app;\nclass NgTest { @org.junit.jupiter.api.Test void ng () { throw new IllegalStateException(); } }\n");
+
+	}
+
+	@Test
+	@DisplayName("ignoreFailures で通したこと・--tests や filter で絞ったことを、合格と書かない")
+	void unreliableTests () throws IOException {
+
+		write("settings.gradle.kts", "include(\"web\")\n");
+		module("web", "java; id(\"io.jimble.run\")", ON + junit() + "tasks.test { useJUnitPlatform(); ignoreFailures = providers.gradleProperty(\"ignore\").isPresent }\n"
+			+ "if (providers.gradleProperty(\"narrow\").isPresent) { tasks.test { filter { includeTestsMatching(\"*OkTest\") } } }\n");
+		tests("web");
+
+		runner(":web:check").buildAndFail();
+		assertTrue(verification("web").contains("\"test\": { \"result\": \"failed\""), verification("web"));
+
+		runner(":web:check", "-Pignore").build();
+		assertTrue(verification("web").contains("\"test\": { \"result\": \"incomplete\""), verification("web"));
+		assertTrue(verification("web").contains("ignoreFailures"), verification("web"));
+
+		runner(":web:test", "--tests=*OkTest").build();
+		assertTrue(verification("web").contains("\"test\": { \"result\": \"incomplete\""), verification("web"));
+
+		runner(":web:test", "-Pnarrow").build();
+		assertTrue(verification("web").contains("filter で一部だけ"), verification("web"));
+
+		Files.delete(root.resolve("web/src/test/java/app/NgTest.java"));
+		runner(":web:check").build();
+		assertTrue(verification("web").contains("\"result\": \"passed\",\n  \"steps\""), verification("web"));
+
+	}
+
+	@Test
+	@DisplayName("隣のモジュールで先に落ちたら、前の合格を残さない（設定キャッシュを使い回しても）")
+	void upstreamFailure () throws IOException {
+
+		write("settings.gradle.kts", "include(\"core\", \"web\")\n");
+		module("core", "java", "");
+		module("web", "java; id(\"io.jimble.run\")", ON + "dependencies { implementation(project(\":core\")) }\n");
+
+		runner(":web:check").build();
+		assertTrue(verification("web").contains("\"compile\": { \"result\": \"passed\""), verification("web"));
+
+		write("core/src/main/java/app/A.java", "broken");
+		runner(":web:check").buildAndFail();
+		assertFalse(verification("web").contains("\"compile\": { \"result\": \"passed\""), verification("web"));
+
+		// 自分のタスクを流さない実行では、前の結果を消さない
+		String before = verification("web");
+		runner(":core:clean").build();
+		assertEquals(before, verification("web"));
+
+	}
+
+	@Test
+	@DisplayName("隣のモジュールの migrate も「DB を書き換える」に載せる")
+	void upstreamDatabaseWrites () throws IOException {
+
+		write("settings.gradle.kts", "include(\"core\", \"web\")\n");
+		module("core", "id(\"io.jimble.db\")", "tasks.named(\"migrate\") { enabled = false }\ntasks.named(\"codegen\") { enabled = false }\n");
+		module("web", "java; id(\"io.jimble.run\")", ON + "dependencies { implementation(project(\":core\")) }\n");
+
+		runner(":web:check", "-Pjimble.autoGenerate=true").build();
+		assertTrue(verification("web").contains("\"databaseWrites\": [\":core:migrate\"]"), verification("web"));
 
 	}
 

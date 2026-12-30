@@ -69,7 +69,8 @@ class InputTest {
 		List<Object> samples = Arrays.asList("0", "-0", "+5", "007", "2147483647", "-2147483648", 0, 5L, 5.0d
 			, new BigDecimal("7.00"), new BigDecimal("1E+3")
 			, "2147483648", "-2147483649", "1.5", 1.5d, "abc", " 1", "１", "1e3", "NaN", Double.NaN, 1e300d, true
-			, 2147483648L, new BigDecimal("1E+999999999"), "99999999999999999999999");
+			, 2147483648L, new BigDecimal("1E+999999999"), "99999999999999999999999"
+			, List.of(), Arrays.asList((Object) null), List.of("5"), List.of("5", "6"), List.of(List.of()));
 
 		int accepted = 0;
 		for (Object raw : samples) {

@@ -295,7 +295,8 @@ public final class NestedParameterParser {
 
 		}
 
-		return value;
+		// 写して入れる。元の一覧（bodyQuery() のもの）へ tag[] の値を足してしまわないように
+		return value instanceof List<?> list ? new ArrayList<>(list) : value;
 
 	}
 

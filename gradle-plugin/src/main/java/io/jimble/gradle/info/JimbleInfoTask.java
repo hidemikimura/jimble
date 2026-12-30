@@ -89,6 +89,14 @@ public abstract class JimbleInfoTask extends DefaultTask {
 	@Internal
 	public abstract MapProperty<String, String> getDependencies ();
 
+	/** @return	解決できなかった依存（{@code group:name:version}） */
+	@Internal
+	public abstract ListProperty<String> getUnresolved ();
+
+	/** @return	直したら、前に確かめた結果が古くなるもの */
+	@Internal
+	public abstract ListProperty<java.io.File> getWatched ();
+
 	/** @return	テーブルクラスの置き場（{@code io.jimble.db} を当てていなければ無い） */
 	@Internal
 	public abstract DirectoryProperty getTablesDir ();
@@ -134,9 +142,10 @@ public abstract class JimbleInfoTask extends DefaultTask {
 		info.put("generatedAt", Instant.now().toString());
 		info.put("build", build());
 		info.put("dependencies", new TreeMap<>(getDependencies().getOrElse(Map.of())));
+		info.put("unresolvedDependencies", getUnresolved().getOrElse(List.of()));
 		info.put("conf", conf());
 		info.put("generated", new GeneratedInfo(projectDir()).describe(buildDir(), getPlugins().get(), tablesDir()));
-		info.put("verification", new VerificationInfo(projectDir(), buildDir()).describe(getRunOnCheck().get()));
+		info.put("verification", new VerificationInfo(getWatched().get().stream().map(java.io.File::toPath).toList(), buildDir()).describe(getRunOnCheck().get()));
 		info.put("commands", getCommands().get().entrySet().stream().map(it -> Map.of(
 			"command", "./gradlew " + it.getKey(), "verifies", it.getValue().get(0), "database", it.getValue().get(1))).toList());
 		info.put("app", new AppState(buildDir()).describe());
@@ -188,6 +197,9 @@ public abstract class JimbleInfoTask extends DefaultTask {
 	private Object conf () {
 
 		if (!getJavaLauncher().isPresent() || !hasConfInfo()) {
+			if (!getUnresolved().getOrElse(List.of()).isEmpty()) {
+				return JsonFiles.status("unknown", "解決できない依存があるので、設定を調べられませんでした（unresolvedDependencies）");
+			}
 			return JsonFiles.status("not_available", "依存関係に、設定を調べられる版の jimble-util（3.6.0 以降の jar）がありません");
 		}
 

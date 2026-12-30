@@ -283,6 +283,8 @@ public final class McpDispatch {
 
 		List<Data> list = new ArrayList<>();
 
+		registry.checkSchemas();
+
 		for (Map.Entry<String, Supplier<McpTool>> entry : registry.tools().entrySet()) {
 
 			McpTool tool = entry.getValue().get();
@@ -321,6 +323,8 @@ public final class McpDispatch {
 	private McpResponse toolsCall (WebContext context, Object id, Data params) throws Exception {
 
 		String name = params.getStringOptional("name");
+
+		registry.checkSchemas();
 
 		Supplier<McpTool> supplier = registry.tools().get(name);
 

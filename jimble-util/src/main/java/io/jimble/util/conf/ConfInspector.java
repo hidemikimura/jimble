@@ -239,6 +239,12 @@ final class ConfInspector {
 			return;
 		}
 
+		// 大文字小文字を見ない読み方のキーもあるので、止めずに知らせる
+		if (!key.allowed().isEmpty() && !key.allowed().contains(conf.getString(at, ""))) {
+			add(ConfProblem.Kind.SUSPICIOUS, path, value, "大文字小文字か前後の空白が違います（効かないことがあります）"
+				, "%s のどれかを、このとおりに書いてください".formatted(String.join(" / ", key.allowed())));
+		}
+
 		record(at, key, value, true);
 
 	}

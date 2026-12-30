@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -13,13 +14,13 @@ import java.util.stream.Stream;
  */
 final class VerificationInfo {
 
-	private final Path projectDir;
+	private final List<Path> watched;
 
 	private final Path reports;
 
-	VerificationInfo (Path projectDir, Path buildDir) {
+	VerificationInfo (List<Path> watched, Path buildDir) {
 
-		this.projectDir = projectDir;
+		this.watched = watched;
 		this.reports = buildDir.resolve("reports/jimble");
 
 	}
@@ -56,7 +57,7 @@ final class VerificationInfo {
 
 	private long newestSource () {
 
-		return Stream.of("src", "conf", "build.gradle.kts", "build.gradle").map(projectDir::resolve).filter(Files::exists)
+		return watched.stream().filter(Files::exists)
 			.mapToLong(VerificationInfo::newest).max().orElse(0);
 
 	}
@@ -64,7 +65,8 @@ final class VerificationInfo {
 	private static long newest (Path root) {
 
 		try (Stream<Path> files = Files.walk(root)) {
-			return files.filter(Files::isRegularFile).mapToLong(VerificationInfo::modified).max().orElse(0);
+			// フォルダーも見る（ファイルを消したときに変わる）
+			return files.mapToLong(VerificationInfo::modified).max().orElse(0);
 		} catch (IOException ex) {
 			throw new UncheckedIOException("jimbleInfo: ソースを見られませんでした: " + root, ex);
 		}

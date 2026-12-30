@@ -48,6 +48,9 @@ public class ValidationRule {
 	/* 値は1つだけか */
 	private boolean single = false;
 
+	/* 型を決めた規則（int32 など）か。空の一覧も「1つの値」とみなさない（取り出しで落ちるため） */
+	private boolean scalar = false;
+
 	/**
 	 * 値は1つだけにする（3.2.0）
 	 *
@@ -490,7 +493,7 @@ public class ValidationRule {
 	 */
 	public ValidationRule int32 (int min, int max) {
 
-		return single().custom(ScalarValidator.int32(min, max));
+		return scalar(ScalarValidator.int32(min, max));
 
 	}
 
@@ -518,7 +521,7 @@ public class ValidationRule {
 	 */
 	public ValidationRule int64 (long min, long max) {
 
-		return single().custom(ScalarValidator.int64(min, max));
+		return scalar(ScalarValidator.int64(min, max));
 
 	}
 
@@ -536,7 +539,7 @@ public class ValidationRule {
 	 */
 	public ValidationRule decimal () {
 
-		return single().custom(ScalarValidator.decimal());
+		return scalar(ScalarValidator.decimal());
 
 	}
 
@@ -568,7 +571,26 @@ public class ValidationRule {
 	 */
 	public ValidationRule decimal (int precision, int scale, BigDecimal min, BigDecimal max) {
 
-		return single().custom(ScalarValidator.decimal(precision, scale, min, max));
+		return scalar(ScalarValidator.decimal(precision, scale, min, max));
+
+	}
+
+	private ValidationRule scalar (ScalarValidator validator) {
+
+		this.scalar = true;
+
+		return single().custom(validator);
+
+	}
+
+	/**
+	 * 型を決めた規則で、値が1つだけか（{@link #multiple()} を付けていれば false）
+	 *
+	 * @return	そうなら true
+	 */
+	boolean isSingleScalar () {
+
+		return this.scalar && this.single;
 
 	}
 

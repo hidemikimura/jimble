@@ -3,6 +3,7 @@ package io.jimble.gradle.ai;
 import io.jimble.gradle.ai.check.CheckResult;
 import io.jimble.gradle.ai.check.Outcome;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -77,10 +78,10 @@ record VerificationReport (String project, List<Step> steps, List<String> databa
 	static VerificationReport of (VerificationService.Settings settings, Map<String, TaskOutcome> outcomes, CheckResult analyzed) {
 
 		return new VerificationReport(settings.getProjectPath().get(), List.of(
-			step("compile", settings.getCompileTasks().get(), outcomes)
-			, test(step("test", settings.getTestTasks().get(), outcomes), settings.getTestsFiltered().get())
+			reliable(step("compile", settings.getCompileTasks().get(), outcomes), settings.getUnreliableTasks().get())
+			, reliable(test(step("test", settings.getTestTasks().get(), outcomes), settings.getTestsFiltered().get()), settings.getUnreliableTasks().get())
 			, analysis(step("staticAnalysis", settings.getStaticTasks().get(), outcomes), analyzed)
-			, step("database", settings.getDatabaseTasks().get(), outcomes)
+			, database(step("database", settings.getDatabaseTasks().get(), outcomes))
 		), settings.getDatabaseWriteTasks().get().stream().filter(outcomes::containsKey).toList());
 
 	}
@@ -117,6 +118,39 @@ record VerificationReport (String project, List<Step> steps, List<String> databa
 
 	}
 
+	/* 落ちても通ったことになるタスク・一部しか流さないタスクを、合格にしない */
+	private static Step reliable (Step step, Map<String, String> unreliable) {
+
+		String note = step.tasks().entrySet().stream().filter(it -> it.getValue().passed() && unreliable.containsKey(it.getKey()))
+			.map(it -> it.getKey() + ": " + unreliable.get(it.getKey())).collect(Collectors.joining(" / "));
+
+		return note.isEmpty() || step.result() != Outcome.passed ? step : new Step(step.name(), Outcome.incomplete, step.tasks(), note);
+
+	}
+
+	/*
+	 * 同じことを確かめる道が2つある。migrate してから比べるか、書かずに両方（適用もれ・生成物）を見るか。
+	 * どちらかが通っていれば足りる
+	 */
+	private static Step database (Step step) {
+
+		if (step.result() != Outcome.incomplete) {
+			return step;
+		}
+
+		boolean whole = passed(step, "codegenCheck") || passed(step, "migrateAndCodegenCheck")
+			|| passed(step, "migrateCheck") && passed(step, "codegenCheckReadOnly");
+
+		return whole ? new Step(step.name(), Outcome.passed, step.tasks(), "") : step;
+
+	}
+
+	private static boolean passed (Step step, String task) {
+
+		return step.tasks().entrySet().stream().anyMatch(it -> it.getKey().endsWith(":" + task) && it.getValue().passed());
+
+	}
+
 	private static Step analysis (Step step, CheckResult analyzed) {
 
 		if (analyzed == null || step.result() == Outcome.failed) {
@@ -129,13 +163,16 @@ record VerificationReport (String project, List<Step> steps, List<String> databa
 	}
 
 	/**
-	 * どれか1つでも流れたか
+	 * どれか1つでも流れたか、流すつもりだったか
 	 *
-	 * @return	流れたなら true
+	 * <p>隣のモジュールで先に落ちて何も流れなかったときに、前の合格を残さない。</p>
+	 *
+	 * @param planned	この実行で流すつもりだったタスク
+	 * @return	そうなら true
 	 */
-	boolean touched () {
+	boolean touched (Collection<String> planned) {
 
-		return steps.stream().flatMap(step -> step.tasks().values().stream()).anyMatch(it -> it != TaskOutcome.not_run);
+		return steps.stream().flatMap(step -> step.tasks().keySet().stream()).anyMatch(planned::contains) || steps.stream().flatMap(step -> step.tasks().values().stream()).anyMatch(it -> it != TaskOutcome.not_run);
 
 	}
 

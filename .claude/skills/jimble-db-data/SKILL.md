@@ -22,8 +22,6 @@ row.getData(Post.instance());                 // 1テーブルぶんを平らに
 row.getData("comment");                       // 結合した側
 ```
 
-**`post` と `comment` の両方に `id` があっても衝突しない**のがネストの理由。
-
 > **`extractTableData` で平らにはならない**（`{post: {...}}` のまま）。平らにするなら `getData(テーブル)` か `flattenTable(テーブル)`。
 
 **取り出しは「あるのに読めない値」で `DataConversionException`**（`"abc"` を `getInt`、int に `"1.5"`、桁あふれ、

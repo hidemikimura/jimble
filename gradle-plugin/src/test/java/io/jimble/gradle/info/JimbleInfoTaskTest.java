@@ -154,4 +154,28 @@ class JimbleInfoTaskTest {
 
 	}
 
+	@Test
+	@DisplayName("隣のモジュールが migrate を連れてくるなら writes。隣を直したら stale。解決できない依存は隠さない")
+	void neighbours () throws IOException {
+
+		app();
+		write("settings.gradle.kts", "include(\"core\")\n");
+		write("core/build.gradle.kts", "plugins { id(\"io.jimble.db\") }\njimble { autoGenerate = true }\n");
+		write("core/src/main/java/core/C.java", "package core;\nclass C { }\n");
+		write("build.gradle.kts", "plugins { java; id(\"io.jimble.run\") }\ndependencies { implementation(project(\":core\")); implementation(\"example.none:missing:1.0\") }\n");
+		write("build/reports/jimble/verification.json", "{ \"result\": \"passed\" }");
+		Path report = root.resolve("build/reports/jimble/verification.json");
+		report.toFile().setLastModified(System.currentTimeMillis() + 60_000);
+
+		Map<?, ?> info = info();
+		assertEquals("writes", database(info, ":compileJava"));
+		assertEquals(List.of("example.none:missing:1.0"), info.get("unresolvedDependencies"));
+		assertEquals("unknown", at(info, "conf", "status"));
+		assertEquals("current", at(info, "verification", "lastRun", "status"));
+
+		root.resolve("core/src/main/java/core/C.java").toFile().setLastModified(System.currentTimeMillis() + 120_000);
+		assertEquals("stale", at(info(), "verification", "lastRun", "status"));
+
+	}
+
 }

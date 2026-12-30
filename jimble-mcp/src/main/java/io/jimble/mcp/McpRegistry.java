@@ -12,6 +12,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
@@ -38,6 +40,11 @@ public final class McpRegistry {
 	/* ツールごとの、宣言のおかしいところ */
 	private final Map<String, List<String>> schemaProblems = new LinkedHashMap<>();
 
+	/* まだ宣言を見ていないもの */
+	private final Map<String, Supplier<McpTool>> unchecked = new ConcurrentSkipListMap<>();
+
+	private final ReentrantLock lock = new ReentrantLock();
+
 	/* リソース */
 	private final Map<String, Supplier<McpResource>> resources = new LinkedHashMap<>();
 
@@ -48,8 +55,9 @@ public final class McpRegistry {
 	 * ツールを足す
 	 *
 	 * <p>
-	 * <b>ここで1つ作って、宣言を見る</b>（D-319）。書いてあるのに効かない条件があれば WARN を出す
-	 * （{@code mcp.strict_schema = true} なら例外）。
+	 * 書いてあるのに効かない条件があれば、<b>最初に一覧か呼び出しが来たとき</b>に WARN を出す（D-319）。
+	 * 登録ではツールを作らない（3.5 までと同じ。DB などの用意より先に登録できる）。
+	 * {@code mcp.strict_schema = true} なら、ここで1つ作って確かめ、間違いがあれば例外にする。
 	 * </p>
 	 *
 	 * @param name		名前
@@ -63,7 +71,31 @@ public final class McpRegistry {
 			throw new IllegalStateException("同じ名前のツールが登録されています: " + name);
 		}
 
-		checkSchema(name, supplier);
+		// RouteTool はアプリのコードを動かさずに作れるので、起動時に知らせる
+		if (McpConf.strictSchema() || supplier instanceof RouteTool) {
+			checkSchema(name, supplier);
+		} else {
+			unchecked.put(name, supplier);
+		}
+
+	}
+
+	/** まだ見ていないツールの宣言を見る（最初に使うときに1度だけ） */
+	void checkSchemas () {
+
+		if (unchecked.isEmpty()) {
+			return;
+		}
+
+		lock.lock();
+		try {
+			for (Map.Entry<String, Supplier<McpTool>> entry : unchecked.entrySet()) {
+				checkSchema(entry.getKey(), entry.getValue());
+				unchecked.remove(entry.getKey());
+			}
+		} finally {
+			lock.unlock();
+		}
 
 	}
 
@@ -74,15 +106,15 @@ public final class McpRegistry {
 
 		try {
 			problems = problemsOf(supplier);
-		} catch (RuntimeException ex) {
+		} catch (RuntimeException | LinkageError ex) {
 			/*
-			 * 登録の時点ではまだ作れないツールもある（DB がまだ無い、など）。3.5 までは登録で作らなかったので、止めない。
+			 * 作れないツールがあっても、ほかのツールは使えるようにする。
 			 * 厳しくするなら「確かめられなかった」も通さない
 			 */
 			if (McpConf.strictSchema()) {
 				throw new IllegalStateException("ツール %s の宣言を確かめられませんでした".formatted(name), ex);
 			}
-			Log.warn("ツール %s の宣言を、登録の時点では確かめられませんでした: %s".formatted(name, ex));
+			Log.warn("ツール %s の宣言を確かめられませんでした: %s".formatted(name, ex));
 			return;
 		}
 
@@ -146,7 +178,14 @@ public final class McpRegistry {
 	 */
 	public Map<String, List<String>> schemaProblems () {
 
-		return Collections.unmodifiableMap(schemaProblems);
+		checkSchemas();
+
+		lock.lock();
+		try {
+			return Collections.unmodifiableMap(new LinkedHashMap<>(schemaProblems));
+		} finally {
+			lock.unlock();
+		}
 
 	}
 

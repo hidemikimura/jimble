@@ -3,6 +3,7 @@ package io.jimble.gradle.ai;
 import io.jimble.gradle.ai.check.CheckResult;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
+import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
@@ -55,6 +56,12 @@ public abstract class VerificationService implements BuildService<VerificationSe
 
 		/** @return	DB を書き換えるタスク */
 		ListProperty<String> getDatabaseWriteTasks ();
+
+		/** @return	この実行で流すつもりの、このプロジェクトのタスク */
+		ListProperty<String> getPlannedTasks ();
+
+		/** @return	通っても合格とはいえないタスク → 理由 */
+		MapProperty<String, String> getUnreliableTasks ();
 
 		/** @return	{@code --tests} で絞ったか */
 		Property<Boolean> getTestsFiltered ();
@@ -117,7 +124,7 @@ public abstract class VerificationService implements BuildService<VerificationSe
 		VerificationReport report = VerificationReport.of(getParameters(), Map.copyOf(outcomes), analyzed);
 
 		// ほかのモジュールだけを流したとき・clean だけのときに、前の結果を消さない
-		if (!report.touched()) {
+		if (!report.touched(getParameters().getPlannedTasks().get())) {
 			return;
 		}
 

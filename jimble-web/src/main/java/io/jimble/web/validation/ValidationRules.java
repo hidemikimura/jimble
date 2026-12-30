@@ -195,6 +195,11 @@ public class ValidationRules {
 
 		}
 
+		// [] と [null] は「無い」として見た（必須なら上で落ちている）。型を決めた規則では、取り出し（getInt など）で読めないので通さない
+		if (rule.isSingleScalar() && input instanceof List<?> list && (list.isEmpty() || list.getFirst() == null)) {
+			errorData.putData(column, RuleGuard.error(ValidationErrorType.Single, new Data(), input));
+		}
+
 	}
 
 	/**

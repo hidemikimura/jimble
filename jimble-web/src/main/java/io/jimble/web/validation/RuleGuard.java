@@ -3,6 +3,8 @@ package io.jimble.web.validation;
 import io.jimble.db.sql.definition.column.Column;
 import io.jimble.util.data.Data;
 import io.jimble.util.data.DataConversionException;
+import io.jimble.util.json.Dson;
+import io.jimble.util.json.JsonParseException;
 import io.jimble.util.log.Log;
 import io.jimble.web.http.HttpException;
 import io.jimble.web.internal.Scalar;
@@ -113,6 +115,9 @@ final class RuleGuard {
 			throw ex;
 		} catch (DataConversionException ex) {
 			String position = positionOf(req, ex.value(), 0);
+			if (position == null) {
+				position = positionInText(req, ex);
+			}
 			if (position == null) {
 				// 読めなかったのはリクエストの値ではない（DB の行・設定など）
 				failed(errors, target, value, running[0], ex);
@@ -239,6 +244,77 @@ final class RuleGuard {
 				String inner = list.get(i) == value ? "" : positionOf(list.get(i), value, depth + 1);
 				if (inner != null) {
 					return "[" + i + "]" + (inner.isEmpty() || inner.startsWith("[") ? "" : ".") + inner;
+				}
+			}
+		}
+
+		return null;
+
+	}
+
+	/**
+	 * JSON の文字で届いた入れ子（{@code "profile": "{\"age\":\"abc\"}"}）の中の位置
+	 *
+	 * <p>
+	 * {@code getData} / {@code getDataList} は文字を読むたびに写しを作るので、同じ物かでは探せない。
+	 * <b>キーと値の両方が等しいとき</b>だけ、リクエストの値とみる。
+	 * </p>
+	 *
+	 * @return	位置（{@code profile.age}）。無ければ null
+	 */
+	private static String positionInText (Data req, DataConversionException ex) {
+
+		if (ex.key() == null || ex.value() == null) {
+			return null;
+		}
+
+		for (Map.Entry<String, Object> entry : req.entrySet()) {
+			if (entry.getValue() instanceof String text && (text.stripLeading().startsWith("{") || text.stripLeading().startsWith("["))) {
+				String inner = equalPosition(parsed(text), ex.key(), ex.value(), 0);
+				if (inner != null) {
+					return entry.getKey() + (inner.startsWith("[") ? "" : ".") + inner;
+				}
+			}
+		}
+
+		return null;
+
+	}
+
+	private static Object parsed (String text) {
+
+		try {
+			return text.stripLeading().startsWith("[") ? Dson.decodes(text, List.class) : Dson.decodes(text);
+		} catch (JsonParseException _) {
+			// JSON ではない、ただの文字
+			return null;
+		}
+
+	}
+
+	private static String equalPosition (Object container, String key, Object value, int depth) {
+
+		if (depth > MAX_DEPTH) {
+			return null;
+		}
+
+		if (container instanceof Map<?, ?> map) {
+			if (value.equals(map.get(key))) {
+				return key;
+			}
+			for (Map.Entry<?, ?> entry : map.entrySet()) {
+				String inner = equalPosition(entry.getValue(), key, value, depth + 1);
+				if (inner != null) {
+					return entry.getKey() + (inner.startsWith("[") ? "" : ".") + inner;
+				}
+			}
+		}
+
+		if (container instanceof List<?> list) {
+			for (int i = 0; i < list.size(); i++) {
+				String inner = equalPosition(list.get(i), key, value, depth + 1);
+				if (inner != null) {
+					return "[" + i + "]" + (inner.startsWith("[") ? "" : ".") + inner;
 				}
 			}
 		}

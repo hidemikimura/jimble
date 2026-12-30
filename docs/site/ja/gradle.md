@@ -584,7 +584,7 @@ jimble のプラグインを当てたプロジェクトは、コンパイル・�
 |---|---|
 | `passed` | 確かめて、直すものが無かった |
 | `failed` | 直すものがある・タスクが落ちた |
-| `incomplete` | 一部を確かめられなかった（`jimbleCheck` の `unverified`・流していないタスク・`--tests` での絞り込み） |
+| `incomplete` | 一部を確かめられなかった（`jimbleCheck` の `unverified`・流していないタスク・`--tests` や `filter` での絞り込み・`ignoreFailures`） |
 | `not_run` | この実行では確かめていない（テストが1つも無いときも） |
 | `not_configured` | 確かめるものを置いていない（`io.jimble.db` を当てていない、など） |
 
@@ -606,8 +606,9 @@ jimble のプラグインを当てたプロジェクトは、コンパイル・�
 | `build` / `dependencies` | jimble・Gradle・Java の版、外部の依存の版 |
 | `conf` | 読んだファイル、環境、書いてある設定のキーと場所、[書き間違い](config.md)。**文字列の値は出しません** |
 | `generated` | テンプレートとテーブルクラスがあるか。DB と合っているかは分かりません |
-| `verification` | 前の `verification.json` と `jimbleCheck.json`。そのあとにソースを直していれば `stale` |
-| `commands` | 確かめるためのコマンドと、DB に触るか（`none` / `reads` / `writes`） |
+| `verification` | 前の `verification.json` と `jimbleCheck.json`。そのあとに、このモジュールか、依存する隣のモジュールのソース・ビルドの設定を直していれば `stale` |
+| `commands` | 確かめるためのコマンドと、DB に触るか（`none` / `reads` / `writes`。隣のモジュールの `migrate` が流れるなら `writes`） |
+| `unresolvedDependencies` | 解決できなかった依存 |
 | `app` | 起動の様子（`not_started` / `building` / `build_failed` / `start_failed` / `running` / `stopped`）。`running` のときだけ、ルート・属性・フィルタが入ります |
 
 - 分からないものは `status`（`not_available` / `not_run` / `not_started` など）で書きます。隣のモジュールとして jimble を取り込んでいるときは、`conf` は `not_available` です

@@ -206,6 +206,22 @@ class InternalFailureTest {
 	}
 
 	@Test
+	@DisplayName("入れ子を JSON の文字で送られても、読めない値は 422（クライアントが 500 を起こせない）")
+	void unreadableInJsonText () {
+
+		Data object = new ValidationRules()
+			.put(new ValidationRule().custom((db, req, insert, value) -> req.getData("profile").getInt("age") > 0))
+			.errors(null, new Data().putData("profile", "{\"age\":\"abc\"}"));
+		assertTrue(object.containsKey("profile.age"), object::toString);
+
+		Data list = new ValidationRules()
+			.put(new ValidationRule().custom((db, req, insert, value) -> req.getDataList("items").get(1).getInt("n") > 0))
+			.errors(null, new Data().putData("items", "[{\"n\":1},{\"n\":\"x\"}]"));
+		assertTrue(list.containsKey("items[1].n"), list::toString);
+
+	}
+
+	@Test
 	@DisplayName("DB の行などを読めなかった DataConversionException は、同じキー・同じ文字でも内部の失敗")
 	void unreadableOtherValue () {
 

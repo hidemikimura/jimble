@@ -397,13 +397,28 @@ class McpValidationTest {
 		assertEquals(1, logged("title: min / max"));
 		assertEquals(1, logged("パスの {id}"));
 
-		// 登録では動かさない
+		// 宣言を見るだけで、動かさない
 		assertEquals(0, EFFECTS.get());
 
 	}
 
 	@Test
-	@DisplayName("登録の時点で作れないツールは WARN だけで登録できる")
+	@DisplayName("登録ではツールを作らない（DB などの用意より先に登録できる）。宣言を見るのは1度だけで、作れなくても落とさない")
+	void registrationDoesNotCreate () {
+
+		int[] created = {0};
+		McpRegistry registry = new McpRegistry();
+		registry.tool("lazy", () -> { created[0]++; throw new ExceptionInInitializerError("x"); });
+
+		assertEquals(0, created[0]);
+		assertEquals(Map.of(), registry.schemaProblems());
+		registry.checkSchemas();
+		assertEquals(1, created[0]);
+
+	}
+
+	@Test
+	@DisplayName("作れないツールは WARN だけで登録できる")
 	void supplierFailsAtRegistration () {
 
 		McpRegistry registry = new McpRegistry();

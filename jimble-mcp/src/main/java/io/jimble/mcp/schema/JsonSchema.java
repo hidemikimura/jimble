@@ -467,7 +467,7 @@ public final class JsonSchema {
 	 *
 	 * <p>
 	 * たとえば文字列に付けた {@link #max(Number)} は、JSON Schema では<b>何も確かめない</b>（長さの上限ではない）。
-	 * ツールを登録したときに WARN で出る（{@code mcp.strict_schema = true} なら登録で止まる）。
+	 * 最初に一覧か呼び出しが来たときに WARN で出る（{@code mcp.strict_schema = true} なら登録で止まる）。
 	 * </p>
 	 *
 	 * @return	位置と内容。無ければ空
