@@ -15,6 +15,7 @@ import io.jimble.db.sql.query.where.IWhere;
 import io.jimble.util.log.Log;
 
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -248,6 +249,8 @@ public class Table implements ITable, IFrom {
 					data.put(column.name(), 0L);
 				} else if (double.class.equals(column.clazz())) {
 					data.put(column.name(), 0D);
+				} else if (BigDecimal.class.equals(column.clazz())) {
+					data.put(column.name(), BigDecimal.ZERO);
 				} else if (Date.class.equals(column.clazz())) {
 					data.put(column.name(), new Date());
 				}

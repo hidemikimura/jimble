@@ -1,0 +1,89 @@
+/*
+ * このファイルは jimble が作りました（codegen）。手で直さないでください。
+ * 直しても次の codegen で消えます。
+ */
+
+package gen.jimble_test.table.gen_exact;
+
+import gen.jimble_test.JimbleTestSchema;
+import io.jimble.db.sql.definition.column.Column;
+import io.jimble.util.data.definition.ISchema;
+import io.jimble.db.sql.definition.table.Table;
+
+import java.util.List;
+
+/**
+ * gen_exact
+ */
+public class GenExact extends Table {
+
+	/* id */
+	public static final Column id = new Column(instance(), "id", long.class, false, null, true);
+
+	/* 価格 */
+	public static final Column price = new Column(instance(), "price", double.class, false, null, false);
+
+	/* discount */
+	public static final Column discount = new Column(instance(), "discount", double.class, false, -1.50D, false);
+
+	/* rate */
+	public static final Column rate = new Column(instance(), "rate", double.class, true, null, false);
+
+	/* big */
+	public static final Column big = new Column(instance(), "big", double.class, true, 12345678901234567890D, false);
+
+	/* qty */
+	public static final Column qty = new Column(instance(), "qty", int.class, true, null, false);
+
+	/* qty_default */
+	public static final Column qty_default = new Column(instance(), "qty_default", int.class, true, 5, false);
+
+	/* size_n */
+	public static final Column size_n = new Column(instance(), "size_n", long.class, true, null, false);
+
+	/* ratio */
+	public static final Column ratio = new Column(instance(), "ratio", double.class, true, null, false);
+
+	/* is_on */
+	public static final Column is_on = new Column(instance(), "is_on", boolean.class, true, null, false);
+
+	/* count_n */
+	public static final Column count_n = new Column(instance(), "count_n", int.class, false, 0, false);
+
+	/* title */
+	public static final Column title = new Column(instance(), "title", java.lang.String.class, true, null, false);
+
+	/* free */
+	public static final Column free = new Column(instance(), "free", double.class, true, null, false);
+
+	/* computed */
+	public static final Column computed = new Column(instance(), "computed", double.class, true, 0D, false);
+
+
+	/* 列一覧（生成時に確定。実行時のリフレクションはしない） */
+	private static final List<Column> COLUMNS = List.of(id, price, discount, rate, big, qty, qty_default, size_n, ratio, is_on, count_n, title, free, computed);
+
+	/* 一意キー（生成時に確定。要件 F-D-28） */
+	private static final List<List<Column>> UNIQUE_KEYS = List.of();
+
+	/**
+	 * {@inheritDoc}
+	 */
+	@Override
+	protected List<Column> declareColumns () { return COLUMNS; }
+
+	/**
+	 * {@inheritDoc}
+	 */
+	@Override
+	protected List<List<Column>> declareUniqueKeys () { return UNIQUE_KEYS; }
+
+	public static List<Column> columns () { return COLUMNS; }
+
+	public static List<List<Column>> uniqueKeys () { return UNIQUE_KEYS; }
+
+	public GenExact (ISchema schema, String name) { super(schema, name); }
+
+	public static GenExact instance () { return new GenExact(new JimbleTestSchema(), "gen_exact"); }
+
+}

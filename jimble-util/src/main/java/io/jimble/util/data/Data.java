@@ -1340,9 +1340,29 @@ public class Data extends LinkedHashMap<String, Object> {
 	 */
 	public BigDecimal getBigDecimal (String key) {
 
+		BigDecimal res = getBigDecimalObject(key);
+		return res == null ? BigDecimal.ZERO : res;
+
+	}
+
+	/**
+	 * BigDecimal型で値を取得する（無ければ null）
+	 *
+	 * <p>
+	 * {@link #getBigDecimal(String)} は無いときに 0 を返すので、本当の 0 と見分けられない。
+	 * キーが無いのか、値が null なのかは {@link #containsKey(Object)} で見分ける。
+	 * </p>
+	 *
+	 * @param key キー
+	 * @return 値（キーが無い・null・空文字なら null）
+	 * @throws DataConversionException	あるのに BigDecimal として読めない
+	 * @since 3.6.0
+	 */
+	public BigDecimal getBigDecimalObject (String key) {
+
 		Object value = presentValue(key);
 		if (value == null) {
-			return BigDecimal.ZERO;
+			return null;
 		}
 		if (value instanceof BigDecimal decimal) {
 			return decimal;
@@ -1364,6 +1384,20 @@ public class Data extends LinkedHashMap<String, Object> {
 	public BigDecimal getBigDecimal (IColumn column) {
 
 		return getTableData(column).getBigDecimal(column.name());
+
+	}
+
+	/**
+	 * BigDecimal型で値を取得する（無ければ null）
+	 *
+	 * @param column	列
+	 * @return 値（列が無い・null・空文字なら null）
+	 * @throws DataConversionException	あるのに BigDecimal として読めない
+	 * @since 3.6.0
+	 */
+	public BigDecimal getBigDecimalObject (IColumn column) {
+
+		return getTableData(column).getBigDecimalObject(column.name());
 
 	}
 

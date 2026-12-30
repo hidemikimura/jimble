@@ -80,10 +80,11 @@ interface TableMetaReader {
 	/**
 	 * 列の Java の型
 	 *
-	 * @param baseType	{@link #columns} の {@code base_type}
+	 * @param baseType		{@link #columns} の {@code base_type}
+	 * @param exactTypes	正確な小数（{@code decimal} / {@code numeric}）を {@code BigDecimal} にする場合 = true
 	 * @return	Java の型（対応の無い型は {@code String}）
 	 */
-	Class<?> typeClass (String baseType);
+	Class<?> typeClass (String baseType, boolean exactTypes);
 
 	/**
 	 * インデックス一覧（1行1列。{@code seq} の順）

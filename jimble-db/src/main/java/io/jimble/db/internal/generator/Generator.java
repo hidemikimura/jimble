@@ -17,6 +17,7 @@ import io.jimble.db.sql.SQL;
 import io.jimble.util.log.Log;
 
 import java.io.File;
+import java.math.BigDecimal;
 import java.util.*;
 
 /**
@@ -134,6 +135,8 @@ public class Generator {
 	public static void generate (File outputDir, String packageName) {
 
 		outputDir.mkdirs();
+
+		Log.info("codegen: %s = %s".formatted(GeneratorConf.KEY_EXACT_TYPES, GeneratorConf.exactTypes()));
 
 		for (Map.Entry<String, List<DBSource>> group : CodegenGroups.of(DBUtil.getDataSourceList()).entrySet()) {
 
@@ -335,6 +338,11 @@ public class Generator {
 
 			textOutput.writeLine("/**");
 			textOutput.writeLine(" * %s".formatted(schemeName));
+			if (GeneratorConf.exactTypes()) {
+				// どちらの方式で作ったかを、生成物から見分けられるようにする（既定の生成物には何も足さない）
+				textOutput.writeLine(" *");
+				textOutput.writeLine(" * <p>%s = true（decimal / numeric は BigDecimal、null を許す数値と真偽は boxed 型）</p>".formatted(GeneratorConf.KEY_EXACT_TYPES));
+			}
 			textOutput.writeLine(" */");
 			textOutput.writeLine("public class %s extends %s {".formatted(schemeClassName, schemeBaseClassName(schemeClassName)));
 			textOutput.writeLine("");
@@ -497,7 +505,7 @@ public class Generator {
 			textOutput.writeLine("}");
 
 		} catch (Exception ex) {
-			Log.error(ex);
+			throw new GeneratorException("スキーマクラスを出力できませんでした: " + sourceFile, ex);
 		}
 
 	}
@@ -804,22 +812,19 @@ public class Generator {
 				textOutput.writeLine("\t * ");
 				textOutput.writeLine("\t * @return %s".formatted(columnInfo.name));
 				textOutput.writeLine("\t */");
-				textOutput.writeLine("\tpublic %s %s () {".formatted(columnInfo.typeClass.getTypeName(), columnInfo.nameLowerCamel()));
-				textOutput.writeLine("\t\treturn get%s(%s.%s);".formatted(columnInfo.typeClassNameUpperCamel(), tableInfo.className, columnInfo.name));
+				textOutput.writeLine("\tpublic %s %s () {".formatted(columnInfo.accessorTypeName(), columnInfo.nameLowerCamel()));
+				textOutput.writeLine("\t\treturn %s(%s.%s);".formatted(columnInfo.dataGetterName(), tableInfo.className, columnInfo.name));
 				textOutput.writeLine("\t}");
 
-				textOutput.writeLine("");
-				textOutput.writeLine("\t/**");
-				textOutput.writeLine("\t * set %s".formatted(columnInfo.name));
-				textOutput.writeLine("\t * ");
-				textOutput.writeLine("\t * @return Data");
-				textOutput.writeLine("\t */");
-				// (T) this は必ず安全（自己型パラメータ）。利用側のビルドに警告を出さない
-				textOutput.writeLine("\t@SuppressWarnings(\"unchecked\")");
-				textOutput.writeLine("\tpublic T %s (%s %s) {".formatted(columnInfo.nameLowerCamel(), columnInfo.typeClass.getTypeName(), columnInfo.name));
-				textOutput.writeLine("\t\tputData(%s.%s, %s);".formatted(tableInfo.className, columnInfo.name, columnInfo.name));
-				textOutput.writeLine("\t\treturn (T) this;");
-				textOutput.writeLine("\t}");
+				outputSetter(textOutput, tableInfo, columnInfo, columnInfo.accessorTypeName());
+
+				/*
+				 * null を渡せる型（Long など）だけにすると、count(5) のような int の値が渡せなくなる
+				 * （int は Long にならない）。もとの型でも書けるようにしておく
+				 */
+				if (columnInfo.isNullableAccessor() && columnInfo.typeClass.isPrimitive()) {
+					outputSetter(textOutput, tableInfo, columnInfo, columnInfo.typeClass.getTypeName());
+				}
 
 				textOutput.writeLine("");
 				textOutput.writeLine("\t/**");
@@ -867,6 +872,32 @@ public class Generator {
 
 	}
 
+	/**
+	 * 列に値を入れるメソッドを書く
+	 *
+	 * @param textOutput	出力先
+	 * @param tableInfo		テーブル情報
+	 * @param columnInfo	列情報
+	 * @param typeName		引数の型
+	 * @throws Exception	書けなかった場合
+	 */
+	private static void outputSetter (TextOutput textOutput, TableInfo tableInfo, ColumnInfo columnInfo, String typeName) throws Exception {
+
+		textOutput.writeLine("");
+		textOutput.writeLine("\t/**");
+		textOutput.writeLine("\t * set %s".formatted(columnInfo.name));
+		textOutput.writeLine("\t * ");
+		textOutput.writeLine("\t * @return Data");
+		textOutput.writeLine("\t */");
+		// (T) this は必ず安全（自己型パラメータ）。利用側のビルドに警告を出さない
+		textOutput.writeLine("\t@SuppressWarnings(\"unchecked\")");
+		textOutput.writeLine("\tpublic T %s (%s %s) {".formatted(columnInfo.nameLowerCamel(), typeName, columnInfo.name));
+		textOutput.writeLine("\t\tputData(%s.%s, %s);".formatted(tableInfo.className, columnInfo.name, columnInfo.name));
+		textOutput.writeLine("\t\treturn (T) this;");
+		textOutput.writeLine("\t}");
+
+	}
+
 	// endregion
 
 
@@ -882,6 +913,7 @@ public class Generator {
 
 		List<TableInfo> tableInfoList = new ArrayList<>();
 		Set<String> excludes = GeneratorConf.excludeTables();
+		boolean exactTypes = GeneratorConf.exactTypes();
 
 		try (
 			DB db = DBUtil.getDB(dbSource)
@@ -928,7 +960,8 @@ public class Generator {
 					columnInfo.name = column.getString("name");
 					columnInfo.type = column.getString("type");
 					columnInfo.extra = column.getString("extra");
-					columnInfo.typeClass = reader.typeClass(column.getString("base_type"));
+					columnInfo.typeClass = reader.typeClass(column.getString("base_type"), exactTypes);
+					columnInfo.exactTypes = exactTypes;
 					columnInfo.nullable = column.getBoolean("nullable");
 					columnInfo.primaryKey = column.getBoolean("primary_key");
 					columnInfo.comment = column.getStringOptional("comment");
@@ -1045,6 +1078,20 @@ public class Generator {
 
 		if (columnInfo.defaultValue == null) {
 			return "null";
+		}
+
+		/*
+		 * 正確な型では、数として書けない既定値（関数など）を 0 と書かない。
+		 * 0 は「0 が入る」、null は「DB が決める」で、意味が違う（D-318）
+		 */
+		if (columnInfo.isNullableAccessor() && !boolean.class.equals(columnInfo.typeClass) && !isNumber(columnInfo.defaultValueString)) {
+			return "null";
+		}
+
+		if (BigDecimal.class.equals(columnInfo.typeClass)) {
+			// 文字から作る（double を通すと桁が落ちる）
+			return isNumber(columnInfo.defaultValueString)
+				? "new java.math.BigDecimal(\"%s\")".formatted(columnInfo.defaultValueString) : "null";
 		}
 
 		if (String.class.equals(columnInfo.typeClass)) {

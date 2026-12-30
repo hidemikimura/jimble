@@ -16,6 +16,8 @@ import java.util.Set;
  *   package = "db"
  *   # 生成対象から外すテーブル（jimble の管理テーブルは指定しなくても外れる）
  *   exclude_tables = ["legacy_import"]
+ *   # decimal / numeric を BigDecimal に、null を許す数値と真偽を boxed 型にする（既定 false）
+ *   exact_types = true
  * }
  * </pre>
  */
@@ -26,6 +28,13 @@ public final class GeneratorConf {
 
 	/** 設定キー：生成対象から外すテーブル */
 	public static final String KEY_EXCLUDE_TABLES = "codegen.exclude_tables";
+
+	/**
+	 * 設定キー：正確な型で生成する（D-318）
+	 *
+	 * @since 3.6.0
+	 */
+	public static final String KEY_EXACT_TYPES = "codegen.exact_types";
 
 	/** 既定の生成先パッケージ */
 	public static final String DEFAULT_PACKAGE = "db";
@@ -42,6 +51,24 @@ public final class GeneratorConf {
 		String value = Conf.conf().getString(KEY_PACKAGE, DEFAULT_PACKAGE);
 
 		return value == null || value.isEmpty() ? DEFAULT_PACKAGE : value;
+
+	}
+
+	/**
+	 * 正確な型で生成するか（D-318）
+	 *
+	 * <p>
+	 * true なら {@code decimal} / {@code numeric} を {@code BigDecimal} にし、
+	 * null を許す数値と真偽のアクセサを {@code Integer} / {@code Long} / {@code Double} / {@code Boolean} にする
+	 * （SQL の NULL は null で返る）。既定は false で、3.5 までと同じものを作る。
+	 * </p>
+	 *
+	 * @return	正確な型で生成する場合 = true
+	 * @since 3.6.0
+	 */
+	public static boolean exactTypes () {
+
+		return Conf.conf().getBoolean(KEY_EXACT_TYPES, false);
 
 	}
 

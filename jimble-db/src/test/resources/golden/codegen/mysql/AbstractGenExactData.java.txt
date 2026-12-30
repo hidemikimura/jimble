@@ -1,0 +1,391 @@
+/*
+ * このファイルは jimble が作りました（codegen）。手で直さないでください。
+ * 直しても次の codegen で消えます。
+ */
+
+package gen.jimble_test.table_data.gen_exact;
+
+import gen.jimble_test.table.gen_exact.GenExact;
+import io.jimble.db.generator.data.AbstractTableData;
+import io.jimble.util.data.Data;
+import io.jimble.db.sql.InsertBuilder;
+import io.jimble.db.sql.UpdateBuilder;
+import io.jimble.db.sql.definition.column.Column;
+
+/**
+ * gen_exact
+ */
+public abstract class AbstractGenExactData<T extends AbstractGenExactData<?>> extends AbstractTableData {
+
+	/**
+	 * get id
+	 * 
+	 * @return id
+	 */
+	public long id () {
+		return getLong(GenExact.id);
+	}
+
+	/**
+	 * set id
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T id (long id) {
+		putData(GenExact.id, id);
+		return (T) this;
+	}
+
+	/**
+	 * contains id
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsId () {
+		return containsKey(GenExact.id);
+	}
+
+	/**
+	 * get price
+	 * 
+	 * @return price
+	 */
+	public double price () {
+		return getDouble(GenExact.price);
+	}
+
+	/**
+	 * set price
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T price (double price) {
+		putData(GenExact.price, price);
+		return (T) this;
+	}
+
+	/**
+	 * contains price
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsPrice () {
+		return containsKey(GenExact.price);
+	}
+
+	/**
+	 * get discount
+	 * 
+	 * @return discount
+	 */
+	public double discount () {
+		return getDouble(GenExact.discount);
+	}
+
+	/**
+	 * set discount
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T discount (double discount) {
+		putData(GenExact.discount, discount);
+		return (T) this;
+	}
+
+	/**
+	 * contains discount
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsDiscount () {
+		return containsKey(GenExact.discount);
+	}
+
+	/**
+	 * get rate
+	 * 
+	 * @return rate
+	 */
+	public double rate () {
+		return getDouble(GenExact.rate);
+	}
+
+	/**
+	 * set rate
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T rate (double rate) {
+		putData(GenExact.rate, rate);
+		return (T) this;
+	}
+
+	/**
+	 * contains rate
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsRate () {
+		return containsKey(GenExact.rate);
+	}
+
+	/**
+	 * get big
+	 * 
+	 * @return big
+	 */
+	public double big () {
+		return getDouble(GenExact.big);
+	}
+
+	/**
+	 * set big
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T big (double big) {
+		putData(GenExact.big, big);
+		return (T) this;
+	}
+
+	/**
+	 * contains big
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsBig () {
+		return containsKey(GenExact.big);
+	}
+
+	/**
+	 * get qty
+	 * 
+	 * @return qty
+	 */
+	public int qty () {
+		return getInt(GenExact.qty);
+	}
+
+	/**
+	 * set qty
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T qty (int qty) {
+		putData(GenExact.qty, qty);
+		return (T) this;
+	}
+
+	/**
+	 * contains qty
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsQty () {
+		return containsKey(GenExact.qty);
+	}
+
+	/**
+	 * get qty_default
+	 * 
+	 * @return qty_default
+	 */
+	public int qtyDefault () {
+		return getInt(GenExact.qty_default);
+	}
+
+	/**
+	 * set qty_default
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T qtyDefault (int qty_default) {
+		putData(GenExact.qty_default, qty_default);
+		return (T) this;
+	}
+
+	/**
+	 * contains qty_default
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsQtyDefault () {
+		return containsKey(GenExact.qty_default);
+	}
+
+	/**
+	 * get size_n
+	 * 
+	 * @return size_n
+	 */
+	public long sizeN () {
+		return getLong(GenExact.size_n);
+	}
+
+	/**
+	 * set size_n
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T sizeN (long size_n) {
+		putData(GenExact.size_n, size_n);
+		return (T) this;
+	}
+
+	/**
+	 * contains size_n
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsSizeN () {
+		return containsKey(GenExact.size_n);
+	}
+
+	/**
+	 * get ratio
+	 * 
+	 * @return ratio
+	 */
+	public double ratio () {
+		return getDouble(GenExact.ratio);
+	}
+
+	/**
+	 * set ratio
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T ratio (double ratio) {
+		putData(GenExact.ratio, ratio);
+		return (T) this;
+	}
+
+	/**
+	 * contains ratio
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsRatio () {
+		return containsKey(GenExact.ratio);
+	}
+
+	/**
+	 * get is_on
+	 * 
+	 * @return is_on
+	 */
+	public boolean isOn () {
+		return getBoolean(GenExact.is_on);
+	}
+
+	/**
+	 * set is_on
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T isOn (boolean is_on) {
+		putData(GenExact.is_on, is_on);
+		return (T) this;
+	}
+
+	/**
+	 * contains is_on
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsIsOn () {
+		return containsKey(GenExact.is_on);
+	}
+
+	/**
+	 * get count_n
+	 * 
+	 * @return count_n
+	 */
+	public int countN () {
+		return getInt(GenExact.count_n);
+	}
+
+	/**
+	 * set count_n
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T countN (int count_n) {
+		putData(GenExact.count_n, count_n);
+		return (T) this;
+	}
+
+	/**
+	 * contains count_n
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsCountN () {
+		return containsKey(GenExact.count_n);
+	}
+
+	/**
+	 * get title
+	 * 
+	 * @return title
+	 */
+	public java.lang.String title () {
+		return getString(GenExact.title);
+	}
+
+	/**
+	 * set title
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T title (java.lang.String title) {
+		putData(GenExact.title, title);
+		return (T) this;
+	}
+
+	/**
+	 * contains title
+	 * 
+	 * @return boolean
+	 */
+	public boolean containsTitle () {
+		return containsKey(GenExact.title);
+	}
+
+
+	/**
+	 * set insert sql data
+	 * 
+	 * @param builder InsertBuilder
+	 * @param req request
+	 * @param excludeColumns exclude columns
+	 */
+	public static void setInsertSqlData (InsertBuilder builder, Data req, Column...excludeColumns) {
+		setInsertData(builder, GenExact.instance(), req, excludeColumns);
+	}
+
+	/**
+	 * set update sql data
+	 * 
+	 * @param builder UpdateBuilder
+	 * @param req request
+	 * @param excludeColumns exclude columns
+	 */
+	public static void setUpdateSqlData (UpdateBuilder builder, Data req, Column...excludeColumns) {
+		setUpdateData(builder, GenExact.instance(), req, excludeColumns);
+	}
+
+}

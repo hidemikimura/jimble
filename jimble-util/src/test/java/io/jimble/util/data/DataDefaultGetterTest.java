@@ -3,7 +3,10 @@ package io.jimble.util.data;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -98,6 +101,25 @@ class DataDefaultGetterTest {
 		d.getString("x", "def");
 		d.getInt("y", 1);
 		assertTrue(d.isEmpty(), d.keySet().toString());
+
+	}
+
+	@Test
+	@DisplayName("D-318 getBigDecimalObject は、無い・null・空文字なら null（本当の 0 と見分けられる）で、桁とスケールを変えない")
+	void bigDecimalObject () {
+
+		Data d = data();
+		d.put("zero", new BigDecimal("0.00"));
+		d.put("text", "9007199254740993.00");
+
+		for (String key : new String[] {"missing", "nul", "empty", "blank"}) {
+			assertNull(d.getBigDecimalObject(key), key);
+			assertEquals(BigDecimal.ZERO, d.getBigDecimal(key), key);
+		}
+		assertEquals(new BigDecimal("0.00"), d.getBigDecimalObject("zero"));
+		assertEquals(new BigDecimal("9007199254740993.00"), d.getBigDecimalObject("text"));
+		assertThrows(DataConversionException.class, () -> d.getBigDecimalObject("abc"));
+		assertThrows(DataConversionException.class, () -> d.getBigDecimalObject("nan"));
 
 	}
 

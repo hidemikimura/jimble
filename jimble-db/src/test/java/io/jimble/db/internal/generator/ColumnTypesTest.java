@@ -2,10 +2,12 @@ package io.jimble.db.internal.generator;
 
 import io.jimble.util.data.Data;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,6 +47,22 @@ class ColumnTypesTest {
 	void mySql (String type, String expected) {
 
 		assertEquals(javaType(expected), ColumnTypes.mySql(type));
+
+	}
+
+	@Test
+	@DisplayName("D-318 正確な型では decimal / numeric だけが BigDecimal になり、ほかは変わらない")
+	void exactTypes () {
+
+		assertEquals(BigDecimal.class, ColumnTypes.mySql("decimal(10,2) unsigned", true));
+		assertEquals(BigDecimal.class, ColumnTypes.postgreSql("numeric(10,2)", true));
+		assertEquals(BigDecimal.class, ColumnTypes.postgreSql("numeric", true));
+
+		assertEquals(double.class, ColumnTypes.mySql("double", true));
+		assertEquals(double.class, ColumnTypes.postgreSql("real", true));
+		assertEquals(int.class, ColumnTypes.mySql("int(10) unsigned", true));
+		assertEquals(String.class, ColumnTypes.postgreSql("numeric[]", true));
+		assertEquals(double.class, ColumnTypes.mySql("decimal(10,2)", false));
 
 	}
 

@@ -2,6 +2,7 @@ package io.jimble.db.internal.generator;
 
 import io.jimble.util.data.Data;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
@@ -68,6 +69,12 @@ final class ColumnTypes {
 		, Map.entry("jsonb", Data.class)
 	);
 
+	/** MySQL / MariaDB の正確な小数 */
+	private static final String MYSQL_DECIMAL = "decimal";
+
+	/** PostgreSQL の正確な小数 */
+	private static final String POSTGRESQL_DECIMAL = "numeric";
+
 	private ColumnTypes () {}
 
 	/**
@@ -78,8 +85,25 @@ final class ColumnTypes {
 	 */
 	static Class<?> mySql (String type) {
 
+		return mySql(type, false);
+
+	}
+
+	/**
+	 * MySQL / MariaDB の型から決める（正確な小数の扱いを選ぶ。D-318）
+	 *
+	 * @param type			型（{@code decimal(10,2) unsigned} など）
+	 * @param exactTypes	{@code decimal} を {@link BigDecimal} にする場合 = true（{@code codegen.exact_types}）
+	 * @return	Java の型
+	 */
+	static Class<?> mySql (String type, boolean exactTypes) {
+
 		// 型名は必ず 1 語なので、そのうしろ（桁数・enum の値・unsigned・zerofill）は全部飾り
 		String name = MYSQL_NAME_END.split(type.trim(), 2)[0].toLowerCase(Locale.ROOT);
+
+		if (exactTypes && MYSQL_DECIMAL.equals(name)) {
+			return BigDecimal.class;
+		}
 
 		return MYSQL.getOrDefault(name, String.class);
 
@@ -99,7 +123,24 @@ final class ColumnTypes {
 	 */
 	static Class<?> postgreSql (String type) {
 
+		return postgreSql(type, false);
+
+	}
+
+	/**
+	 * PostgreSQL の型から決める（正確な小数の扱いを選ぶ。D-318）
+	 *
+	 * @param type			型（ドメインは元の型まで辿ったもの）
+	 * @param exactTypes	{@code numeric} を {@link BigDecimal} にする場合 = true（{@code codegen.exact_types}）
+	 * @return	Java の型
+	 */
+	static Class<?> postgreSql (String type, boolean exactTypes) {
+
 		String name = PRECISION.matcher(type).replaceAll("").trim();
+
+		if (exactTypes && POSTGRESQL_DECIMAL.equals(name)) {
+			return BigDecimal.class;
+		}
 
 		return POSTGRESQL.getOrDefault(name, String.class);
 
