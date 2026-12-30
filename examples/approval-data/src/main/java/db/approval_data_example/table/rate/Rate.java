@@ -24,7 +24,7 @@ public class Rate extends Table {
 	public static final Column code = new Column(instance(), "code", java.lang.String.class, false, null, false);
 
 	/* value */
-	public static final Column value = new Column(instance(), "value", long.class, false, null, false);
+	public static final Column value = new Column(instance(), "value", java.math.BigDecimal.class, false, null, false);
 
 	/* updated_at */
 	public static final Column updated_at = new Column(instance(), "updated_at", java.util.Date.class, false, null, false);

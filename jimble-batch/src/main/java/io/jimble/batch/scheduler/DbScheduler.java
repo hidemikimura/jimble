@@ -380,7 +380,19 @@ public final class DbScheduler implements CancelOrderNotify {
 			executeThreads.waitThread();
 		}
 
-		SchedulerControl.clearHeartbeat(schedulerId);
+		/*
+		 * waitThread は割り込みの印を残して戻る（3.6.0）。印があると DB の接続を借りられず、
+		 * ハートビートが消えないまま「動いている」と見え続けるので、消し終えてから戻す
+		 */
+		boolean interrupted = Thread.interrupted();
+
+		try {
+			SchedulerControl.clearHeartbeat(schedulerId);
+		} finally {
+			if (interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		}
 
 		CURRENT.compareAndSet(this, null);
 
@@ -440,15 +452,39 @@ public final class DbScheduler implements CancelOrderNotify {
 
 		VirtualThreadManager manager = new VirtualThreadManager();
 
-		manager.execute(() -> SchedulerQueue.queue().start(this));
+		runLogged(manager, "MQ", () -> SchedulerQueue.queue().start(this));
 
 		if (extraQueues != null) {
 			for (MqQueue queue : extraQueues) {
-				manager.execute(() -> queue.start(this));
+				runLogged(manager, "MQ(%s)".formatted(queue.queueName()), () -> queue.start(this));
 			}
 		}
 
 		return manager;
+
+	}
+
+	/**
+	 * 裏で走らせ、投げた例外をログに出す（D-317）
+	 *
+	 * <p>
+	 * <b>スケジューラは走らせたものの結果を待たない</b>ので、投げた例外は標準エラーに出るだけで、
+	 * ログを集めているところからは見えなかった（キューが回り始めなかった、マスタを読めなかった、など）。
+	 * </p>
+	 *
+	 * @param manager	スレッド管理
+	 * @param name		何を走らせたか
+	 * @param body		処理
+	 */
+	private static void runLogged (VirtualThreadManager manager, String name, Runnable body) {
+
+		manager.execute(() -> {
+			try {
+				body.run();
+			} catch (RuntimeException | Error ex) {
+				Log.error(ex, "スケジューラが走らせた処理が失敗しました: %s".formatted(name));
+			}
+		});
 
 	}
 
@@ -585,7 +621,7 @@ public final class DbScheduler implements CancelOrderNotify {
 
 			long fireAt = next.toEpochSecond();
 
-			executeThreads().execute(() -> {
+			runLogged(executeThreads(), batch.className(), () -> {
 
 				/*
 				 * <b>この台に登録されていなければ、回を取りにいかない</b>（D-302）。
@@ -805,7 +841,7 @@ public final class DbScheduler implements CancelOrderNotify {
 			return false;
 		}
 
-		executeThreads().execute(() -> execute(className, null, true, null));
+		runLogged(executeThreads(), className, () -> execute(className, null, true, null));
 
 		return true;
 
@@ -843,9 +879,9 @@ public final class DbScheduler implements CancelOrderNotify {
 		 * 移送元は履歴の行から "args" 列を読もうとしていたが、そんな列は無い。
 		 * いつも空の引数でやり直していた。
 		 */
-		Data executeInfo = history.getDataOptional("execute_info");
+		Data executeInfo = history.findData("execute_info").orElseGet(Data::new);
 
-		executeThreads().execute(() -> execute(className, null, true, executeInfo));
+		runLogged(executeThreads(), className, () -> execute(className, null, true, executeInfo));
 
 		return true;
 
@@ -878,8 +914,8 @@ public final class DbScheduler implements CancelOrderNotify {
 		args.forceExecute(force);
 
 		if (executeInfo != null) {
-			args.cliArgs(executeInfo.getDataOptional("args"));
-			Data settings = executeInfo.getDataOptional("settings");
+			args.cliArgs(executeInfo.findData("args").orElseGet(Data::new));
+			Data settings = executeInfo.findData("settings").orElseGet(Data::new);
 			args.settings(settings.isEmpty() ? null : settings);
 		}
 

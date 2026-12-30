@@ -132,7 +132,7 @@ Key '/' may not be followed by token: '*'
 ## Every key
 
 **Everything jimble reads is here.** A key that is not in this list is a key jimble does
-not read — a typo is silently ignored. The values shown are the **defaults**, so leave out
+not read — a mistake is [reported at startup](#catching-mistakes-at-startup). The values shown are the **defaults**, so leave out
 anything you are not changing.
 
 > [!NOTE]
@@ -156,6 +156,8 @@ server {
 	idle_timeout         = 60s      # how long a connection doing nothing is kept
 	compression          = true     # gzip text responses (1KB and up)
 	trust_proxy          = false    # false until it sits behind a load balancer (see below)
+	trusted_proxies      = []       # proxies to trust (IP / CIDR). Write it when there are two or more hops
+	client_ip_header     = ""       # header that carries the client IP (e.g. CF-Connecting-IP)
 	access_log           = true     # turning it off is faster, and leaves no trace
 	bot_access_log       = true     # keep bot access logs separate
 	access_log_mask      = []       # extra query names whose values the access log hides (token etc. are hidden anyway)
@@ -170,6 +172,10 @@ server {
 
 metrics {
 	enabled = true                  # whether to record metrics
+}
+
+validation {
+	internal_error = "throw"        # a validator itself failed: throw = 500 / invalid = 422 (as up to 3.5)
 }
 
 router {
@@ -220,7 +226,7 @@ assets {
 
 template {
 	package      = "gg.jte.generated.precompiled"   # output of precompilation
-	content_type = "text/html; charset=utf-8"
+	content_type = "Html"                           # Html | Plain (how jte escapes; not the Content-Type of the response)
 	json_fallback = false   # when a view() page is asked for Accept: application/json, return the template's data as JSON
 }
 
@@ -332,7 +338,7 @@ hash {
 
 rate_limit {
 	enabled = true
-	store   = "db"     # db | memory | redis
+	store   = "memory" # memory | redis | db
 }
 
 altcha {
@@ -461,7 +467,7 @@ db {
 }
 
 db_sticky {
-	use = false   # after a write, send reads in the same request to the write side
+	use = true    # after a write, send reads in the same request to the write side
 }
 
 log {
@@ -485,6 +491,7 @@ migration {
 codegen {
 	package        = "db"   # package the generated code goes in
 	exclude_tables = []     # tables left out of code generation
+	exact_types    = false  # BigDecimal for decimals, boxed types for nullable numbers and booleans (since 3.6.0)
 }
 
 mq {
@@ -533,7 +540,7 @@ batch {
 
 batch_manager {
 	enabled  = false                    # an empty user or password means no screen at all
-	path     = "/batch-manager"
+	path     = "/jimble/batch/manager"
 	realm    = "jimble batch manager"
 	username = ${?BATCH_MANAGER_USER}
 	password = ${?BATCH_MANAGER_PASSWORD}
@@ -558,14 +565,68 @@ mcp {
 	instructions    = ""          # instructions for the model (returned by server/discover)
 	page_size       = 100         # rows per page in listings
 	allowed_origins = []          # allowed origins
+	validate_input  = true        # check arguments against inputSchema before the tool runs
+	validate_output = warn        # check results against outputSchema (off / warn / error; unset: warn locally, off elsewhere)
+	strict_schema   = false       # fail registration when a declared condition has no effect (false: WARN only)
 }
 
 jimble {
+	conf_check           = "warn"   # on a mistake in the configuration: warn | error (stops startup) | off (since 3.6.0)
+	app_keys             = []       # keys of your app (["shop"] etc.). Once written, undeclared top-level keys are mistakes too. When absent, only near-misses are reported (since 3.6.0)
 	io.buffer_size       = 64KiB    # chunk size when sending files and streams / cap for buffering JSON
 	read_only_container  = false    # running in a container you cannot write to
 
 	# server.port also takes -Djimble.server.port=8080 (the system property wins)
 }
+```
+
+## Catching mistakes at startup
+
+**Unknown keys, wrong types and missing units are reported at startup, with the place and the fix** (since 3.6.0).
+Until then, `server.prt = 12345` was silently ignored and the server ran on the default port 9000.
+
+```
+設定を確かめてください（1 件）:
+  - server.prt: 知らないキーです（書いても効きません）。port ではありませんか（application.conf:3）。綴りを直すか、使っていなければ消してください
+```
+
+| `jimble.conf_check` | |
+| --- | --- |
+| `warn` (default) | Logs a WARN and carries on. Upgrading never stops an app |
+| `error` | Throws, listing every mistake at once. **New projects use this** |
+| `off` | Does not check |
+
+`JimbleServer.start` checks the web, DB and common keys by itself. **If you use batches, MQ or MCP, pass their schemas yourself**
+(the classpath is never scanned). Put it at the top of `Bootstrap`, so it runs before the database connection.
+
+```java
+ConfCheck.enforce(WebConfSchema.schema(), BatchConfSchema.schema(), MqConfSchema.schema());
+```
+
+| Schema | Keys |
+| --- | --- |
+| `UtilConfSchema` (always included) | `jimble` `metrics` `paging` `cipher` `hash` `mail` `async` |
+| `DbConfSchema` | `db` `redis` `migration` `codegen` `cache` `sql` `sql_cache` `log` `db_sticky` |
+| `WebConfSchema` (includes the DB schema) | `server` `cookie` `session` `auth` and so on |
+| `BatchConfSchema` / `MqConfSchema` | `batch` `scheduler` / `mq` |
+| `BatchManagerConfSchema` / `McpConfSchema` | `batch_manager` / `mcp` |
+
+If keys of a module you did not pass are present (`mq { ... }`), they are reported as "not checked".
+
+**Your own keys are not refused.** Top-level names such as `shop { ... }` are yours; only near-misses of jimble's names, like `sever`, are pointed out.
+Declare `jimble.app_keys = ["shop"]` and undeclared top-level keys become mistakes too, so `sever { ... }` also stops startup under `error`.
+If you add keys inside jimble's names, such as `server.my_option`, list them there as well.
+
+**Values are never printed** — only the key, the file name and the line.
+
+### Reading the list from a program
+
+Keys, types, defaults and whether they are secret come from the same definition.
+
+```java
+WebConfSchema.schema().toData()         // the list of keys
+WebConfSchema.schema().toJsonSchema()   // JSON Schema for editors
+ConfCheck.inspect(Conf.conf(), WebConfSchema.schema()).toData()   // the result of the check (no exception, no log)
 ```
 
 ## Connecting to a Redis Cluster

@@ -53,4 +53,12 @@ description: プロキシの後ろに置く・流量制限・ロボット対策�
 **`/mcp` には認証が無い。**`McpController` を継承したクラスの初期化ブロックに `before(...)` を書く
 （`Origin` の検査はブラウザしか止めない）。**別のブロックの `path("/mcp", () -> before(...))` は効かない**（フィルタは書いたブロックのルートにしか付かない）。
 
+**引数は `inputSchema` で書いたとおりに、ツールの前に確かめられる**（3.6.0）。合わなければツールは動かず、`isError` で位置と直し方が返る。
+
+- 読み替えない（`"1"` は integer ではない）。`null` は `.nullable()` を付けたものだけ
+- `min` / `max` は数だけ。**文字列の長さは確かめない**（ツールの中で見て `ToolResult.error`）
+- 配列の中身が文字列なら `.array("tags", "タグ", JsonSchema.ofString())`。余分なキーを断るなら `.additionalProperties(false)`
+- 効かない宣言は WARN（最初の一覧・呼び出しで）。テストで `assertEquals(Map.of(), new MyMcp().registry().schemaProblems())`
+- 結果と `outputSchema` は `mcp.validate_output`（`off` / `warn` / `error`。既定はローカルだけ `warn`）。テストでは `error`
+
 詳しくは <https://jimble.io/ja/server.md> / <https://jimble.io/ja/ratelimit.md> / <https://jimble.io/ja/mcp.md> / <https://jimble.io/ja/log.md>。

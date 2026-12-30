@@ -15,6 +15,7 @@ import io.jimble.util.conf.Conf;
 import io.jimble.util.data.Data;
 import io.jimble.util.thread.VirtualThreadManager;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -225,7 +226,7 @@ final class MqLoad {
 		}
 
 		cancel.doCancel();
-		manager.awaitTermination(30, TimeUnit.SECONDS);
+		manager.joinOrThrow(Duration.ofSeconds(30));
 
 		long done = DONE.get();
 		long left = queue.pendingCount();

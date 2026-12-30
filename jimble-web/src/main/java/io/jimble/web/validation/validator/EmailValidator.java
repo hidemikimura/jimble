@@ -46,7 +46,7 @@ public class EmailValidator implements IValidator {
 
 		try {
 			return Patterns.EMAIL_ADDRESS.matcher(str).matches();
-		} catch (Exception | StackOverflowError ex) {
+		} catch (StackOverflowError ex) {
 			return false;
 		}
 

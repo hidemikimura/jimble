@@ -83,7 +83,7 @@ public final class McpHeaders {
 	 */
 	private static String validateParams (WebContext context, Data body) {
 
-		Data arguments = body.getDataOptional("params").getDataOptional("arguments");
+		Data arguments = body.findData("params").flatMap(params -> params.findData("arguments")).orElseGet(Data::new);
 
 		for (Map.Entry<String, String> entry : context.request().source().headers().entrySet()) {
 
@@ -103,8 +103,8 @@ public final class McpHeaders {
 			}
 
 			if (!matches(headerValue, bodyValue)) {
-				return "%s ヘッダの値 '%s' が本文の '%s' と一致しません"
-					.formatted(entry.getKey(), headerValue, bodyValue);
+				// 引数の値は載せない（秘密が入りうる）
+				return "%s ヘッダの値が、本文の引数と一致しません".formatted(entry.getKey());
 			}
 
 		}
@@ -171,7 +171,7 @@ public final class McpHeaders {
 	 */
 	public static String nameOf (Data body) {
 
-		Data params = body.getDataOptional("params");
+		Data params = body.findData("params").orElseGet(Data::new);
 
 		String name = params.getStringOptional("name");
 

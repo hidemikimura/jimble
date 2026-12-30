@@ -20,6 +20,7 @@ dependencies {
 	 */
 
 	runtimeOnly(libs.postgresql.client)
+	testImplementation(project(":jimble-test"))
 	testRuntimeOnly(libs.postgresql.client)
 }
 

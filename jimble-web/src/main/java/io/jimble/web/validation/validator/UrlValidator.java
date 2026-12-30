@@ -56,7 +56,7 @@ public class UrlValidator implements IValidator {
 
 		try {
 			return Patterns.WEB_URL.matcher(str).matches();
-		} catch (Exception | StackOverflowError ex) {
+		} catch (StackOverflowError ex) {
 			return false;
 		}
 

@@ -8,6 +8,9 @@ plugins {
 
 description = "プロジェクト雛形の生成と、マイグレーション・コード生成の実行（要件 F-X-01 / F-G-08）"
 
+val runAppClasspath = configurations.create("runAppClasspath") { isCanBeConsumed = false }
+val runPluginClasspath = configurations.create("runPluginClasspath") { isCanBeConsumed = false }
+
 dependencies {
 	/*
 	 * migrate / codegen は jimble-db の CLI に委ねる。
@@ -17,6 +20,31 @@ dependencies {
 
 	// 雛形の logback.xml を読んで確かめる
 	testImplementation(libs.logback.classic)
+
+	runAppClasspath(project(":jimble-web"))
+	runPluginClasspath(libs.jte.compiler)
+	runPluginClasspath(libs.directory.watcher)
+}
+
+/*
+ * jimbleRun → jimbleInfo を、本物の Gradle で通すテスト（JimbleRunInfoTest。要件 D-324）の材料。
+ * アプリは jar の jimble-web に、ビルドスクリプトは jar のプラグインに依存させる（publish は要らない）。
+ */
+tasks.test {
+
+	val app: FileCollection = runAppClasspath
+	val pluginJar = rootProject.layout.projectDirectory.file("gradle-plugin/build/libs/jimble-gradle-plugin-${project.version}.jar")
+	val plugin: FileCollection = files(pluginJar) + runPluginClasspath
+	val wrapper = rootProject.layout.projectDirectory
+
+	dependsOn(gradle.includedBuild("gradle-plugin").task(":jar"))
+	inputs.files(app).withPropertyName("runAppClasspath").withNormalizer(ClasspathNormalizer::class)
+	inputs.files(plugin).withPropertyName("runPluginClasspath").withNormalizer(ClasspathNormalizer::class)
+
+	jvmArgumentProviders.add(CommandLineArgumentProvider {
+		listOf("-Djimble.test.app=${app.asPath}", "-Djimble.test.plugin=${plugin.asPath}", "-Djimble.test.wrapper=${wrapper.asFile}")
+	})
+
 }
 
 /*

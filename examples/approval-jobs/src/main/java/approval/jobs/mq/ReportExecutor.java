@@ -71,7 +71,7 @@ public class ReportExecutor extends MqExecutor {
 	@Override
 	public MqStatus execute (DB db, Data row) {
 
-		Data data = row.getDataOptional("data");
+		Data data = row.findData("data").orElseGet(Data::new);
 
 		String status = data.getStringOptional("status");
 

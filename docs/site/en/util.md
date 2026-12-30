@@ -30,13 +30,29 @@ DB values are **read and written by column (`Column`)**. The column versions **f
 | `putDataTakeCare(Column, value)` | Matches the shape already there (flat if there is no nesting) |
 | `flattenTable(Table)` / `extractTableData(Table)` | Flatten / pull out. **`null` if it is not there** |
 
+For a nested `Data` or a list, the name says **whether you only read or create it when missing** (since 3.6.0).
+
+```java snippet=data-find-or-create
+```
+
+| When it is missing | Methods | Does it change the Data? |
+| --- | --- | --- |
+| An empty `Optional` | `findData` / `findDataList` / `findList(key, type)` | **No** |
+| `null` | `getData` / `getDataList` / `getStringList` and so on | `getData` / `getDataList` replace a stored `Map` with a `Data` |
+| Created and stored | `getOrCreateData` / `getOrCreateDataList` / `getOrCreateStringList` and so on | **Yes.** What you get back is always what is stored |
+| A default or an empty string | `getInt(key, default)` and so on / `getStringOptional` | No |
+
+- **`find` returns empty both for a missing key and for `null`.** To tell them apart, also check `containsKey(key)`
+- `findData` / `findDataList` return the stored object itself when it is a `Data` (writes reach the original). For a `Map` or JSON text you get **a copy that cannot be changed**. `findList` always returns such a copy
+- `getOrCreate` **replaces** a stored value of a different type (a `Map`, JSON text, a list of numbers through `getOrCreateStringList`) with the converted one
+- On a `readOnlyCopy()` (`context.session().data()` included), `getOrCreate` always throws `UnsupportedOperationException`, and what `find` returns cannot be written to either
+
 > [!TRAP]
-> **The Optional variants — `getDataOptional`, `getStringListOptional` and the rest — write to the Data.**
-> As the name says, when the key is missing they **create an empty value, `put` it** and then return it,
-> so a value written with `data.getDataOptional("x").put(...)` stays.
-> The price is that reading alone adds keys. Call one just before serialising to JSON, or inside a loop,
-> and the output changes. A value that is already there is not rewritten.
-> `getStringOptional` just returns an empty string and does not write.
+> **The older `getDataOptional`, `getStringListOptional` and the rest change the Data, despite the name.**
+> They do not return a `java.util.Optional`; when the key is missing they create an empty value, **`put` it** and return it, so reading alone adds keys.
+> Call one just before serialising to JSON, or inside a loop, and the output changes. Their behaviour stays as it is throughout 3.x,
+> but in new code use `findData` or `getOrCreateData`. `getStringOptional` just returns an empty string and does not write.
+> `getEnumOptional` returns a `java.util.Optional` and does not write.
 
 > [!TRAP]
 > **You cannot tell "missing" from "0".** When the key is missing, `null` or blank, `getString` returns `null`,
@@ -350,7 +366,7 @@ String value = DBValue.getString(db, "last_imported_at", "");
 | Numbers and parsing | `Parse.parseInt` and friends (**they do not throw on failure**) |
 | Regular expressions | `Patterns` (email, URL, domain, phone) |
 | Files | `FileUtil` / `IOUtil` (a failure in `copy` / `readLines` is an `UncheckedIOException`) / `FileCharDetecter` (character encoding detection) |
-| Threads | `VirtualThreadManager` / `ThreadManager` ([Execution model](./execution)) |
+| Parallel work | `VirtualThreadManager` / `ThreadManager` (`submit`, then `joinOrThrow`; [Execution model](./execution)) |
 | Measurement | `StopWatch` |
 
 > [!NOTE]

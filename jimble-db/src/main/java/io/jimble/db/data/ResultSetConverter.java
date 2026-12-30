@@ -102,7 +102,7 @@ public class ResultSetConverter {
 
 			/*
 			 * 直前に入れたテーブルの Data。同じテーブルの列は続いて並ぶので、
-			 * 列ごとに getDataOptional で引き直さない
+			 * 列ごとに getOrCreateData で引き直さない
 			 */
 			String lastParentKey = null;
 			Data lastChild = null;
@@ -119,7 +119,7 @@ public class ResultSetConverter {
 					if (keyInfo.parentKey.equals(lastParentKey)) {
 						child = lastChild;
 					} else {
-						child = data.getDataOptional(keyInfo.parentKey);
+						child = data.getOrCreateData(keyInfo.parentKey);
 						lastParentKey = keyInfo.parentKey;
 						lastChild = child;
 					}

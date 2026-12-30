@@ -1,6 +1,7 @@
 package approval.data.migration;
 
 import db.approval_data_example.ApprovalDataExample;
+import approval.data.RateData;
 import db.approval_data_example.table.rate.Rate;
 
 import io.jimble.db.DB;
@@ -8,6 +9,8 @@ import io.jimble.db.sql.SQL;
 import io.jimble.db.migration.code.AbstractCodeMigration;
 import io.jimble.util.data.Data;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 /**
@@ -61,18 +64,23 @@ public class SeedRatesCodeMigration extends AbstractCodeMigration {
 
 		int rounded = 0;
 
-		for (Data rate : rates) {
+		for (Data row : rates) {
 
-			long value = rate.getLong(Rate.value);
-			long next = Math.round(value / 10.0) * 10;
+			RateData rate = new RateData();
+			rate.putAll(row.getData(Rate.instance()));
 
-			if (value == next) {
+			// 10 の倍数へ四捨五入する。double を通さない
+			BigDecimal value = rate.value();
+			BigDecimal next = value.movePointLeft(1).setScale(0, RoundingMode.HALF_UP).movePointRight(1);
+
+			// equals は 150 と 150.0000 を違うものと見る
+			if (value.compareTo(next) == 0) {
 				continue;
 			}
 
 			db.update(SQL.update(Rate.instance())
 				.set(Rate.value, next)
-				.where(Rate.id.eq(rate.getLong(Rate.id))));
+				.where(Rate.id.eq(rate.id())));
 
 			rounded++;
 

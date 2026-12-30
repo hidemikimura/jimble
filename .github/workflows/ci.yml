@@ -216,9 +216,14 @@ jobs:
         env:
           JIMBLE_TEST_REDIS_CLUSTER: 127.0.0.1:17001,127.0.0.1:17002,127.0.0.1:17003
 
-      # 要件 F-G-14。コミットされている生成物がスキーマと一致するか
-      - name: codegenCheck
-        run: ./gradlew :examples:blog:codegenCheck --stacktrace
+      # 要件 F-G-14。コミットされている生成物がスキーマと一致するか。
+      # ここの DB は空の使い捨てなので、マイグレーションを当ててから比べる（D-322）
+      - name: migrateAndCodegenCheck
+        run: ./gradlew :examples:blog:migrateAndCodegenCheck --stacktrace
+
+      # DB に書かない経路も、当てたあとの同じ DB で通す（D-322）
+      - name: codegenCheckReadOnly
+        run: ./gradlew :examples:blog:codegenCheckReadOnly --stacktrace
 
       # 要件 NF-T-07。migrate → codegen → compileJava の連鎖
       - name: migrate → codegen → compileJava の連鎖
@@ -286,8 +291,8 @@ jobs:
       # 生成コードとスキーマが食い違っていないか（要件 F-G-14）。
       # examples/blog は MySQL 側（db ジョブ）で見ているので、
       # PostgreSQL 単独のサンプル（N-3）はここで見る
-      - name: codegenCheck（PostgreSQL のサンプル）
-        run: ./gradlew :examples:approval-auth:codegenCheck :examples:approval-data:codegenCheck :examples:approval-forms:codegenCheck :examples:approval-jobs:codegenCheck :examples:approval-list:codegenCheck --stacktrace
+      - name: migrateAndCodegenCheck（PostgreSQL のサンプル）
+        run: ./gradlew :examples:approval-auth:migrateAndCodegenCheck :examples:approval-data:migrateAndCodegenCheck :examples:approval-forms:migrateAndCodegenCheck :examples:approval-jobs:migrateAndCodegenCheck :examples:approval-list:migrateAndCodegenCheck --stacktrace
 
       - name: テスト結果を残す
         if: always()

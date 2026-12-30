@@ -81,6 +81,7 @@ public class ValidationRules {
 	 * @param db	DB
 	 * @param req	リクエスト情報
 	 * @return	エラー情報（無ければ空。{@code null} は返らない）
+	 * @throws ValidatorFailedException	検証器そのものが失敗したとき（入力の誤りではない。3.6.0）
 	 * @since 1.5.0
 	 */
 	@CheckReturnValue
@@ -88,83 +89,22 @@ public class ValidationRules {
 
 		Data errorData = new Data();
 
-		boolean isInsertRequest = insertRequestChecker != null && insertRequestChecker.apply(req);
+		// 判定も検証器と同じ扱い（submit=abc を getBoolean で読んで落ちたら、500 ではなく入力違反）
+		boolean[] insert = {false};
+		if (insertRequestChecker != null) {
+			RuleGuard.run(req, errorData, RuleGuard.Target.CROSS, null, running -> {
+				running[0] = "insertRequestChecker";
+				insert[0] = insertRequestChecker.apply(req);
+			});
+		}
+		boolean isInsertRequest = insert[0];
 
 		for (Map.Entry<Column, ValidationRule> entry : validationRules.entrySet()) {
 
 			Column column = entry.getKey();
-			ValidationRule validationRule = entry.getValue();
-			if (!req.containsKey(column) && validationRule.hasRequiredCheck() && !validationRule.isInsertRequired()) {
-				/*
-				 * required() / empty() はキーが無ければ失敗（2.0。要件 D-196）。
-				 * 1.x の規則はキーがあるときだけ走ったので、キーごと送られてこなければ素通りしていた
-				 * （「必須」と読めるのに効いていない。1.5 は警告）。値が null のときと同じに扱う。
-				 * insertRequired() を付けた規則は、これまでどおり「登録のときだけ必須、更新は送られたときだけ見る」。
-				 */
-				try {
-					ValidationResult missing = validationRule.validate(db, req, isInsertRequest, null);
-					if (missing.error()) {
-						errorData.putData(column, new Data()
-							.putData("validation_type", missing.validationError().errorType())
-							.putData("validation_setting", missing.validationError().settings())
-							.putData("input", null)
-						);
-					}
-				} catch (Exception ex) {
-					errorData.putData(column, new Data()
-						.putData("validation_type", ValidationErrorType.Error)
-						.putData("validation_setting", new Data())
-						.putData("input", null)
-					);
-				}
-				continue;
-			}
-			if (req.containsKey(column)
-				|| (isInsertRequest && validationRule.isInsertRequired())) {
-				Object input = req.getObject(column);
-				if (validationRule.isSingle() && !isSingleValue(input)) {
-					// single()：2つ以上・入れ子は、要素ごとに見る前に落とす（3.2.0）
-					errorData.putData(column, new Data()
-						.putData("validation_type", ValidationErrorType.Single)
-						.putData("validation_setting", new Data())
-						.putData("input", input)
-					);
-					continue;
-				}
-				List<Object> inputList = new ArrayList<>();
-				if (input instanceof List<?> _list && _list.isEmpty()) {
-					/*
-					 * <b>空の配列は「値が無い」として1回見る</b>（D-211）。
-					 * かつては要素ごとに見るだけだったので、{@code {"name": []}} は1度も検証されず、
-					 * {@code empty()}（必須）も含めて<b>どの規則も素通り</b>していた
-					 */
-					inputList.add(null);
-				} else if (input instanceof List<?> _list) {
-					inputList.addAll(_list);
-				} else {
-					inputList.add(input);
-				}
-				for (Object value : inputList) {
-					try {
-						ValidationResult validationResult = validationRule.validate(db, req, isInsertRequest, value);
-						if (validationResult.error()) {
-							errorData.putData(column, new Data()
-								.putData("validation_type", validationResult.validationError().errorType())
-								.putData("validation_setting", validationResult.validationError().settings())
-								.putData("input", validationResult.validationError().value())
-							);
-							break;
-						}
-					} catch (Exception ex) {
-						errorData.putData(column, new Data()
-							.putData("validation_type", ValidationErrorType.Error)
-							.putData("validation_setting", new Data())
-							.putData("input", value)
-						);
-						break;
-					}
-				}
-			}
+
+			RuleGuard.run(req, errorData, RuleGuard.Target.of(column), null
+				, running -> checkColumn(db, req, isInsertRequest, column, entry.getValue(), errorData));
 
 		}
 
@@ -175,30 +115,152 @@ public class ValidationRules {
 		 * 挙動が食い違っていた。エラーは一覧で返す約束（要件 F-V-03）なので、
 		 * ここも最後まで回して全部集める。
 		 */
-		for (ValidationRule otherValidationRule : otherValidationRules) {
+		for (ValidationRule rule : otherValidationRules) {
 
-			try {
-				ValidationResult validationResult = otherValidationRule.validate(db, req, isInsertRequest, null);
-				if (validationResult.error()) {
-					for (Column column : validationResult.getTargetColumnList()) {
-						errorData.putData(column, new Data()
-							.putData("validation_type", validationResult.validationError().errorType())
-							.putData("validation_setting", validationResult.validationError().settings())
-							.putData("input", validationResult.validationError().value())
-						);
-					}
+			RuleGuard.run(req, errorData, RuleGuard.Target.CROSS, null, running -> {
+
+				ValidationResult result = rule.validate(db, req, isInsertRequest, null, running);
+				if (!result.error()) {
+					return;
 				}
-			} catch (Exception ex) {
-				errorData.putData("unknown", new Data()
-					.putData("validation_type", ValidationErrorType.Error)
-					.putData("validation_setting", new Data())
-					.putData("input", null)
-				);
-			}
+
+				if (result.getTargetColumnList().isEmpty()) {
+					/*
+					 * 3.5 までは対象列の数だけ入れていたので、対象列の無い規則
+					 * （{@code custom(...)} が false を返しただけ）は<b>落ちても素通り</b>していた（D-315）
+					 */
+					errorData.putData(RuleGuard.UNKNOWN, error(result));
+				}
+				for (Column column : result.getTargetColumnList()) {
+					errorData.putData(column, error(result));
+				}
+
+			});
 
 		}
 
 		return errorData;
+
+	}
+
+	/**
+	 * 列1つを検査する
+	 *
+	 * @param db				DB
+	 * @param req				リクエスト情報
+	 * @param isInsertRequest	登録リクエスト判定
+	 * @param column			列
+	 * @param rule				規則
+	 * @param errorData			エラーの入れ先
+	 */
+	private static void checkColumn (DB db, Data req, boolean isInsertRequest, Column column, ValidationRule rule, Data errorData) {
+
+		boolean sent = req.containsKey(column);
+
+		/*
+		 * required() / empty() はキーが無ければ失敗（2.0。要件 D-196）。
+		 * 1.x の規則はキーがあるときだけ走ったので、キーごと送られてこなければ素通りしていた
+		 * （「必須」と読めるのに効いていない。1.5 は警告）。値が null のときと同じに扱う。
+		 * insertRequired() を付けた規則は、これまでどおり「登録のときだけ必須、更新は送られたときだけ見る」。
+		 */
+		boolean checkMissing = rule.isInsertRequired() ? isInsertRequest : rule.hasRequiredCheck();
+
+		if (!sent && !checkMissing) {
+			return;
+		}
+
+		Object input = sent ? req.getObject(column) : null;
+
+		if (rule.isSingle() && !isSingleValue(input)) {
+			// single()：2つ以上・入れ子は、要素ごとに見る前に落とす（3.2.0）
+			errorData.putData(column, RuleGuard.error(ValidationErrorType.Single, new Data(), input));
+			return;
+		}
+
+		for (Object value : elements(input)) {
+
+			boolean[] failed = {false};
+
+			boolean completed = RuleGuard.run(req, errorData, RuleGuard.Target.of(column), value, running -> {
+				ValidationResult result = rule.validate(db, req, isInsertRequest, value, running);
+				if (result.error()) {
+					errorData.putData(column, error(result));
+					failed[0] = true;
+				}
+			});
+
+			if (failed[0] || !completed) {
+				return;
+			}
+
+		}
+
+		// [] と [null] は「無い」として見た（必須なら上で落ちている）。型を決めた規則では、取り出し（getInt など）で読めないので通さない
+		if (rule.isSingleScalar() && input instanceof List<?> list && (list.isEmpty() || list.getFirst() == null)) {
+			errorData.putData(column, RuleGuard.error(ValidationErrorType.Single, new Data(), input));
+		}
+
+	}
+
+	/**
+	 * 1つの値に規則を当てる（{@link io.jimble.web.input.InputField#rule} から使う）
+	 *
+	 * <p>例外の分け方は {@link #errors(DB, Data)} と同じ。</p>
+	 *
+	 * @param rule	規則
+	 * @param path	位置（エラーのキー）
+	 * @param value	値
+	 * @return	エラー（位置 → エラー。無ければ空）
+	 * @throws ValidatorFailedException	検証器そのものが失敗したとき
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public static Data errorsOf (ValidationRule rule, String path, Object value) {
+
+		Data errors = new Data();
+		Data req = new Data().putData(path, value);
+
+		RuleGuard.run(req, errors, new RuleGuard.Target(path), value, running -> {
+			ValidationResult result = rule.validate(null, req, false, value, running);
+			if (result.error()) {
+				errors.putData(path, error(result));
+			}
+		});
+
+		return errors;
+
+	}
+
+	/**
+	 * 1つずつ見る値
+	 *
+	 * <p>
+	 * <b>空の配列は「値が無い」として1回見る</b>（D-211）。
+	 * かつては要素ごとに見るだけだったので、{@code {"name": []}} は1度も検証されず、
+	 * {@code empty()}（必須）も含めて<b>どの規則も素通り</b>していた。
+	 * </p>
+	 *
+	 * @param input	入力
+	 * @return	見る値（1つ以上）
+	 */
+	private static List<Object> elements (Object input) {
+
+		List<Object> elements = new ArrayList<>();
+
+		if (input instanceof List<?> list && !list.isEmpty()) {
+			elements.addAll(list);
+		} else {
+			elements.add(input instanceof List<?> ? null : input);
+		}
+
+		return elements;
+
+	}
+
+	private static Data error (ValidationResult result) {
+
+		return RuleGuard.error(result.validationError().errorType()
+			, result.validationError().settings(), result.validationError().value());
 
 	}
 
@@ -254,7 +316,7 @@ public class ValidationRules {
 			Data errorData = errors(db, req);
 
 			if (!errorData.isEmpty()) {
-				errorData.putData("index", rowNumber);
+				errorData.putData(ValidationMessages.KEY_INDEX, rowNumber);
 				errorDataList.add(errorData);
 			}
 
@@ -279,7 +341,7 @@ public class ValidationRules {
 
 		List<Data> errors = errors(db, list);
 		if (!errors.isEmpty()) {
-			throw new ValidationException(new Data().putData("rows", errors));
+			throw new ValidationException(new Data().putData(ValidationMessages.KEY_ROWS, errors));
 		}
 
 	}

@@ -18,6 +18,7 @@ import io.jimble.util.log.Log;
 import io.jimble.web.context.WebContext;
 import io.jimble.web.http.HttpException;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -44,6 +45,9 @@ public final class RateController {
 
 	/** キャッシュのまとまり（これ単位で捨てられる） */
 	private static final String CACHE_GROUP = "rate";
+
+	/** レートの小数の桁（{@code numeric(12, 4)}） */
+	private static final int VALUE_SCALE = 4;
 
 	private RateController () {
 	}
@@ -122,10 +126,16 @@ public final class RateController {
 		Data body = context.request().bodyAll();
 
 		String code = body.getString("code");
-		long value = body.getLong("value");
+		// 無ければ null。文字から作るので、151.25 が 151.25 のまま届く
+		BigDecimal value = body.getBigDecimalObject("value");
 
-		if (code == null || code.isEmpty() || value <= 0) {
+		if (code == null || code.isEmpty() || value == null || value.signum() <= 0) {
 			throw new HttpException(400, "code と value を入れてください");
+		}
+
+		// 列は numeric(12, 4)。それより細かい値は、DB が黙って丸める
+		if (value.stripTrailingZeros().scale() > VALUE_SCALE) {
+			throw new HttpException(400, "value は小数 %d 桁までにしてください".formatted(VALUE_SCALE));
 		}
 
 		DB db = ApprovalDataExample.db();

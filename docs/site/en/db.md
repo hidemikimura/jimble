@@ -29,7 +29,8 @@ db {
 }
 
 codegen {
-	package = "db"
+	package     = "db"
+	exact_types = true   # BigDecimal for decimals, Long and so on for nullable numbers (since 3.6.0; default false)
 }
 ```
 
@@ -120,6 +121,20 @@ db {
 Leave it out and nothing happens, so **you do not need it if you created the database by
 hand.** In production you normally connect as a user without that privilege, so this is
 for development and CI.
+
+### Connecting to read only
+
+Just by connecting, `DBUtil.load` creates the database (with the SQL above) and the framework
+tables (`db_lock` and so on), and runs the migrations you registered. A tool that only looks at
+the schema should use `DBUtil.loadReadOnly(...)` (since 3.6.0).
+
+```java
+DBUtil.loadReadOnly(Conf.conf().config(), Tool.class);   // creates nothing; the DB refuses SQL that writes
+```
+
+If the database does not exist it throws (`DB_007`) instead of creating it. The framework tables are
+not prepared either, so **do not start an application with it.** `migrateCheck` and
+`codegenCheckReadOnly` connect this way.
 
 | Value you can write | Product |
 |---|---|
@@ -479,6 +494,7 @@ MySQL `JSON` and PostgreSQL `json` / `jsonb` columns **come back already decoded
 ```java
 row.getStringList("tags");      // ["a", "b"]  an array column
 row.getData("options");         // an object column
+row.findData("options");        // the same as an Optional (empty for NULL; the row is not changed. Since 3.6.0)
 row.getString("tags");          // "a"  <- only the first element, not JSON text
 ```
 

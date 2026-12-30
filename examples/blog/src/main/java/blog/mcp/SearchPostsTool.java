@@ -54,10 +54,10 @@ public class SearchPostsTool implements McpTool {
 	public JsonSchema outputSchema () {
 
 		return JsonSchema.object()
-			.integer("count", "見つかった件数")
+			.integer("count", "見つかった件数").required()
 			.array("posts", "記事", JsonSchema.object()
-				.integer("id", "記事ID")
-				.string("title", "タイトル"));
+				.integer("id", "記事ID").required()
+				.string("title", "タイトル").required()).required();
 
 	}
 
@@ -69,8 +69,8 @@ public class SearchPostsTool implements McpTool {
 
 		String keyword = arguments.getString("keyword");
 
-		int limit = arguments.containsKey("limit") ? arguments.getInt("limit") : 10;
-		limit = Math.clamp(limit, 1, MAX_LIMIT);
+		// 型と範囲（1〜MAX_LIMIT）は inputSchema で確かめてある。合わなければここへは来ない
+		int limit = arguments.getInt("limit", 10);
 
 		List<Data> rows;
 		try {

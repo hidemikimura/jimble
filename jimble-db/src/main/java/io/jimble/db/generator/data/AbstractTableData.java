@@ -6,6 +6,7 @@ import io.jimble.db.sql.UpdateBuilder;
 import io.jimble.db.sql.definition.column.Column;
 import io.jimble.db.sql.definition.table.Table;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
@@ -126,6 +127,8 @@ public abstract class AbstractTableData extends Data {
 			return req.getIntObject(column);
 		} else if (double.class.equals(column.clazz())) {
 			return req.getDoubleObject(column);
+		} else if (BigDecimal.class.equals(column.clazz())) {
+			return req.getBigDecimalObject(column);
 		} else if (boolean.class.equals(column.clazz())) {
 			return req.getBooleanObject(column);
 		} else if (Date.class.equals(column.clazz())) {

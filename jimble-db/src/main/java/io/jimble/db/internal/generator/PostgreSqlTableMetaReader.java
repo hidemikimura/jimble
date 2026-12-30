@@ -144,9 +144,9 @@ final class PostgreSqlTableMetaReader implements TableMetaReader {
 	}
 
 	@Override
-	public Class<?> typeClass (String baseType) {
+	public Class<?> typeClass (String baseType, boolean exactTypes) {
 
-		return ColumnTypes.postgreSql(baseType);
+		return ColumnTypes.postgreSql(baseType, exactTypes);
 
 	}
 

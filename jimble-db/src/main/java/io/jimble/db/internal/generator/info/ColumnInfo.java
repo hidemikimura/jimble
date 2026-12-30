@@ -1,5 +1,7 @@
 package io.jimble.db.internal.generator.info;
 
+import java.lang.invoke.MethodType;
+import java.math.BigDecimal;
 import java.util.regex.Pattern;
 
 public class ColumnInfo {
@@ -72,6 +74,42 @@ public class ColumnInfo {
 		}
 
 		return name.substring(0, 1).toUpperCase() + name.substring(1);
+
+	}
+
+	/** 正確な型で生成する場合 = true（{@code codegen.exact_types}） */
+	public boolean exactTypes;
+
+	/**
+	 * アクセサが null を返すか（正確な型で生成し、null を許す数値・真偽の列のとき）
+	 *
+	 * @return	null を返す場合 = true
+	 */
+	public boolean isNullableAccessor () {
+
+		return exactTypes && nullable && (typeClass.isPrimitive() || typeClass == BigDecimal.class);
+
+	}
+
+	/**
+	 * アクセサの型の名前
+	 *
+	 * @return	{@code int} / {@code java.lang.Integer} / {@code java.math.BigDecimal} など
+	 */
+	public String accessorTypeName () {
+
+		return isNullableAccessor() ? MethodType.methodType(typeClass).wrap().returnType().getTypeName() : typeClass.getTypeName();
+
+	}
+
+	/**
+	 * アクセサが値を読む {@code Data} のメソッドの名前
+	 *
+	 * @return	{@code getInt} / {@code getIntObject} など
+	 */
+	public String dataGetterName () {
+
+		return "get" + typeClassNameUpperCamel() + (isNullableAccessor() ? "Object" : "");
 
 	}
 

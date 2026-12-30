@@ -1,14 +1,14 @@
 package approval.list;
 
-import io.jimble.db.DBUtil;
 import io.jimble.test.SqlCount;
 import io.jimble.test.TestClient;
 import io.jimble.test.TestResponse;
+import io.jimble.test.TestFixture;
 import io.jimble.test.TestServer;
 import io.jimble.util.conf.Conf;
 import io.jimble.util.data.Data;
 
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -38,6 +38,10 @@ class ApprovalListIntegrationTest {
 	/** 初期データの申請の件数 */
 	private static final int SEEDED = 60;
 
+	/* 用意したものを、逆の順にまとめて片付ける */
+	@AutoClose
+	private static TestFixture fixture;
+
 	/* サーバー */
 	private static TestServer server;
 
@@ -49,22 +53,14 @@ class ApprovalListIntegrationTest {
 
 		Conf.reload();
 
-		Bootstrap.load();
 
-		server = TestServer.start(new ListApp());
+		fixture = TestFixture.open(it -> {
+			// 本番の入口と同じ手順
+			it.startup(Bootstrap.STARTUP);
+			server = it.server(new ListApp());
+		});
 
 		client = server.client();
-
-	}
-
-	@AfterAll
-	static void stopServer () {
-
-		if (server != null) {
-			server.close();
-		}
-
-		DBUtil.stop();
 
 	}
 

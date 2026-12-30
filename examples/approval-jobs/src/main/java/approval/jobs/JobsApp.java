@@ -12,6 +12,7 @@ import io.jimble.db.DBUtil;
 import io.jimble.mq.MqRegistry;
 import io.jimble.web.server.JimbleApp;
 import io.jimble.web.server.JimbleServer;
+import io.jimble.web.validation.ValidationException;
 
 /**
  * サンプル：時間のかかる仕事（残件 N-3）
@@ -72,12 +73,17 @@ public class JobsApp extends JimbleApp {
 
 		error((context, cause, statusCode) -> {
 
+			// 入力の誤りは、枠組みが項目ごとのメッセージで返す（422）
+			if (cause instanceof ValidationException) {
+				return;
+			}
+
 			if (context.request().acceptJson()) {
 				context.response().code(statusCode).json("error", (statusCode < 500 ? cause.getMessage() : "サーバーで問題が起きました"));
 				return;
 			}
 
-			context.response().code(statusCode).text(cause.getMessage());
+			context.response().code(statusCode).text(statusCode < 500 ? cause.getMessage() : "サーバーで問題が起きました");
 
 		});
 

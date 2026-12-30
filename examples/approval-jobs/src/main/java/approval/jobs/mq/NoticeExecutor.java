@@ -75,7 +75,7 @@ public class NoticeExecutor extends MqExecutor {
 	@Override
 	public MqStatus execute (DB db, Data row) {
 
-		Data data = row.getDataOptional("data");
+		Data data = row.findData("data").orElseGet(Data::new);
 
 		long requestId = data.getLong("request_id");
 		long toStaffId = data.getLong("to_staff_id");

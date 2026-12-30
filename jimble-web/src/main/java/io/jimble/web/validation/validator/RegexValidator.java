@@ -34,7 +34,7 @@ public class RegexValidator implements IValidator {
 	private Pattern pattern = null;
 
 	/* Compiled */
-	private boolean compiled = false;
+	private volatile boolean compiled = false;
 
 	/**
 	 * 正規表現

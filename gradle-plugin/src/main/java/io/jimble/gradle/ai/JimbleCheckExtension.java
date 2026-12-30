@@ -32,6 +32,11 @@ import java.util.Map;
  * }
  * </pre>
  *
+ * <p>
+ * {@code runOnCheck = true} と書くと、{@code ./gradlew check}（と {@code build}）でも流れる（要件 D-321）。
+ * 書かなければ、今までどおり {@code jimbleCheck} と言ったときだけ。
+ * </p>
+ *
  * <p>書き方の間違いは宣言した所で例外にする。列・表・クラスが実在するかは、ソースを読むときに確かめる。</p>
  *
  * <p>名前は規則の番号になる（{@code app:tenant}）。抑止は {@code // jimble-check:ignore app:tenant}。</p>
@@ -48,6 +53,16 @@ public abstract class JimbleCheckExtension {
 	public JimbleCheckExtension () {
 
 	}
+
+	/**
+	 * {@code check}（と {@code build}）でも流すか
+	 *
+	 * <p>既定は {@code false}（版を上げただけで既存のビルドを落とさない）。{@code jimble new} の雛形は {@code true}。</p>
+	 *
+	 * @return	流すなら true
+	 * @since 3.6.0
+	 */
+	public abstract Property<Boolean> getRunOnCheck ();
 
 	/**
 	 * 設定の入れ物を作るもの

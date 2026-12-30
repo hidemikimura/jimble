@@ -56,9 +56,9 @@ final class MySqlTableMetaReader implements TableMetaReader {
 	}
 
 	@Override
-	public Class<?> typeClass (String baseType) {
+	public Class<?> typeClass (String baseType, boolean exactTypes) {
 
-		return ColumnTypes.mySql(baseType);
+		return ColumnTypes.mySql(baseType, exactTypes);
 
 	}
 

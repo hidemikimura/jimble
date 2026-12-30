@@ -146,6 +146,7 @@ order: 6
 > `?page=abc` の `paging()` は枠組みの側で寛容に読み、1 ページ目にします。
 
 `getDataOptional` / `getStringListOptional` などの Optional 版は、名前どおり「無ければ空を作って入れる」を残しています（`data.getDataOptional("x").put(...)` と書いた値は残ります）。あった値は書き換えません。
+3.6.0 からは、作って入れる `getOrCreateData` などと、読むだけの `findData` などを名前で選べます（[ユーティリティ](./util)）。
 
 ### Web
 

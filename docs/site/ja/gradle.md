@@ -11,7 +11,7 @@ order: 2
 
 | ID | 何をするか | 主なタスク |
 | --- | --- | --- |
-| `io.jimble.db` | マイグレーションとコード生成を `compileJava` の前に流す | `migrate` / `codegen` / `codegenCheck` / `migrateCheck` |
+| `io.jimble.db` | マイグレーションとコード生成を `compileJava` の前に流す | `migrate` / `codegen` / `codegenCheckReadOnly` / `migrateAndCodegenCheck` / `codegenCheck` / `migrateCheck` |
 | `io.jimble.jte` | `src/main/jte` を `compileJava` の前に Java に変換する | `generateJte` |
 | `io.jimble.run` | 開発用のホットリロード | `jimbleRun` |
 
@@ -142,11 +142,23 @@ jimbleRun {
 ## io.jimble.db
 
 ```bash
-./gradlew migrate       # 未適用の SQL を当てる
-./gradlew codegen       # テーブル定義のクラスを作る（migrate のあと）
-./gradlew codegenCheck  # コミットされている生成物がスキーマと合うか見る
-./gradlew migrateCheck  # マイグレーションが当たっているかを見る（DB には書かない。2.7.8 から）
+./gradlew migrate                 # 未適用の SQL を当てる
+./gradlew migrateCheck            # マイグレーションが当たっているかを見る（2.7.8 から）
+./gradlew codegen                 # テーブル定義のクラスを作る（migrate のあと）
+./gradlew codegenCheckReadOnly    # コミットされている生成物が、いまの DB と合うか見る（3.6.0 から）
+./gradlew migrateAndCodegenCheck  # migrate してから、生成物が合うか見る（3.6.0 から）
+./gradlew codegenCheck            # migrateAndCodegenCheck と同じ（3.5 までの名前）
 ```
+
+**DB へ書き込むかは、タスクごとに決まっています。**`./gradlew tasks` の説明と、実行したときのログにも出ます（3.6.0 から）。
+
+| タスク | DB |
+| --- | --- |
+| `migrate`・`codegen`・`migrateAndCodegenCheck`・`codegenCheck` | **書込みあり**（`migrate` を実行します） |
+| `migrateCheck`・`codegenCheckReadOnly` | 読取りのみ（データベースも管理の表も作りません） |
+
+共有する DB には `codegenCheckReadOnly`、CI の使い捨ての DB には `migrateAndCodegenCheck` を使います
+（[生成物がずれていないか確かめる](./codegen#生成物がずれていないか確かめる)）。
 
 `migrate`・`migrateCheck` にオプションを渡すときは `jimble.migrateArgs` に書きます（2.7.8 から）。
 
@@ -192,7 +204,7 @@ CI では繋がらないので、コミットされた生成物でそのまま�
 > 入れると `compileJava → codegen → compileJava` で循環します。
 > SQL も設定もリソース側にあるので、これで足ります。
 
-`codegenCheck` がずれを見つけると、こう言って落ちます。
+`codegenCheckReadOnly`・`migrateAndCodegenCheck`・`codegenCheck` がずれを見つけると、こう言って落ちます。
 
 ```
 コミットされている生成物がスキーマと一致しません（2 件）。codegen を実行してコミットしてください。
@@ -298,6 +310,7 @@ jimbleRun {
 | --- | --- |
 | `./gradlew jimbleSkills` | `.claude/skills/` を、**使っている jimble の版の skill** に揃える。`AGENTS.md` / `CLAUDE.md` が無ければ置く |
 | `./gradlew jimbleCheck` | jimble の**既知の落とし穴**をソースと設定から見つける。見つけたものには直し方と引き先を付ける |
+| `./gradlew jimbleInfo` | 版・設定・生成物・確かめ方・起動の様子を **JSON で出す**。アプリは動かさず、DB にも繋がない |
 
 ### jimbleSkills
 
@@ -348,7 +361,7 @@ jimbleRun {
 | J302 | ERROR | `BatchRegistry.sync` はあるのに `BatchTables.install` がどこにも無い |
 | J303 | ERROR | `BatchRegistry.sync` が `BatchRegistry.add` より前（全部のバッチが `nothing` になる）。J301 と同じく、呼ばれる順で見る |
 | J304 | WARN | codegen を使っているのに、MQ の表（`mq_scheduler` など）を `codegen.exclude_tables` に書いていない |
-| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)`（`isExecuted()` は「走ったか」。失敗しても 0 で終わる）。変数越し・`if (result.isExecuted()) { System.exit(0); }` も見る。同じメソッドで `completed` / `error` / `canceled` のどれかを見ていれば出さない |
+| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)`（`isExecuted()` は「走ったか」。失敗しても 0 で終わる）。変数越し・`if (result.isExecuted()) { System.exit(0); }` も見る。同じメソッドで `completed` / `error` / `canceled` のどれかを見ているか、`exitCode(...)` / `isSuccess()` で終わり方を決めていれば出さない。直し方は `System.exit(result.exitCode(ExitCodePolicy.completed_only))` |
 | J401 | ERROR | 外側の `before(Auth::guard)` と、`Auth.REALM` のブロックの中の `Remember.restore`（覚えていても毎回 401） |
 | J402 | WARN | `Remember.forgetAll(...)` があって、同じ流れの中で `Auth.revoke` / `revokeOthers` を呼んでいない（ほかの端末のセッションが残る） |
 | J403 | WARN | `Lockout.waitSeconds` で読んでから `Lockout.fail` で数え、同じ流れの中で `Lockout.attempt` を使っていない（同時に送られると素通りする） |
@@ -513,7 +526,9 @@ jimbleCheck {
 {
   "format": 1,
   "project": ":app",
-  "jimble": "3.4.0",
+  "jimble": "3.6.0",
+  "result": "failed",
+  "notChecked": ["compile", "test", "database"],
   "summary": { "error": 1, "warn": 0, "files": 42, "calls": 310, "unresolvedCalls": 2 },
   "findings": [
     { "rule": "J301", "level": "ERROR", "file": "src/main/java/demo/Boot.java", "line": 12, "message": "…", "fix": "…", "url": "https://jimble.io/ja/codegen.md" }
@@ -525,7 +540,80 @@ jimbleCheck {
 }
 ```
 
+`result` は `passed` / `failed` / `incomplete` です（3.6.0 から）。**`unverified` が残っていれば、タスクが通っても `incomplete`** です。
 `file` はプロジェクトからの相対パスです。ファイルや行に依らないものは `""` と `0` になります。
 `unverified` の `rule` は、アプリの規則で確かめられなかったときだけ `app:tenant` のように入ります。`declarationErrors` は宣言の間違いです。
 `undecidedLevel = "ERROR"` で落とすものには、`"level": "ERROR"` と `"fix"` が付きます。違反ではないので、`findings` にも `summary.error` にも入りません。
 `format` は、項目を消すか意味を変えるときに上げます（足すだけなら上げません）。
+
+#### check / build でも流す
+
+3.6.0 から、`./gradlew check`（と `build`）に載せられます。
+
+```kotlin
+jimbleCheck {
+	runOnCheck = true
+}
+```
+
+- **既定は `false`** です。版を上げただけで、今まで通っていた `build` が落ちることはありません。`jimble new` の雛形は `true` です
+- 既存のアプリは、先に `./gradlew jimbleCheck` を流して `ERROR` を直してから書いてください。書いたあとは、`ERROR` があると `check` と `build` が落ちます（`WARN` は落ちません）
+- 単独の `jimbleCheck` は、`true` でもコンパイルも DB も待ちません
+
+#### 何を確かめたかを見る
+
+jimble のプラグインを当てたプロジェクトは、コンパイル・テスト・静的解析・DB の確認のどれかを流すたびに、
+**その実行で何を確かめたか**を `build/reports/jimble/verification.json` に書きます（3.6.0 から）。
+
+```json
+{
+  "format": 1,
+  "project": ":app",
+  "result": "incomplete",
+  "steps": {
+    "compile": { "result": "passed", "tasks": { ":app:compileJava": "executed", ":app:compileTestJava": "up_to_date" } },
+    "test": { "result": "incomplete", "tasks": { ":app:dbTest": "not_run", ":app:test": "executed" } },
+    "staticAnalysis": { "result": "passed", "tasks": { ":app:jimbleCheck": "executed" } },
+    "database": { "result": "not_configured", "tasks": {  } }
+  },
+  "databaseWrites": []
+}
+```
+
+| `result` | 意味 |
+|---|---|
+| `passed` | 確かめて、直すものが無かった |
+| `failed` | 直すものがある・タスクが落ちた |
+| `incomplete` | 一部を確かめられなかった（`jimbleCheck` の `unverified`・流していないタスク・`--tests` や `filter` での絞り込み・`ignoreFailures`） |
+| `not_run` | この実行では確かめていない（テストが1つも無いときも） |
+| `not_configured` | 確かめるものを置いていない（`io.jimble.db` を当てていない、など） |
+
+**全体の `result` は、流していない段階が1つでもあれば `passed` になりません。**
+書くのは最後の1回分だけです。`databaseWrites` は、その実行で DB を書き換えたタスク（`migrate`）です。
+
+### jimbleInfo
+
+開発しているアプリの様子を、AI や道具が読める JSON で `build/reports/jimble/jimbleInfo.json` に書きます（3.6.0 から）。
+
+```bash
+./gradlew jimbleInfo
+```
+
+**アプリを動かしません。**`main` も `App` のコンストラクタも呼ばず、DB にも繋がず、コンパイルも待ちません。
+
+| 項目 | 中身 |
+|---|---|
+| `build` / `dependencies` | jimble・Gradle・Java の版、外部の依存の版 |
+| `conf` | 読んだファイル、環境、書いてある設定のキーと場所、[書き間違い](config.md)。**文字列の値は出しません** |
+| `generated` | テンプレートとテーブルクラスがあるか。DB と合っているかは分かりません |
+| `verification` | 前の `verification.json` と `jimbleCheck.json`。そのあとに、このモジュールか、依存する隣のモジュールのソース・ビルドの設定を直していれば `stale` |
+| `commands` | 確かめるためのコマンドと、DB に触るか（`none` / `reads` / `writes`。隣のモジュールの `migrate` が流れるなら `writes`） |
+| `unresolvedDependencies` | 解決できなかった依存 |
+| `app` | 起動の様子（`not_started` / `building` / `build_failed` / `start_failed` / `running` / `stopped`）。`running` のときだけ、ルート・属性・フィルタが入ります |
+
+- 分からないものは `status`（`not_available` / `not_run` / `not_started` など）で書きます。隣のモジュールとして jimble を取り込んでいるときは、`conf` は `not_available` です
+- **ルートは、`jimbleRun` で動いているアプリが自分で `build/` に書いたもの**です。HTTP の口は増えません
+- 属性の値は、真偽・列挙と、jimble の権限の名前（`Auth.ROLE` など）だけを出します。ほかは型の名前までです
+- パスやフィルタの名前から、認証しているか・何を受け取るかは決められません（`notDescribed`）
+
+テストなど、アプリを自分で組み立てた所では `io.jimble.web.server.AppInfo.of(new App())` で同じルートの情報が取れます。

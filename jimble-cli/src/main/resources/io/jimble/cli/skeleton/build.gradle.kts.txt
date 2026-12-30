@@ -73,6 +73,11 @@ application {
 	applicationDefaultJvmArgs = listOf("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
 }
 
+// ./gradlew check（と build）でも、jimble の既知の落とし穴を見る
+jimbleCheck {
+	runOnCheck = true
+}
+
 jimbleRun {
 	mainClass = "__PACKAGE__.App"
 }

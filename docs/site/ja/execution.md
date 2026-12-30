@@ -73,7 +73,38 @@ post("/save", () -> new SaveExecutor());
 | スケジューラが起動するバッチ | 仮想スレッド。`scheduler.execute_threads` 本（`0` で無制限） |
 | バッチのハートビート | 仮想スレッド1本（`jimble-batch-heartbeat`） |
 
-本数を絞りたいところでは `VirtualThreadManager` を使います。
+## 並べて走らせる
+
+1つの処理の中で、待ち時間の長いもの（別々の DB・外の API など）を並べるなら `VirtualThreadManager` を使います（`io.jimble.util.thread`）。
+CPU を使う計算なら `ThreadManager`（プラットフォームスレッドのプール）です。使い方は同じです。
+
+```java snippet=thread-join
+```
+
+**`joinOrThrow` が正常に戻ったら、投入した処理は全部成功しています**（3.6.0 から）。そうでなければ例外で、何が起きたかは型で分かれます。
+
+| 起きたこと | 例外 | 残りの処理 |
+| --- | --- | --- |
+| 例外を投げた処理があった | `TaskFailedException` | 最後まで走らせてから投げる |
+| 時間内に終わらなかった | `TaskTimeoutException`（`unfinishedCount()`） | 取り消す |
+| 待っている側が割り込まれた | `TaskInterruptedException`（割り込みの印は戻してある） | 取り消す |
+
+- **いくつも失敗したら、投入した順**です。先頭が `getCause()`、残りは `getSuppressed()`。まとめて見るなら `failures()`（100件まで。全部の数は `failureCount()`）
+- **取り消しは割り込みです。**割り込みを見ない処理は、例外のあともしばらく走っていることがあります
+- 自分で `Future.cancel` した処理は、失敗に数えません。途中で全部やめるなら `cancelAll()`
+- 待ち始めたあと・閉じたあとの投入は `RejectedExecutionException` です
+- **`joinOrThrow` を書き忘れて閉じると、`close()` が例外を投げます**（終わっていない処理があれば取り消して `IllegalStateException`、誰も受け取っていない失敗があれば `TaskFailedException`）
+
+> [!TRAP]
+> **`waitThread()` と `awaitTermination(...)` は、終わったことしか見ません。**処理が例外を投げていても正常に戻ります。
+> 続きが成功を前提にするなら `joinOrThrow` で待ってください。
+> `execute(...)` で投入した処理の失敗も、`joinOrThrow` なら集まります。
+
+> [!TRAP]
+> **`Context.current()` も `ScopedValue` も、投入した処理へ引き継ぎません。**
+> リクエストの `Context` はそのスレッドのもので、並べて触る作りではないためです。
+> 要る値（ログインしている人の ID など）は**投入する前に取り出して**渡してください。
+> トランザクションも引き継ぎません。中で取った `DB` は別の接続になります（並べた数だけ接続を使います）。
 
 > [!NOTE]
 > `VirtualThreadManager(n)` の `n` は「**同時に走る**本数」です。
@@ -100,6 +131,34 @@ SSE で無限ループを書かないのはこのためです。
 | **`synchronized` を使わない** | 仮想スレッドがキャリアに固定されます。`ReentrantLock` を使ってください（jimble 自身もそうしています） |
 | **共有可変状態を守る** | `static` な `HashMap` は同時アクセスで壊れます。「たまたま動いていた」が起きにくいぶん、仮想スレッドでは**実際に壊れます** |
 | **`ThreadLocal` に頼らない** | jimble はリクエストの受け渡しに `ScopedValue` を使っています（`Context.current()`） |
+
+## 起動するとき
+
+起動時に用意するものは、`Startup` に**走らせる順に**書いて、どの入口（Web・バッチ・スケジューラ・テスト）からも同じものを呼びます。
+
+```java
+public static final Startup STARTUP = Startup.named("app")
+	.step("マイグレーション", Migration::install)
+	.step("DB", () -> DBUtil.load(Conf.conf().config(), App.class), DBUtil::stop).after("マイグレーション")
+	.step("キューの表", () -> new MqQueue("notice").install()).after("DB")
+	.build();
+
+public static void main (String[] args) {
+	STARTUP.run();
+	JimbleServer.start(new App());
+}
+```
+
+| | |
+| --- | --- |
+| 順番 | **書いた順に走ります。**`after` は並べ替えではなく、「これより前に要る」という決まりです |
+| 走らせる前の確認 | `preflight()` が、順番違い・無い段階・同じ名前を全部返します（何も走らせません）。`run()` も始める前に見て、間違いがあれば例外にします |
+| 済んだかの確認 | `require("DB")` は、済んでいなければ例外にします。`states()` で段階ごとの様子が取れます |
+| 2度走らせたら | 例外にします。最初に走らせた場所が原因（Caused by）に出ます |
+| 途中で失敗したら | 済んだ段階の片付け（`step` の3つ目）を逆の順に走らせてから、元の例外を投げます。片付けの失敗は suppressed に入ります |
+
+`run()` が返すものを閉じると、片付けが逆の順に走ります。動かし続けるなら閉じなくてかまいません。
+**片付けはそのプロセスの終わりには自動で走りません**（DB プールやサーバーは、下の `Shutdown` に自分で預けています）。
 
 ## 止めるとき
 

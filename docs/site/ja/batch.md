@@ -272,7 +272,7 @@ public class BlogBatch {
 		BatchResult result = BatchExecutor.start(args);       // 4. 実行
 
 		DBUtil.stop();
-		System.exit(result == BatchResult.completed ? 0 : 1);
+		System.exit(result.exitCode(ExitCodePolicy.completed_only));
 
 	}
 
@@ -285,7 +285,30 @@ java -Djimble.env=prod -cp app.jar blog.BlogBatch class=blog.batch.PostCleanupBa
 
 `key=value` の形で渡したものが `args.cliArgs` に入ります。
 環境は `-Djimble.env` で決めます（`env=` を渡しても環境は変わらず、いまの環境と違えば止まります）。
-終了コードは `completed` のときだけ 0 にします。`isExecuted()` は「走ったか」で、失敗（`error`）や中断（`canceled`）でも `true` です。
+
+### 終了コード
+
+終了コードは `result.exitCode(...)` に**方針を渡して**決めます（3.6.0 から）。0 か 1 です。
+
+| 結果 | `isExecuted()` | `isSuccess()` | `completed_only` | `allow_skipped` |
+| --- | --- | --- | --- | --- |
+| `completed` | true | **true** | 0 | 0 |
+| `error` | true | false | 1 | 1 |
+| `canceled` | true | false | 1 | 1 |
+| `skipped_disabled`（マスタで無効） | false | false | 1 | **0** |
+| `skipped_concurrent`（同時実行数の上限） | false | false | 1 | **0** |
+| `skipped_all_stopped`（全バッチ停止） | false | false | 1 | **0** |
+| `skipped_not_registered`（登録されていない） | false | false | 1 | 1 |
+| `skipped_no_master`（マスタに無い） | false | false | 1 | 1 |
+| `invalid_args`（引数が足りない） | false | false | 1 | 1 |
+
+- 迷ったら `ExitCodePolicy.completed_only`。走らなかったことにも、cron や監視が気づけます
+- 運用で止めているだけのスキップで通知を鳴らしたくなければ `allow_skipped`。
+  登録し忘れ・`class=` の綴り違い・引数の誤りは、待っても走らないので 0 にしません
+- **`isExecuted()` で決めないでください。**「走ったか」なので、失敗（`error`）や中断（`canceled`）でも `true` です（`jimbleCheck` の J305）
+- 結果ごとに違うコードを返したいなら、`switch (result)` で自分で決めます
+
+3.5 までの `result == BatchResult.completed ? 0 : 1` も、`completed_only` と同じ結果なのでそのままで動きます。
 
 cron で回すなら `DbScheduler` を入口にした常駐プロセスを別に立てます。
 

@@ -4,6 +4,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigUtil;
 
 import io.jimble.db.DBConf;
+import io.jimble.db.DBSource;
 import io.jimble.db.DBUtil;
 import io.jimble.db.internal.generator.Generator;
 import io.jimble.db.internal.generator.GeneratorConf;
@@ -36,7 +37,13 @@ import java.util.function.Function;
  * java -cp ... io.jimble.db.cli.JimbleDbCli migrate [--data-source 名前]... [--migration-dir フォルダ]... [--parallel 数] [--keep-going]
  * java -cp ... io.jimble.db.cli.JimbleDbCli migrateCheck [--data-source 名前]... [--migration-dir フォルダ]... [--parallel 数]
  * java -cp ... io.jimble.db.cli.JimbleDbCli codegen src/main/java
+ * java -cp ... io.jimble.db.cli.JimbleDbCli codegenReadOnly build/codegen-check-readonly
  * </pre>
+ *
+ * <p>
+ * <b>{@code migrate} と {@code codegen} は DB へ書き込む</b>（{@code codegen} も、つなぐときにデータベースと管理の表を作る）。
+ * {@code migrateCheck} と {@code codegenReadOnly} は読取りだけで、接続そのものを読取り専用にする（D-322）。
+ * </p>
  *
  * <p>
  * SQL ファイルとテーブル定義はクラスパスから探すので、
@@ -51,12 +58,18 @@ public final class JimbleDbCli {
 	/** 終了コード：失敗 */
 	static final int EXIT_FAILURE = 1;
 
+	/** DB へ書き込むコマンドのログ */
+	private static final String DB_WRITE = "DB: 書込みあり";
+
+	/** DB を読むだけのコマンドのログ */
+	private static final String DB_READ_ONLY = "DB: 読取りのみ";
+
 	private JimbleDbCli () {}
 
 	/**
 	 * エントリポイント
 	 *
-	 * @param args	{@code migrate}・{@code migrateCheck}（とオプション）、または {@code codegen <出力ディレクトリ>}
+	 * @param args	{@code migrate}・{@code migrateCheck}（とオプション）、または {@code codegen}・{@code codegenReadOnly} と {@code <出力ディレクトリ>}
 	 */
 	public static void main (String[] args) {
 
@@ -92,7 +105,8 @@ public final class JimbleDbCli {
 			return switch (args[0]) {
 				case "migrate" -> migrate(config, MigrateOptions.parse(rest), out);
 				case "migrateCheck" -> migrateCheck(config, MigrateOptions.parse(rest), out);
-				case "codegen" -> codegen(config, args);
+				case "codegen" -> codegen(config, args, false);
+				case "codegenReadOnly" -> codegen(config, args, true);
 				default -> {
 					usage();
 					yield EXIT_FAILURE;
@@ -133,7 +147,7 @@ public final class JimbleDbCli {
 	 */
 	private static int migrate (Config config, MigrateOptions options, PrintStream out) {
 
-		List<String> names = load(config, options);
+		List<String> names = load(config, options, false);
 
 		List<Outcome> outcomes = runEach(names, options, options.keepGoing(), name -> {
 			int count = Migration.migrateAndCount(DBUtil.getDataSource(name), JimbleDbCli.class);
@@ -164,7 +178,7 @@ public final class JimbleDbCli {
 			throw new IllegalArgumentException("migrateCheck に --keep-going はありません（いつも全部を見ます）");
 		}
 
-		List<String> names = load(config, options);
+		List<String> names = load(config, options, true);
 
 		List<Outcome> outcomes = runEach(names, options, true, name -> {
 			MigrationCheck check = Migration.check(DBUtil.getDataSource(name), JimbleDbCli.class);
@@ -311,16 +325,21 @@ public final class JimbleDbCli {
 	 *
 	 * @param config	設定全体
 	 * @param args		コマンドライン引数
+	 * @param readOnly	DB を読むだけにする場合 = true
 	 * @return	終了コード
 	 */
-	private static int codegen (Config config, String[] args) {
+	private static int codegen (Config config, String[] args, boolean readOnly) {
 
 		if (args.length < 2) {
 			usage();
 			return EXIT_FAILURE;
 		}
 
-		load(config);
+		load(config, readOnly);
+
+		if (readOnly) {
+			warnIfNotMigrated();
+		}
 
 		File outputDir = outputDir(new File(args[1]), GeneratorConf.packageName());
 		Log.info("codegen: " + outputDir);
@@ -334,6 +353,38 @@ public final class JimbleDbCli {
 	}
 
 	/**
+	 * マイグレーションがそろっていなければ警告する（D-322）
+	 *
+	 * <p>
+	 * 読取りだけの生成は<b>いまの DB</b> を映す。未適用があれば生成物はその分だけ古いので、
+	 * 件数と名前を出す。<b>止めはしない</b>（いまの DB と比べた結果は、それとして正しい）。
+	 * </p>
+	 */
+	private static void warnIfNotMigrated () {
+
+		for (DBSource dbSource : DBUtil.getDataSourceList()) {
+
+			try {
+
+				MigrationCheck check = Migration.check(dbSource, JimbleDbCli.class);
+
+				if (check.isClean()) {
+					Log.info("%s: マイグレーションはそろっている".formatted(dbSource.name()));
+				} else {
+					Log.warn("%s: マイグレーションがそろっていません（未適用 %d 件・余分 %d 件・ハッシュ違い %d 件）。いまの DB のまま生成します。%s"
+						.formatted(dbSource.name(), check.notApplied().size(), check.extra().size(), check.hashMismatch().size(), describe(check)));
+				}
+
+			} catch (RuntimeException ex) {
+				// required = false のデータソースにつながらないときなど。生成に要るなら、このあと Generator が落とす
+				Log.warn("%s: マイグレーションを確かめられませんでした: %s".formatted(dbSource.name(), ex.getMessage()));
+			}
+
+		}
+
+	}
+
+	/**
 	 * 設定と DB を読み込む
 	 *
 	 * <p>
@@ -342,11 +393,18 @@ public final class JimbleDbCli {
 	 * </p>
 	 *
 	 * @param config	設定全体
+	 * @param readOnly	読取り専用でつなぐ場合 = true
 	 */
-	private static void load (Config config) {
+	private static void load (Config config, boolean readOnly) {
+
+		Log.info(readOnly ? DB_READ_ONLY : DB_WRITE);
 
 		try {
-			DBUtil.load(config, JimbleDbCli.class);
+			if (readOnly) {
+				DBUtil.loadReadOnly(config, JimbleDbCli.class);
+			} else {
+				DBUtil.load(config, JimbleDbCli.class);
+			}
 		} catch (RuntimeException ex) {
 			throw new IllegalStateException("DB に接続できませんでした（env=%s）: %s".formatted(Conf.env(), ex.getMessage()), ex);
 		}
@@ -363,9 +421,10 @@ public final class JimbleDbCli {
 	 *
 	 * @param config	設定全体
 	 * @param options	オプション
+	 * @param readOnly	読取り専用でつなぐ場合 = true
 	 * @return	当てる先のデータソース名（名前の順）
 	 */
-	private static List<String> load (Config config, MigrateOptions options) {
+	private static List<String> load (Config config, MigrateOptions options, boolean readOnly) {
 
 		SortedMap<String, DBConf> confs = DBUtil.readDataSourceConfs(config);
 		List<String> selected = options.select(confs);
@@ -381,7 +440,7 @@ public final class JimbleDbCli {
 			Log.info("当てる先: " + selected);
 		}
 
-		load(narrowed);
+		load(narrowed, readOnly);
 
 		return selected;
 
@@ -412,9 +471,10 @@ public final class JimbleDbCli {
 
 		System.err.println("""
 			使い方:
-			  migrate [オプション]        未適用のマイグレーションを適用する
-			  migrateCheck [オプション]   当たっているかを確かめる（DB には書かない）。ずれがあれば 0 以外で終わる
-			  codegen <ソースルート>      テーブル定義のコードを生成する（例: src/main/java）
+			  migrate [オプション]           未適用のマイグレーションを適用する（DB: 書込みあり）
+			  migrateCheck [オプション]      当たっているかを確かめる（DB: 読取りのみ）。ずれがあれば 0 以外で終わる
+			  codegen <ソースルート>         テーブル定義のコードを生成する（例: src/main/java。DB: 書込みあり＝無ければデータベースと管理の表を作る）
+			  codegenReadOnly <ソースルート>  いまの DB からコードを生成する（DB: 読取りのみ）。未適用があれば警告する
 
 			オプション（migrate・migrateCheck）:
 			  --data-source <名前>        当てる先を絞る（くり返し可）

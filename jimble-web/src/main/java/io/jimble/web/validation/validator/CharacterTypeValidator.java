@@ -33,7 +33,7 @@ public class CharacterTypeValidator implements IValidator {
 	private Pattern pattern = null;
 
 	/* Compiled */
-	private boolean compiled = false;
+	private volatile boolean compiled = false;
 
 	/**
 	 * 文字種別
@@ -44,7 +44,7 @@ public class CharacterTypeValidator implements IValidator {
 	public CharacterTypeValidator characterType (CharacterType...types) {
 
 		if (types != null && types.length > 0) {
-			List<CharacterType> list = this.settings.getObjectListOptional("types", CharacterType.class);
+			List<CharacterType> list = this.settings.getOrCreateObjectList("types", CharacterType.class);
 			list.addAll(Arrays.asList(types));
 		}
 
@@ -61,7 +61,7 @@ public class CharacterTypeValidator implements IValidator {
 	public CharacterTypeValidator character (Character...characters) {
 
 		if (characters != null && characters.length > 0) {
-			List<Character> list = this.settings.getObjectListOptional("symbols", Character.class);
+			List<Character> list = this.settings.getOrCreateObjectList("symbols", Character.class);
 			list.addAll(Arrays.asList(characters));
 		}
 

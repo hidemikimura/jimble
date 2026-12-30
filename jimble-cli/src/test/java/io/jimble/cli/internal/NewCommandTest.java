@@ -161,6 +161,21 @@ class NewCommandTest {
 	}
 
 	@Test
+	@DisplayName("D-318 新しいアプリは、正確な型（decimal → BigDecimal、null を許す数値 → boxed 型）で生成する設定になっている")
+	void generatesExactTypes (@TempDir Path dir) throws IOException {
+
+		Path root = NewCommand.run("my-blog", dir);
+
+		// コメントを外さなくても効いている
+		String conf = Files.readString(root.resolve("conf/application.conf")).replaceAll("(?m)^\\s*#.*$", "");
+		assertTrue(conf.contains("exact_types = true"), conf);
+
+		String readme = Files.readString(root.resolve("README.md"));
+		assertTrue(readme.contains("codegenCheckReadOnly") && readme.contains("migrateAndCodegenCheck"), readme);
+
+	}
+
+	@Test
 	@DisplayName("マイグレーションは置いただけでは流れない")
 	void migrationIsAnExample (@TempDir Path dir) throws IOException {
 

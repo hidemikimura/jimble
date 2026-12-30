@@ -174,7 +174,7 @@ public class UpdateBuilder extends AbstractBuilder<UpdateBuilder> {
 			return this;
 		}
 
-		Data tableData = wrapped.getDataOptional(table.name());
+		Data tableData = wrapped.findData(table.name()).orElseGet(Data::new);
 
 		for (String columnName : tableData.keySet()) {
 			set(new TemporaryColumn(table, columnName), tableData.get(columnName));

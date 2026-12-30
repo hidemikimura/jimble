@@ -66,6 +66,23 @@ public final class Tracing {
 	}
 
 	/**
+	 * 出す先を差し替えて、前のものを返す（テストのあとで戻すとき）
+	 *
+	 * @param tracer	出す先。null なら無効にする
+	 * @return	前の出す先。無ければ null
+	 * @since 3.6.0
+	 */
+	public static Tracer replace (Tracer tracer) {
+
+		synchronized (Tracing.class) {
+			Tracer previous = Tracing.tracer;
+			Tracing.tracer = tracer;
+			return previous;
+		}
+
+	}
+
+	/**
 	 * 無効にする
 	 */
 	public static void off () {

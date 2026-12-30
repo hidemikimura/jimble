@@ -1,7 +1,9 @@
 package io.jimble.gradle;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.Task;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.plugins.JavaPluginExtension;
@@ -15,6 +17,8 @@ import org.gradle.language.jvm.tasks.ProcessResources;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * jimble の Gradle プラグイン
@@ -34,10 +38,13 @@ import java.util.List;
  * <h2>タスク</h2>
  * <table>
  *   <caption>追加されるタスク</caption>
- *   <tr><th>タスク</th><th>内容</th></tr>
- *   <tr><td>{@code migrate}</td><td>未適用のマイグレーションを適用する</td></tr>
- *   <tr><td>{@code codegen}</td><td>テーブル定義のコードを生成する（{@code migrate} のあと）</td></tr>
- *   <tr><td>{@code codegenCheck}</td><td>コミットされている生成物が最新かを確かめる（要件 F-G-14）</td></tr>
+ *   <tr><th>タスク</th><th>内容</th><th>DB</th></tr>
+ *   <tr><td>{@code migrate}</td><td>未適用のマイグレーションを適用する</td><td>書込みあり</td></tr>
+ *   <tr><td>{@code migrateCheck}</td><td>マイグレーションが当たっているかを確かめる</td><td>読取りのみ</td></tr>
+ *   <tr><td>{@code codegen}</td><td>テーブル定義のコードを生成する（{@code migrate} のあと）</td><td>書込みあり</td></tr>
+ *   <tr><td>{@code codegenCheckReadOnly}</td><td>コミットされている生成物が、いまの DB と合うかを確かめる（D-322）</td><td>読取りのみ</td></tr>
+ *   <tr><td>{@code migrateAndCodegenCheck}</td><td>{@code migrate} してから、生成物が合うかを確かめる（D-322）</td><td>書込みあり</td></tr>
+ *   <tr><td>{@code codegenCheck}</td><td>{@code migrateAndCodegenCheck} と同じ（要件 F-G-14）。3.5 までの名前</td><td>書込みあり</td></tr>
  * </table>
  *
  * <h2>中身は薄い</h2>
@@ -77,6 +84,35 @@ public class JimbleDbPlugin implements Plugin<Project> {
 	/** タスク名：生成物の鮮度確認 */
 	public static final String TASK_CODEGEN_CHECK = "codegenCheck";
 
+	/**
+	 * タスク名：DB に書かない、生成物の鮮度確認（D-322）
+	 *
+	 * @since 3.6.0
+	 */
+	public static final String TASK_CODEGEN_CHECK_READ_ONLY = "codegenCheckReadOnly";
+
+	/**
+	 * タスク名：マイグレーションを当ててからの、生成物の鮮度確認（D-322）
+	 *
+	 * @since 3.6.0
+	 */
+	public static final String TASK_MIGRATE_AND_CODEGEN_CHECK = "migrateAndCodegenCheck";
+
+	/** タスク名：比較用の生成（{@code migrate} のあと） */
+	private static final String TASK_CODEGEN_TO_TEMPORARY = "codegenToTemporary";
+
+	/** タスク名：比較用の生成（DB に書かない） */
+	private static final String TASK_CODEGEN_TO_TEMPORARY_READ_ONLY = "codegenToTemporaryReadOnly";
+
+	/** 説明とログに出す、DB への書込みの有無 */
+	private static final String DB_WRITE = "DB: 書込みあり";
+
+	/** 説明とログに出す、DB への書込みの有無 */
+	private static final String DB_READ_ONLY = "DB: 読取りのみ";
+
+	/** DB へ書き込むタスク */
+	private static final Set<String> WRITING_TASKS = Set.of(TASK_MIGRATE, TASK_CODEGEN, TASK_CODEGEN_TO_TEMPORARY);
+
 	/** Gradle プロパティ：自動生成の可否 */
 	public static final String PROPERTY_AUTO_GENERATE = "jimble.autoGenerate";
 
@@ -106,6 +142,8 @@ public class JimbleDbPlugin implements Plugin<Project> {
 		registerMigrateCheck(project, extension);
 		TaskProvider<JavaExec> codegen = registerCodegen(project, extension, migrate);
 		registerCodegenCheck(project, extension, migrate);
+		registerCodegenCheckReadOnly(project, extension);
+		guardReadOnly(project);
 
 		// ローカルだけ compileJava の前に流す（要件 F-G-07）
 		project.getTasks().named(JavaPlugin.COMPILE_JAVA_TASK_NAME).configure(compileJava ->
@@ -129,8 +167,8 @@ public class JimbleDbPlugin implements Plugin<Project> {
 
 		return project.getTasks().register(TASK_MIGRATE, JavaExec.class, task -> {
 			task.setGroup(GROUP);
-			task.setDescription("未適用のマイグレーションを適用する");
-			configureCli(project, extension, task);
+			task.setDescription("未適用のマイグレーションを適用する（" + DB_WRITE + "）");
+			configureCli(project, extension, task, DB_WRITE);
 			task.getArgumentProviders().add(() -> commandWithOptions(project, TASK_MIGRATE));
 		});
 
@@ -148,8 +186,8 @@ public class JimbleDbPlugin implements Plugin<Project> {
 
 		project.getTasks().register(TASK_MIGRATE_CHECK, JavaExec.class, task -> {
 			task.setGroup(GROUP);
-			task.setDescription("マイグレーションが当たっているかを確かめる（DB には書かない）");
-			configureCli(project, extension, task);
+			task.setDescription("マイグレーションが当たっているかを確かめる（" + DB_READ_ONLY + "）");
+			configureCli(project, extension, task, DB_READ_ONLY);
 			task.getArgumentProviders().add(() -> commandWithOptions(project, TASK_MIGRATE_CHECK));
 		});
 
@@ -192,10 +230,10 @@ public class JimbleDbPlugin implements Plugin<Project> {
 
 		return project.getTasks().register(TASK_CODEGEN, JavaExec.class, task -> {
 			task.setGroup(GROUP);
-			task.setDescription("テーブル定義のコードを生成する");
+			task.setDescription("migrate を実行してから、テーブル定義のコードを生成する（" + DB_WRITE + "）");
 			// スキーマを最新にしてから生成する
 			task.dependsOn(migrate);
-			configureCli(project, extension, task);
+			configureCli(project, extension, task, DB_WRITE);
 			task.getArgumentProviders().add(() -> List.of(
 				"codegen"
 				, project.file(extension.getSourceRoot().get()).getAbsolutePath()
@@ -220,24 +258,148 @@ public class JimbleDbPlugin implements Plugin<Project> {
 
 		File temporaryRoot = new File(project.getLayout().getBuildDirectory().get().getAsFile(), "codegen-check");
 
-		TaskProvider<JavaExec> generateToTemporary = project.getTasks().register("codegenToTemporary", JavaExec.class, task -> {
+		TaskProvider<JavaExec> generateToTemporary = project.getTasks().register(TASK_CODEGEN_TO_TEMPORARY, JavaExec.class, task -> {
 			task.setGroup(GROUP);
-			task.setDescription("生成物の比較用に一時ディレクトリへ生成する");
+			task.setDescription("migrate を実行してから、生成物の比較用に一時ディレクトリへ生成する（" + DB_WRITE + "）");
 			task.dependsOn(migrate);
-			configureCli(project, extension, task);
+			configureCli(project, extension, task, DB_WRITE);
 			task.doFirst(t -> project.delete(temporaryRoot));
 			task.getArgumentProviders().add(() -> List.of("codegen", temporaryRoot.getAbsolutePath()));
 		});
 
-		project.getTasks().register(TASK_CODEGEN_CHECK, CodegenCheckTask.class, task -> {
-			task.setGroup(GROUP);
-			task.setDescription("コミットされている生成物がスキーマと一致するかを確かめる");
-			task.dependsOn(generateToTemporary);
-			task.getGenerated().set(temporaryRoot);
-			task.getCommitted().set(project.getLayout().dir(
-				project.provider(() -> project.file(extension.getSourceRoot().get()))
-			));
+		TaskProvider<CodegenCheckTask> check = project.getTasks().register(TASK_CODEGEN_CHECK, CodegenCheckTask.class, task -> {
+			task.setDescription("DBへ書き込む（migrateを実行）。そのあと、コミットされている生成物がスキーマと一致するかを確かめる（"
+				+ DB_WRITE + "。書かないなら " + TASK_CODEGEN_CHECK_READ_ONLY + "）");
+			configureCheck(project, extension, task, generateToTemporary, temporaryRoot);
 		});
+
+		project.getTasks().register(TASK_MIGRATE_AND_CODEGEN_CHECK, task -> {
+			task.setGroup(GROUP);
+			task.setDescription("migrate を実行してから、コミットされている生成物がスキーマと一致するかを確かめる（" + DB_WRITE + "）");
+			task.dependsOn(check);
+		});
+
+	}
+
+	/**
+	 * {@code codegenCheckReadOnly} を登録する（D-322）
+	 *
+	 * <p>
+	 * <b>{@code migrate} に依存しないだけでは足りない。</b>つなぐだけで、データベースと管理の表が作られていた。
+	 * CLI の {@code codegenReadOnly} は、作らずに、接続も読取り専用にする。
+	 * </p>
+	 *
+	 * @param project	プロジェクト
+	 * @param extension	設定
+	 */
+	private void registerCodegenCheckReadOnly (Project project, JimbleDbExtension extension) {
+
+		File temporaryRoot = new File(project.getLayout().getBuildDirectory().get().getAsFile(), "codegen-check-readonly");
+
+		TaskProvider<JavaExec> generate = project.getTasks().register(TASK_CODEGEN_TO_TEMPORARY_READ_ONLY, JavaExec.class, task -> {
+			task.setGroup(GROUP);
+			task.setDescription("いまの DB から、生成物の比較用に一時ディレクトリへ生成する（" + DB_READ_ONLY + "）");
+			configureCli(project, extension, task, DB_READ_ONLY);
+			task.doFirst(t -> project.delete(temporaryRoot));
+			task.getArgumentProviders().add(() -> List.of("codegenReadOnly", temporaryRoot.getAbsolutePath()));
+		});
+
+		project.getTasks().register(TASK_CODEGEN_CHECK_READ_ONLY, CodegenCheckTask.class, task -> {
+			task.setDescription("コミットされている生成物が、いまの DB のスキーマと一致するかを確かめる。migrate はしない（" + DB_READ_ONLY + "）");
+			task.getHint().set("migrate はしていません。いまの DB と比べた結果です。"
+				+ "上に未適用の警告が出ていれば、migrate で当ててから確かめてください（" + TASK_MIGRATE_AND_CODEGEN_CHECK + " なら続けて行います）。");
+			configureCheck(project, extension, task, generate, temporaryRoot);
+		});
+
+	}
+
+	/**
+	 * 突き合わせるタスクの、共通の設定
+	 *
+	 * @param project		プロジェクト
+	 * @param extension		設定
+	 * @param task			タスク
+	 * @param generate		一時ディレクトリへ生成するタスク
+	 * @param temporaryRoot	一時ディレクトリ
+	 */
+	private void configureCheck (Project project, JimbleDbExtension extension, CodegenCheckTask task, TaskProvider<JavaExec> generate, File temporaryRoot) {
+
+		task.setGroup(GROUP);
+		task.dependsOn(generate);
+		task.getGenerated().set(temporaryRoot);
+		task.getCommitted().set(project.getLayout().dir(
+			project.provider(() -> project.file(extension.getSourceRoot().get()))
+		));
+
+	}
+
+	/**
+	 * 読取りだけの確認と、DB へ書き込むタスクが一緒に走るなら言う（D-322）
+	 *
+	 * <p>
+	 * 複数モジュールのアプリでは、依存するモジュールの {@code compileJava} が {@code codegen} → {@code migrate} を連れてくる
+	 * （ローカルの既定）。<b>{@code codegenCheckReadOnly} は、そのときは始める前に失敗する。</b>黙って書かれるのを防ぐため。
+	 * {@code migrateCheck} は {@code migrate} と並べて使われてきたので、警告だけにする。
+	 * </p>
+	 *
+	 * @param project	プロジェクト
+	 */
+	private static void guardReadOnly (Project project) {
+
+		project.getGradle().getTaskGraph().whenReady(graph -> {
+
+			boolean check = graph.hasTask(path(project, TASK_CODEGEN_TO_TEMPORARY_READ_ONLY));
+
+			if (!check && !graph.hasTask(path(project, TASK_MIGRATE_CHECK))) {
+				return;
+			}
+
+			String writing = graph.getAllTasks().stream()
+				.filter(JimbleDbPlugin::writesDatabase)
+				.map(Task::getPath)
+				.collect(Collectors.joining(", "));
+
+			if (writing.isEmpty()) {
+				return;
+			}
+
+			String message = "DB を読むだけのタスクと一緒に、DB へ書き込むタスクが走ります: " + writing
+				+ "。ほかのモジュールの compileJava が連れてきたなら -P" + PROPERTY_AUTO_GENERATE + "=false を付けてください";
+
+			if (check) {
+				throw new GradleException(message + "。当ててから確かめるなら " + TASK_MIGRATE_AND_CODEGEN_CHECK + " を使ってください");
+			}
+
+			project.getLogger().warn(message);
+
+		});
+
+	}
+
+	/**
+	 * DB へ書き込む、このプラグインのタスクか
+	 *
+	 * @param task	タスク
+	 * @return	書き込む場合 = true
+	 */
+	private static boolean writesDatabase (Task task) {
+
+		return task instanceof JavaExec exec
+			&& WRITING_TASKS.contains(task.getName())
+			&& CLI_MAIN_CLASS.equals(exec.getMainClass().getOrNull());
+
+	}
+
+	/**
+	 * タスクのパス
+	 *
+	 * @param project	プロジェクト
+	 * @param name		タスク名
+	 * @return	パス
+	 */
+	private static String path (Project project, String name) {
+
+		return project.absoluteProjectPath(name);
 
 	}
 
@@ -257,8 +419,9 @@ public class JimbleDbPlugin implements Plugin<Project> {
 	 * @param project	プロジェクト
 	 * @param extension	設定
 	 * @param task		タスク
+	 * @param access	DB への書込みの有無（実行するときのログに出す）
 	 */
-	private void configureCli (Project project, JimbleDbExtension extension, JavaExec task) {
+	private void configureCli (Project project, JimbleDbExtension extension, JavaExec task, String access) {
 
 		task.getMainClass().set(CLI_MAIN_CLASS);
 		task.setClasspath(toolClasspath(project));
@@ -277,6 +440,8 @@ public class JimbleDbPlugin implements Plugin<Project> {
 
 		// 常に実行する。DB の状態は Gradle からは見えない
 		task.getOutputs().upToDateWhen(t -> false);
+
+		task.doFirst(t -> t.getLogger().lifecycle("{}: {}（env={}）", t.getName(), access, extension.getEnv().get()));
 
 	}
 

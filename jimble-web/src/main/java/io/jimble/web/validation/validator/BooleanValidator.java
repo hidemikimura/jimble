@@ -3,10 +3,8 @@ package io.jimble.web.validation.validator;
 import io.jimble.util.data.Data;
 import io.jimble.db.DB;
 import io.jimble.util.exception.CodeException;
+import io.jimble.web.internal.Scalar;
 import io.jimble.web.validation.error.ValidationErrorType;
-
-import java.util.Locale;
-import java.util.Set;
 
 /**
  * 真偽値
@@ -34,16 +32,6 @@ import java.util.Set;
 public class BooleanValidator implements IValidator {
 
 	/**
-	 * 通す綴り
-	 *
-	 * <p>
-	 * <b>ここを増やすときは、読み出し側（{@code Data.getBooleanObject}）も一緒に見ること。</b>
-	 * 片方だけ増やすと、<b>検証を通った値が反対の意味で保存される</b>。
-	 * </p>
-	 */
-	private static final Set<String> SPELLINGS = Set.of("true", "false", "1", "0");
-
-	/**
 	 * {@inheritDoc}
 	 */
 	@Override
@@ -58,7 +46,7 @@ public class BooleanValidator implements IValidator {
 			return true;
 		}
 
-		return SPELLINGS.contains(str.toLowerCase(Locale.ROOT));
+		return Scalar.BOOL.read(value) != null;
 
 	}
 

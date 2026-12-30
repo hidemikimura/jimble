@@ -26,6 +26,12 @@ public interface IValidator {
 	/**
 	 * validate
 	 *
+	 * <p>
+	 * <b>入力の誤りは false を返す</b>（理由を添えるなら {@link io.jimble.web.validation.InvalidInputException}）。
+	 * ほかの例外は検証器の失敗とみなし、原因つきの 500 になる（3.6.0。3.5 までは 422 になり、原因が消えていた。D-315）。
+	 * リクエストの値を {@code req.getInt(...)} などで読めなかったときの {@code DataConversionException} は、入力の誤りとして扱う。
+	 * </p>
+	 *
 	 * @param db				DB
 	 * @param req				リクエスト情報
 	 * @param isInsertRequest	登録リクエスト判定

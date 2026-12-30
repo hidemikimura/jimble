@@ -100,6 +100,9 @@ public final class DBConf {
 	/** つながらなければ起動を止めるか（死活監視に入れるか） */
 	private boolean required = true;
 
+	/** 読取り専用でつなぐか（{@link DBUtil#loadReadOnly}。設定には書けない） */
+	private boolean readOnly = false;
+
 	/** 作る管理の表 */
 	private List<String> frameworkTables = FrameworkTables.PER_DATA_SOURCE;
 
@@ -696,6 +699,31 @@ public final class DBConf {
 	}
 
 	/**
+	 * 読取り専用でつなぐか
+	 *
+	 * <p>{@link DBUtil#loadReadOnly} で読み込んだときだけ true。<b>設定には書けない。</b></p>
+	 *
+	 * @return	読取り専用の場合 = true
+	 * @since 3.6.0
+	 */
+	public boolean readOnly () {
+
+		return readOnly;
+
+	}
+
+	/**
+	 * 読取り専用でつなぐか を決める
+	 *
+	 * @param readOnly	読取り専用の場合 = true
+	 */
+	void readOnly (boolean readOnly) {
+
+		this.readOnly = readOnly;
+
+	}
+
+	/**
 	 * 作る管理の表
 	 *
 	 * <p>
@@ -846,6 +874,7 @@ public final class DBConf {
 		conf.codegen = from.codegen;
 		conf.mq = from.mq;
 		conf.required = from.required;
+		conf.readOnly = from.readOnly;
 		conf.frameworkTables = from.frameworkTables;
 		conf.product = from.product;
 		conf.createDatabaseSql = from.createDatabaseSql;

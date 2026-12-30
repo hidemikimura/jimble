@@ -1,109 +1,43 @@
 package io.jimble.util.thread;
 
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 
 /**
- * スレッド管理.
+ * スレッド管理（仮想スレッド）
+ *
+ * <pre>
+ * try (VirtualThreadManager threads = new VirtualThreadManager(4)) {
+ *     Future&lt;Integer&gt; stock = threads.submit(() -&gt; countStock());
+ *     Future&lt;Integer&gt; order = threads.submit(() -&gt; countOrder());
+ *     threads.joinOrThrow(Duration.ofSeconds(10));   // 1つでも失敗・時間切れなら、ここで例外
+ *     show(stock.resultNow(), order.resultNow());
+ * }
+ * </pre>
+ *
+ * <p>
+ * <b>{@code Context.current()} や {@code ScopedValue} は、投入した処理へ引き継がない。</b>
+ * </p>
  */
-public class VirtualThreadManager {
-
-	/* スレッドプール. */
-	private final ExecutorService threadPoolExecutor;
-
-	/* 流量制御 */
-	private Semaphore semaphore = null;
+public class VirtualThreadManager extends TaskThreads {
 
 	/**
 	 * コンストラクタ.
 	 */
 	public VirtualThreadManager() {
 
-		this.threadPoolExecutor = Executors.newVirtualThreadPerTaskExecutor();
+		super(Executors.newVirtualThreadPerTaskExecutor(), null);
 
 	}
 
 	/**
 	 * コンストラクタ
 	 *
-	 * @param pool  スレッド数
+	 * @param pool  同時に走らせる数（待っているスレッドも作られる）
 	 */
 	public VirtualThreadManager(int pool) {
 
-		this.threadPoolExecutor = Executors.newVirtualThreadPerTaskExecutor();
-		this.semaphore = new Semaphore(pool);
-
-	}
-
-	/**
-	 * 処理を追加する.
-	 *
-	 * @param runnable	処理
-	 */
-	public void execute (final Runnable runnable) {
-
-		threadPoolExecutor.execute(() -> {
-			if (semaphore != null) {
-				semaphore.acquireUninterruptibly();
-			}
-			try {
-				runnable.run();
-			} finally {
-				if (semaphore != null) {
-					semaphore.release();
-				}
-			}
-		});
-
-	}
-
-	/**
-	 * スレッドの終了を待機する.
-	 */
-	public void waitThread () {
-
-		threadPoolExecutor.shutdown();
-
-		while (!threadPoolExecutor.isTerminated()) {
-			ThreadUtil.sleep(100);
-		}
-
-		try {
-			if (!threadPoolExecutor.awaitTermination(100, TimeUnit.MILLISECONDS)) {
-				threadPoolExecutor.shutdownNow();
-				threadPoolExecutor.awaitTermination(100, TimeUnit.MILLISECONDS);
-			}
-		} catch (Exception ex) {
-			threadPoolExecutor.shutdownNow();
-		}
-
-	}
-
-	/**
-	 * スレッドを終了する.
-	 *
-	 * @param time		待機時間
-	 * @param timeUnit	時間単位
-	 */
-	public boolean awaitTermination (int time, TimeUnit timeUnit) {
-
-		boolean result = true;
-
-		threadPoolExecutor.shutdown();
-
-		try {
-			result = threadPoolExecutor.awaitTermination(time, timeUnit);
-			if (!result) {
-				threadPoolExecutor.shutdownNow();
-				threadPoolExecutor.awaitTermination(100, TimeUnit.MILLISECONDS);
-			}
-		} catch (Exception ex) {
-			threadPoolExecutor.shutdownNow();
-		}
-
-		return result;
+		super(Executors.newVirtualThreadPerTaskExecutor(), new Semaphore(pool));
 
 	}
 

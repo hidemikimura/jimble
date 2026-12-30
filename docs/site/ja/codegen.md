@@ -16,7 +16,7 @@ order: 6
 
 > [!NOTE]
 > **生成物はリポジトリにコミットします。**そうしないと、DB の無い環境でビルドできません。
-> ずれていないかは CI で `codegenCheck` が見ます。
+> ずれていないかは CI で `migrateAndCodegenCheck` が見ます（[生成物がずれていないか確かめる](#生成物がずれていないか確かめる)）。
 
 ## マイグレーション
 
@@ -358,7 +358,59 @@ PostgreSQL では次のとおりです。
 > [!TRAP]
 > **`tinyint` は桁数に関係なく `boolean`** です。`tinyint(4)` に 0/1 以外を入れているなら
 > `smallint` にしてください。
-> **`decimal` は `double`** になるので、金額の計算には向きません。
+> **`decimal` / `numeric` は、既定では `double`** になるので、金額の計算には向きません。
+> 次の `codegen.exact_types = true` を使ってください。
+
+### 正確な小数と NULL（exact_types）
+
+`codegen.exact_types = true` にすると、値を失わない型で生成します（3.6.0 から。既定は `false`）。
+**`jimble new` で作ったアプリは、はじめから `true` です。**
+
+```conf
+codegen {
+	package     = "db"
+	exact_types = true
+}
+```
+
+| 列 | `false`（既定） | `true` |
+| --- | --- | --- |
+| `decimal` / `numeric`（NOT NULL） | `double` | `java.math.BigDecimal`（桁とスケールは DB のまま） |
+| `decimal` / `numeric`（NULL 可） | `double`。NULL は `0.0` | `BigDecimal`。NULL は `null` |
+| 整数・`double`・真偽（NULL 可） | `int` / `long` / `double` / `boolean`。NULL は `0` / `false` | `Integer` / `Long` / `Double` / `Boolean`。NULL は `null` |
+| 整数・`double`・真偽（NOT NULL） | primitive | 同じ |
+| `float` / `real` / `double` | `double` | 同じ（もともと2進の小数です） |
+
+`double` は `9007199254740993.00` を正しく持てません（`9007199254740992` になります）。`BigDecimal` なら変わりません。
+
+**アクセサの `null` には2つの意味があります。**SQL の NULL と、その列を引いていないことです。`contains〜()` で見分けます。
+
+```java
+Long decidedBy = request.decidedBy();       // NULL でも、引いていなくても null
+request.containsDecidedBy();                // 引いていれば true（NULL でも true）
+request.containsKey(Request.decided_by);    // 同じ
+```
+
+NOT NULL の列を引いていないときは、これまでどおり `0` / `false`（`BigDecimal` は `0`）です。
+
+- 書くメソッドは、`BigDecimal` の列は `BigDecimal` だけを受けます。NULL 可の数値と真偽は `null` を渡せる形と primitive の形の両方があり、`qty(5)` はそのまま書けます
+- `Column` の型は、小数だけが `BigDecimal.class` に変わります。NULL 可の数値の `clazz()` は `int.class` などのまま（NULL 可かは `isNullable()`）なので、`sql.value_check` の動きは変わりません
+- 列の既定値は `new BigDecimal("0.00")` のようにスケールごと写します。NULL 可の数値と小数の列で、既定値が関数などの式なら `0` ではなく `null`（DB が決める）と書きます
+- **JSON へは桁のまま出ます**（`"price":9007199254740993.00`）。**JSON から `Data` に読んだ小数は `Double`** なので、桁の多い値は文字（`"9007199254740993.00"`）で受けるか、`BigDecimal` の項目を持つ record に `Dson.decodes(json, 型)` で読んでください
+- PostgreSQL の `numeric` の `NaN` は `BigDecimal` にできないので、読むと `DataConversionException` です。`bigint unsigned` は、これまでどおり `long` です（`long` を超える値は読むと例外）
+
+#### 移るとき
+
+いまあるアプリは、書かなければ生成物が1バイトも変わりません。移るなら次の順です。
+
+1. `codegen { exact_types = true }` を足して `./gradlew codegen`。スキーマクラスのコメントに `codegen.exact_types = true` が入り、どちらで作ったかが分かります
+2. コンパイルエラーになったところを直す。`double price = row.price()` → `BigDecimal`、`.price(10.5)` → `.price(new BigDecimal("10.50"))`
+3. **コンパイルが通ってしまうところも探す。**NULL 可の列を `int qty = row.qty()` と受けていると、NULL のとき `NullPointerException` になります。
+   `BigDecimal` を比べるのは `equals` ではなく `compareTo`（`1.0` と `1.00` は `equals` で違います）。`var` で受けているところも見てください
+4. 生成物をコミットして、`codegenCheckReadOnly` で確かめる
+
+アクセサを継いだ自分のクラス（`class RateData extends AbstractRateData<RateData>`）は、`db/` の外に置いてあれば `codegen` は触りません。
+使っている例は `examples/approval-data` にあります。
 
 ### PostgreSQL のとき
 
@@ -393,6 +445,42 @@ codegen {
 > [!NOTE]
 > ワイルドカードは使えません（`mq_*` とは書けません）。1つずつ並べてください。
 
+## 生成物がずれていないか確かめる
+
+コミットした生成物と DB のスキーマを比べます。**DB へ書き込むかで、2つに分かれています**（3.6.0 から）。
+
+| タスク | すること | DB |
+| --- | --- | --- |
+| `codegenCheckReadOnly` | **いまの DB** と比べる | 読取りのみ |
+| `migrateAndCodegenCheck` | 未適用のマイグレーションを当ててから比べる | **書込みあり** |
+| `codegenCheck` | `migrateAndCodegenCheck` と同じ。3.5 までの名前で、動きは変えていません | **書込みあり** |
+
+- **CI の使い捨ての DB**：`migrateAndCodegenCheck`。コミットした SQL を全部当てた形と比べます
+- **ほかの人と共有する DB・本番に近い DB**：`codegenCheckReadOnly`
+
+`codegenCheckReadOnly` は、`migrate` を呼ばないだけではなく、つなぐときに裏でしていた書込みもしません。
+
+- データベースが無くても作りません（`create_database_sql` を流さず、無いことを言って失敗します）
+- 管理の表（`db_lock` / `db_value` など）を作りません
+- 接続（セッション）を読取り専用にします。何かが書こうとしても、DB が断ります
+- 作るのは `build/codegen-check-readonly/` の下だけです。コミットした生成物も手書きのソースも変えません
+
+未適用のマイグレーションがあっても止まらず、件数と名前を警告して、いまの DB と比べた結果を出します。
+**そろっているかで落としたいなら `migrateCheck`** を並べてください（こちらも読取りのみです）。
+
+```
+blog_example: マイグレーションがそろっていません（未適用 1 件・余分 0 件・ハッシュ違い 0 件）。いまの DB のまま生成します。未適用: 003_add_tag.sql
+```
+
+> [!TRAP]
+> **複数モジュールのアプリでは、ローカルの既定だと、依存するモジュールの `compileJava` が `migrate` を連れてきます。**
+> `codegenCheckReadOnly` は、DB へ書き込むタスクが一緒に走るなら、何も始める前に失敗します。
+> `-Pjimble.autoGenerate=false` を付けてください。
+
+> [!NOTE]
+> 読取り専用は接続に付ける印なので、PgBouncer のトランザクションモードのように接続をほかの利用者と使い回すものは通さず、DB に直接つないでください。
+> いちばん確かなのは、読む権限だけの利用者でつなぐことです。
+
 ## 設定
 
 ```conf
@@ -406,6 +494,7 @@ migration {
 codegen {
 	package        = "db"
 	exclude_tables = []
+	exact_types    = false   # decimal を BigDecimal、null を許す数値と真偽を boxed 型にするか（3.6.0 から）
 }
 ```
 
@@ -417,7 +506,18 @@ Gradle が使えないところ（CI・本番）では CLI で同じことがで
 java -cp app.jar io.jimble.db.cli.JimbleDbCli migrate
 java -cp app.jar io.jimble.db.cli.JimbleDbCli migrateCheck
 java -cp app.jar io.jimble.db.cli.JimbleDbCli codegen src/main/java
+java -cp app.jar io.jimble.db.cli.JimbleDbCli codegenReadOnly build/generated-check
 ```
+
+| コマンド | DB |
+| --- | --- |
+| `migrate` | 書込みあり |
+| `migrateCheck` | 読取りのみ |
+| `codegen` | **書込みあり**（マイグレーションは当てませんが、つなぐときに、無ければデータベースと管理の表を作ります） |
+| `codegenReadOnly` | 読取りのみ。未適用があれば警告する（3.6.0 から） |
+
+`migrateCheck` は、3.5 まではマイグレーションの表は作らないものの、つなぐときにデータベースと管理の表（`db_lock` など）を作っていました。
+3.6.0 からは何も作りません。**データベースが無ければ、作らずに失敗します。**
 
 `migrate`・`migrateCheck` に付けられるオプションは [並べた DB に当てる](#並べた-db-に当てる) を見てください。
 

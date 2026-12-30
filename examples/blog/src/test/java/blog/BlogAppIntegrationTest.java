@@ -3,13 +3,13 @@ package blog;
 import db.blog_example.BlogExample;
 import db.blog_example.table.comment.Comment;
 import db.blog_example.table.post.Post;
-import io.jimble.db.DBUtil;
 import io.jimble.db.sql.SQL;
 import io.jimble.util.conf.Conf;
 import io.jimble.util.data.Data;
 import io.jimble.web.csrf.Csrf;
-import io.jimble.web.server.JimbleServer;
-import org.junit.jupiter.api.AfterAll;
+import io.jimble.test.TestFixture;
+import io.jimble.test.TestServer;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -55,8 +55,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("db")
 class BlogAppIntegrationTest {
 
+	/* 用意したものを、逆の順にまとめて片付ける */
+	@AutoClose
+	private static TestFixture fixture;
+
 	/* サーバー */
-	private static JimbleServer server;
+	private static TestServer server;
 
 	/* クライアント。Cookie を持ち回る（CSRF と Flash を通すため） */
 	private static HttpClient client;
@@ -70,27 +74,18 @@ class BlogAppIntegrationTest {
 		 * <b>本番の入口と同じものを呼ぶ。</b>
 		 * ここでテストだけの用意を書くと、入口が変わったときに<b>テストだけ通る</b>。
 		 */
-		Bootstrap.load();
 
-		// ポート 0 で空いているところを使う。他のテストと衝突しない
-		server = JimbleServer.start(new BlogApp(), 0);
+		fixture = TestFixture.open(it -> {
+			it.startup(Bootstrap.STARTUP);
+			// 空いているポートを使う。他のテストと衝突しない
+			server = it.server(new BlogApp());
+		});
 
 		client = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(5))
 			.cookieHandler(new CookieManager())
 			.followRedirects(HttpClient.Redirect.NEVER)
 			.build();
-
-	}
-
-	@AfterAll
-	static void stopServer () {
-
-		if (server != null) {
-			server.stop();
-		}
-
-		DBUtil.stop();
 
 	}
 

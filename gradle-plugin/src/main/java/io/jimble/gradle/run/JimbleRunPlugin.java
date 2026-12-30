@@ -116,6 +116,7 @@ public class JimbleRunPlugin implements Plugin<Project> {
 
 			task.getProjectDir().set(project.getProjectDir());
 			task.getRootDir().set(project.getRootDir());
+			task.getBuildDir().set(project.getLayout().getBuildDirectory());
 
 			/*
 			 * クラスパスは設定の時点で決めておく。

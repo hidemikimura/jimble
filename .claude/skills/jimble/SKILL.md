@@ -10,9 +10,7 @@ Java 25 + Helidon の上に載る Web フレームワーク。**Spring ではな
 ## いちばん先に
 
 **注釈は無い。DI も無い。起動時のクラスパス走査も無い。**
-`@RestController` `@Autowired` `@Transactional` `@Component` `@Value` `@Bean`
-`@Service` `@Repository` `@Configuration` `@PreAuthorize` ——
-**これらは jimble に存在しない。**書くとコンパイルが通らない。
+`@RestController` `@Autowired` `@Transactional` `@Component` `@Value` `@Bean` などは**存在しない。**コンパイルが通らない。
 
 ルートは**初期化ブロックに並べる**（`{ }` はコンストラクタの前に走る初期化ブロック。**これがルート定義そのもの**）。
 入口の `main` は `Bootstrap.load();`（アプリ側のクラス）→ `JimbleServer.start(new App());`（`jimble-web`）。
@@ -91,13 +89,15 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 ## 書いたら確かめる
 
 ```bash
-./gradlew test jimbleCheck # テストと既知の落とし穴を確かめる（直し方と引き先つき）
-./gradlew jimbleSkills    # jimble の版を上げたら、skill をその版に揃える（jimble-upgrade）
+./gradlew test jimbleCheck # テストと既知の落とし穴を確かめる
+./gradlew jimbleInfo      # 版・設定・確かめ方・ルートの JSON
+./gradlew jimbleSkills    # 版を上げたら skill を揃える
 ```
 
+- 確かめた範囲は `build/reports/jimble/verification.json`。`not_run` / `incomplete` は合格ではない。
 - **`jimbleCheck` が `ERROR` を出したら直す。**出力にある「直し方」と「詳しく」の URL を見る（推測で直さない）。
   誤検知なら、その行か前の行に `// jimble-check:ignore J101` と書く（`app:` は直す）
-- **`WARN` も1件ずつ見る**（ループの中の SELECT など、動いてから困るもの）
+- **`WARN` も1件ずつ見る**
 - **アプリ固有の決まりは skill を直さず、プロジェクトの根の `AGENTS.md` に書く。**skill を直すと `jimbleSkills` で揃えられなくなる
 - **J502 は skill の欠落・編集・更新保留・廃止の確認。**差分を見て、アプリの決まりを `AGENTS.md` へ移してから揃える
 - jimble が出す例外や警告の多くには **`詳しく: https://jimble.io/ja/〜.md`** が付いている。そのページを取って読む
@@ -114,4 +114,4 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 - 個別：`https://jimble.io/ja/<名前>.md`（分野ごとの引き先は、それぞれの skill の終わりにある）
 
 skill に無いもの：テンプレート（jte）は `view.md`、ログは `log.md`、HTTP クライアント・CSV・XML は `util.md`、
-よくある落とし穴は `pitfalls.md`、考え方の理由は `principles.md`。
+落とし穴は `pitfalls.md`、並列実行と起動の手順（`Startup`）は `execution.md`。

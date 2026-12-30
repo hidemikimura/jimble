@@ -137,20 +137,25 @@ Web・バッチ・スケジューラで入口が分かれていると、それ�
 ```java
 public final class Bootstrap {
 
+	public static final Startup STARTUP = Startup.named("app")
+		.step("設定", () -> ConfCheck.enforce(WebConfSchema.schema(), MqConfSchema.schema(), BatchConfSchema.schema()))
+		.step("マイグレーション", Migration::install)
+		.step("DB", () -> DBUtil.load(Conf.conf().config(), Bootstrap.class), DBUtil::stop).after("マイグレーション")
+		.step("バッチの表", () -> BatchTables.install(DBUtil.getMainDB())).after("DB")
+		.step("キューの表", () -> new MqQueue(NoticeExecutor.QUEUE_NAME).install()).after("DB")
+		.build();
+
 	public static void load () {
 
-		Migration.install();                                  // DBUtil.load より前
-
-		// 繋がらなければ SqlExecuteException（DB_007）で起動が止まる
-		DBUtil.load(Conf.conf().config(), Bootstrap.class);
-
-		BatchTables.install(DBUtil.getMainDB());
-		new MqQueue(NoticeExecutor.QUEUE_NAME).install();
+		STARTUP.run();
 
 	}
 
 }
 ```
+
+`Startup` は**書いた順に走るだけ**で、並べ替えも、探して足すこともしません。順番の決まりは `after` に書きます。
+守られていなければ、1つも走らせずに例外になります（[実行モデル](./execution)）。
 
 **テストからも同じものを呼んでください。**テストだけ別に用意すると、
 入口が変わったときに<b>テストだけ通る</b>状態になります。
@@ -197,6 +202,21 @@ HTTP のヘッダが見えるのは `onUpgrade` の時点だけです。
 **原因**: そういうものです。「ちょうど1回」は作れません。
 
 **対処**: 何度やっても同じになるように書いてください。詳しくは [MQ](./mq)。
+
+## バッチが失敗したのに、cron からは成功に見える
+
+**原因**: 終了コードを `result.isExecuted()` で決めている。「走ったか」なので、例外で終わっても中断されても `true` です。
+
+**対処**: `System.exit(result.exitCode(ExitCodePolicy.completed_only))` にします（[バッチ](./batch)）。
+
+## MCP のツールが「引数が正しくない」で動かない
+
+**原因**: 3.6.0 から、宣言（`inputSchema`）に合わない引数ではツールを動かしません。
+多いのは、数を文字列で送っている（`"page":"2"`）、省略のつもりで `null` を送っている、
+文字列の配列の中身を `JsonSchema.object()` と宣言している、の3つです。
+
+**対処**: 応答に位置と直し方が出ます。宣言のほうが違うなら `nullable()` や `JsonSchema.ofString()` で直します
+（[MCP](./mcp)）。
 
 ## HOCON のコメントで落ちる
 

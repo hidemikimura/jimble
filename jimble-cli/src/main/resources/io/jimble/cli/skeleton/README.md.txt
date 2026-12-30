@@ -52,11 +52,18 @@ conf/application.conf                     設定（クラスパスのリソー�
 1. `application.conf` の `db { ... }` のコメントを外す
 2. `build.gradle.kts` の `io.jimble.db` プラグインと JDBC ドライバのコメントを外す
 3. `conf/migration/<DB名>/001_xxx.sql` を書く
-4. `App.main` の `Migration.install()` と `DBUtil.load(...)` のコメントを外す
+4. `App.STARTUP` の「マイグレーション」と「DB」のコメントを外す
 
 ```bash
 ./gradlew migrate    # 未適用のマイグレーションを適用する
 ./gradlew codegen    # テーブル定義のコードを生成する
+```
+
+生成したコードが DB と合っているかは、次で確かめる。
+
+```bash
+./gradlew codegenCheckReadOnly     # いまの DB と比べる。DB には書かない（共有の DB・本番の DB はこちら）
+./gradlew migrateAndCodegenCheck   # 未適用のマイグレーションを当ててから比べる。DB へ書き込む（CI の使い捨ての DB）
 ```
 
 ローカルでは `build` が `migrate` → `codegen` → `compileJava` を繋ぐ。
@@ -69,7 +76,7 @@ Claude Code 向けには `CLAUDE.md`、Codex 向けには `.agents/skills/jimble
 アプリ固有の決まりは `AGENTS.md` に書いてください。
 
 ```bash
-./gradlew test jimbleCheck   # テストと既知の落とし穴を確認する
+./gradlew check              # テストと既知の落とし穴を確認する（何を確かめたかは build/reports/jimble/verification.json）
 ./gradlew jimbleSkills       # jimble の版を上げたら skill を更新する
 ```
 

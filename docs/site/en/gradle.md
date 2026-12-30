@@ -11,7 +11,7 @@ There are three. **Add only the ones you need.**
 
 | ID | What it does | Main tasks |
 | --- | --- | --- |
-| `io.jimble.db` | Runs migrations and code generation in front of `compileJava` | `migrate` / `codegen` / `codegenCheck` / `migrateCheck` |
+| `io.jimble.db` | Runs migrations and code generation in front of `compileJava` | `migrate` / `codegen` / `codegenCheckReadOnly` / `migrateAndCodegenCheck` / `codegenCheck` / `migrateCheck` |
 | `io.jimble.jte` | Turns `src/main/jte` into Java in front of `compileJava` | `generateJte` |
 | `io.jimble.run` | Hot reload for development | `jimbleRun` |
 
@@ -145,11 +145,23 @@ jimbleRun {
 ## io.jimble.db
 
 ```bash
-./gradlew migrate       # apply the SQL that has not been applied
-./gradlew codegen       # build the table definition classes (after migrate)
-./gradlew codegenCheck  # check the committed generated code against the schema
-./gradlew migrateCheck  # check that the migrations have been applied (writes nothing; since 2.7.8)
+./gradlew migrate                 # apply the SQL that has not been applied
+./gradlew migrateCheck            # check that the migrations have been applied (since 2.7.8)
+./gradlew codegen                 # build the table definition classes (after migrate)
+./gradlew codegenCheckReadOnly    # check the committed generated code against the DB as it is now (since 3.6.0)
+./gradlew migrateAndCodegenCheck  # migrate, then check the generated code (since 3.6.0)
+./gradlew codegenCheck            # same as migrateAndCodegenCheck (the name used up to 3.5)
 ```
+
+**Whether the DB is written to is fixed per task.** The descriptions in `./gradlew tasks` and the log at run time say so too, in Japanese (since 3.6.0).
+
+| Task | DB |
+| --- | --- |
+| `migrate`, `codegen`, `migrateAndCodegenCheck`, `codegenCheck` | **writes** (they run `migrate`; shown as `DB: 書込みあり`) |
+| `migrateCheck`, `codegenCheckReadOnly` | read only (neither the database nor the framework tables are created; shown as `DB: 読取りのみ`) |
+
+Use `codegenCheckReadOnly` on a DB you share, and `migrateAndCodegenCheck` on a throwaway DB in CI
+([Checking that the generated code is current](./codegen#checking-that-the-generated-code-is-current)).
 
 Pass options to `migrate` and `migrateCheck` through `jimble.migrateArgs`
 (since 2.7.8).
@@ -199,7 +211,7 @@ It is not wired in CI, which compiles straight from the committed generated code
 > `compileJava → codegen → compileJava` cycle.
 > The SQL and the configuration are both resources, so this is enough.
 
-When `codegenCheck` finds drift, it fails and says this.
+When `codegenCheckReadOnly`, `migrateAndCodegenCheck` or `codegenCheck` finds drift, it fails and says this.
 
 ```
 コミットされている生成物がスキーマと一致しません（2 件）。codegen を実行してコミットしてください。
@@ -314,6 +326,7 @@ Fix it, save, reload, and you carry on.
 | --- | --- |
 | `./gradlew jimbleSkills` | Brings `.claude/skills/` in line with **the skills of the jimble version you use**. Places `AGENTS.md` / `CLAUDE.md` if they are missing |
 | `./gradlew jimbleCheck` | Finds jimble's **known pitfalls** in your source and configuration, each with a fix and a link to read |
+| `./gradlew jimbleInfo` | Writes versions, configuration, generated code, how to verify, and the run state **as JSON**, without running the app or touching a database |
 
 ### jimbleSkills
 
@@ -360,7 +373,7 @@ how to fix it is left out). Any `ERROR` fails the task; `WARN` alone does not.
 | J302 | ERROR | `BatchRegistry.sync` is used but `BatchTables.install` is called nowhere |
 | J303 | ERROR | `BatchRegistry.sync` before `BatchRegistry.add` (every batch becomes `nothing`). Judged by call order, like J301 |
 | J304 | WARN | codegen is in use but MQ tables (`mq_scheduler` …) are missing from `codegen.exclude_tables` |
-| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)` (`isExecuted()` means "it ran", so a failed batch exits with 0). Also found through a variable, and as `if (result.isExecuted()) { System.exit(0); }`. Not reported when the same method looks at `completed` / `error` / `canceled` |
+| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)` (`isExecuted()` means "it ran", so a failed batch exits with 0). Also found through a variable, and as `if (result.isExecuted()) { System.exit(0); }`. Not reported when the same method looks at `completed` / `error` / `canceled`, or decides with `exitCode(...)` / `isSuccess()`. The fix is `System.exit(result.exitCode(ExitCodePolicy.completed_only))` |
 | J401 | ERROR | An outer `before(Auth::guard)` with `Remember.restore` inside an `Auth.REALM` block (401 every time despite remember-me) |
 | J402 | WARN | `Remember.forgetAll(...)` with no `Auth.revoke` / `revokeOthers` in the same flow of calls (sessions on other devices stay logged in) |
 | J403 | WARN | `Lockout.waitSeconds` read first and `Lockout.fail` counted after, without `Lockout.attempt` in the same flow of calls (concurrent requests slip through) |
@@ -531,7 +544,9 @@ The same content is written to `build/reports/jimble/jimbleCheck.json` on every 
 {
   "format": 1,
   "project": ":app",
-  "jimble": "3.4.0",
+  "jimble": "3.6.0",
+  "result": "failed",
+  "notChecked": ["compile", "test", "database"],
   "summary": { "error": 1, "warn": 0, "files": 42, "calls": 310, "unresolvedCalls": 2 },
   "findings": [
     { "rule": "J301", "level": "ERROR", "file": "src/main/java/demo/Boot.java", "line": 12, "message": "…", "fix": "…", "url": "https://jimble.io/ja/codegen.md" }
@@ -543,7 +558,80 @@ The same content is written to `build/reports/jimble/jimbleCheck.json` on every 
 }
 ```
 
+`result` is `passed`, `failed` or `incomplete` (from 3.6.0). **It is `incomplete` while anything is left in `unverified`, even when the task succeeds.**
 `file` is relative to the project. Entries not tied to a file or a line have `""` and `0`.
 `rule` in `unverified` is set (such as `app:tenant`) only for your app's own rules. `declarationErrors` lists mistakes in the declarations.
 Entries that fail the task through `undecidedLevel = "ERROR"` also have `"level": "ERROR"` and `"fix"`. They are not violations, so they are in neither `findings` nor `summary.error`.
 `format` goes up when a field is removed or changes meaning (not when one is added).
+
+#### Running it with check / build
+
+From 3.6.0 it can be part of `./gradlew check` (and `build`).
+
+```kotlin
+jimbleCheck {
+	runOnCheck = true
+}
+```
+
+- **The default is `false`**: upgrading alone never breaks a `build` that used to pass. The `jimble new` template sets `true`
+- In an existing app, run `./gradlew jimbleCheck` and fix the `ERROR`s first. Once set, an `ERROR` fails `check` and `build` (a `WARN` does not)
+- `jimbleCheck` on its own still waits for neither compilation nor a database
+
+#### Seeing what was verified
+
+Whenever compilation, tests, static analysis or a database check runs, projects with a jimble plugin write
+**what that run verified** to `build/reports/jimble/verification.json` (from 3.6.0).
+
+```json
+{
+  "format": 1,
+  "project": ":app",
+  "result": "incomplete",
+  "steps": {
+    "compile": { "result": "passed", "tasks": { ":app:compileJava": "executed", ":app:compileTestJava": "up_to_date" } },
+    "test": { "result": "incomplete", "tasks": { ":app:dbTest": "not_run", ":app:test": "executed" } },
+    "staticAnalysis": { "result": "passed", "tasks": { ":app:jimbleCheck": "executed" } },
+    "database": { "result": "not_configured", "tasks": {  } }
+  },
+  "databaseWrites": []
+}
+```
+
+| `result` | Meaning |
+|---|---|
+| `passed` | Verified, nothing to fix |
+| `failed` | Something to fix, or a task failed |
+| `incomplete` | Partly unverified (`unverified` of `jimbleCheck`, tasks that did not run, tests narrowed with `--tests` or `filter`, `ignoreFailures`) |
+| `not_run` | Not verified in this run (also when there are no tests at all) |
+| `not_configured` | There is nothing to verify (`io.jimble.db` is not applied, for example) |
+
+**The overall `result` is never `passed` while a step has not run.**
+Only the latest run is kept. `databaseWrites` lists the tasks that changed the database in that run (`migrate`).
+
+### jimbleInfo
+
+Writes the state of the app you are developing as JSON that AI assistants and tools can read, to `build/reports/jimble/jimbleInfo.json` (from 3.6.0).
+
+```bash
+./gradlew jimbleInfo
+```
+
+**It does not run your app.** Neither `main` nor the constructor of `App` is called, no database is contacted, and it does not wait for compilation.
+
+| Field | Content |
+|---|---|
+| `build` / `dependencies` | Versions of jimble, Gradle, Java and external dependencies |
+| `conf` | Files read, the environment, the keys you set and where, and [mistakes](config.md). **String values are not included** |
+| `generated` | Whether templates and table classes exist. It cannot tell whether they match the database |
+| `verification` | The previous `verification.json` and `jimbleCheck.json`; `stale` if sources or build settings of this module, or of a module it depends on, changed since |
+| `commands` | Commands to verify with, and whether they touch the database (`none` / `reads` / `writes`; `writes` too when a neighbouring module's `migrate` runs) |
+| `unresolvedDependencies` | Dependencies that could not be resolved |
+| `app` | Run state (`not_started` / `building` / `build_failed` / `start_failed` / `running` / `stopped`). Routes, attributes and filters appear only while `running` |
+
+- What cannot be known is written as a `status` (`not_available`, `not_run`, `not_started`, ...). When jimble is included as neighbouring modules, `conf` is `not_available`
+- **Routes are written to `build/` by the app itself while it runs under `jimbleRun`.** No HTTP endpoint is added
+- Attribute values are shown only for booleans, enums and jimble's own permission names (such as `Auth.ROLE`); for others only the type name
+- Do not infer authentication or accepted input from a path or a filter name (`notDescribed`)
+
+Where you build the app yourself, such as in a test, `io.jimble.web.server.AppInfo.of(new App())` returns the same route information.

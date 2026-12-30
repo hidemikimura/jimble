@@ -151,7 +151,7 @@ public class TestConventionsPlugin implements Plugin<Project> {
 		project.getTasks().register("dbTest", Test.class, task -> {
 
 			task.setGroup("verification");
-			task.setDescription("実 DB に接続するテストを実行する（開発用 DB が必要）");
+			task.setDescription("実 DB に接続するテストを実行する（開発用 DB が必要。DB: 書込みあり）");
 
 			// 開発用 DB は1つ。同時に走らせない
 			task.usesService(sharedDatabase);
@@ -214,7 +214,7 @@ public class TestConventionsPlugin implements Plugin<Project> {
 		project.getTasks().register("pgTest", Test.class, task -> {
 
 			task.setGroup("verification");
-			task.setDescription("実 PostgreSQL に接続するテストを実行する（開発用 DB が必要）");
+			task.setDescription("実 PostgreSQL に接続するテストを実行する（開発用 DB が必要。DB: 書込みあり）");
 
 			task.onlyIf("application.pgtest.conf が無いモジュール", ignore -> hasPgTestConf.get());
 

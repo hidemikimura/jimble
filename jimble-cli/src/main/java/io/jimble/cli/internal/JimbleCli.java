@@ -12,6 +12,7 @@ import java.nio.file.Path;
  * jimble migrate                 未適用のマイグレーションを適用する
  * jimble migrateCheck            当たっているかを確かめる（DB には書かない）
  * jimble codegen &lt;ソースルート&gt;   テーブル定義のコードを生成する
+ * jimble codegenReadOnly &lt;ソースルート&gt;  いまの DB から生成する（DB には書かない）
  * jimble version                 版を表示する
  * </pre>
  *
@@ -58,7 +59,7 @@ public final class JimbleCli {
 			/*
 			 * 委譲する。JimbleDbCli は自分で System.exit する。
 			 */
-			case "migrate", "migrateCheck", "codegen" -> JimbleDbCli.main(args);
+			case "migrate", "migrateCheck", "codegen", "codegenReadOnly" -> JimbleDbCli.main(args);
 
 			default -> {
 				System.err.println("知らないコマンドです: " + args[0]);
@@ -123,9 +124,11 @@ public final class JimbleCli {
 			使い方: jimble <コマンド>
 
 			  new <name>              プロジェクトの雛形を作る
-			  migrate                 未適用のマイグレーションを適用する
-			  migrateCheck            当たっているかを確かめる（DB には書かない）
-			  codegen <ソースルート>   テーブル定義のコードを生成する（例: src/main/java）
+			  migrate                 未適用のマイグレーションを適用する（DB: 書込みあり）
+			  migrateCheck            当たっているかを確かめる（DB: 読取りのみ）
+			  codegen <ソースルート>   テーブル定義のコードを生成する（例: src/main/java。DB: 書込みあり）
+			  codegenReadOnly <ソースルート>
+			                          いまの DB から生成する（DB: 読取りのみ。未適用があれば警告）
 			  version                 版を表示する
 
 			migrate・migrateCheck には --data-source <名前> / --migration-dir <フォルダ> /

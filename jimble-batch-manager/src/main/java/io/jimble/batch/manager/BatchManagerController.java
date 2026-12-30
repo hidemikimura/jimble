@@ -318,7 +318,7 @@ public final class BatchManagerController extends Controller {
 			params.add(className);
 		}
 
-		List<String> statuses = request.getStringListOptional("status");
+		List<String> statuses = request.findList("status", String.class).orElse(List.of());
 
 		if (statuses != null && !statuses.isEmpty()) {
 
@@ -547,7 +547,7 @@ public final class BatchManagerController extends Controller {
 
 		String className = request.getString("class_name");
 		String cron = request.getStringOptional("cron");
-		Data settings = request.getDataOptional("settings");
+		Data settings = request.findData("settings").orElseGet(Data::new);
 
 		/*
 		 * 移送元は cron を確かめずに保存していた。

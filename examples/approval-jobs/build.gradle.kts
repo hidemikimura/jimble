@@ -22,6 +22,7 @@ dependencies {
 	implementation(project(":jimble-batch-manager"))
 
 	runtimeOnly(libs.postgresql.client)
+	testImplementation(project(":jimble-test"))
 	testRuntimeOnly(libs.postgresql.client)
 }
 

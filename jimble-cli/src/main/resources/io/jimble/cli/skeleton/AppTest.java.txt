@@ -1,5 +1,6 @@
 package __PACKAGE__;
 
+import io.jimble.test.TestFixture;
 import io.jimble.test.TestResponse;
 import io.jimble.test.TestServer;
 
@@ -18,13 +19,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AppTest {
 
-	// テストのクラスが終わると止まる
+	// テストのクラスが終わると、用意した順の逆に片付ける
 	@AutoClose
+	static TestFixture fixture;
+
 	static TestServer server;
 
 	@BeforeAll
 	static void start () {
-		server = TestServer.start(new App());
+		fixture = TestFixture.open(it -> {
+			// 本番の入口と同じ手順
+			it.startup(App.STARTUP);
+			server = it.server(new App());
+		});
 	}
 
 	@Test
@@ -45,6 +52,25 @@ class AppTest {
 		TestResponse res = server.client().postForm("/echo", "word", "こんにちは");
 
 		assertEquals("こんにちは", res.json().getString("word"), res::toString);
+
+	}
+
+	@Test
+	@DisplayName("型の決まった入力：正しければ受け取り、誤りは 422 で項目ごとに返る")
+	void typedInput () {
+
+		TestResponse ok = server.client().send("PUT", "/items/1", "application/json", """
+			{"id": 9, "name": "りんご", "price": 120.50}""");
+
+		assertEquals(200, ok.status(), ok::toString);
+		assertEquals(1, ok.json().getInt("id"), "本文の id がパスの id を上書きしている");
+
+		TestResponse ng = server.client().send("PUT", "/items/1", "application/json", """
+			{"name": "", "price": "abc"}""");
+
+		assertEquals(422, ng.status(), ng::toString);
+		assertTrue(ng.json().getData("validation").containsKey("name"), ng::toString);
+		assertTrue(ng.json().getData("validation").containsKey("price"), ng::toString);
 
 	}
 

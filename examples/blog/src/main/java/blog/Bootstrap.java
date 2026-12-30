@@ -1,11 +1,19 @@
 package blog;
 
 import blog.mq.NoticeExecutor;
+
+import io.jimble.batch.BatchConfSchema;
 import io.jimble.batch.BatchTables;
+import io.jimble.batch.manager.BatchManagerConfSchema;
+import io.jimble.core.lifecycle.Startup;
 import io.jimble.db.DBUtil;
 import io.jimble.db.migration.Migration;
+import io.jimble.mcp.McpConfSchema;
+import io.jimble.mq.MqConfSchema;
 import io.jimble.mq.MqQueue;
 import io.jimble.util.conf.Conf;
+import io.jimble.util.conf.ConfCheck;
+import io.jimble.web.server.WebConfSchema;
 
 /**
  * 起動のときに必ず通すところ
@@ -36,38 +44,31 @@ import io.jimble.util.conf.Conf;
  */
 public final class Bootstrap {
 
-	private Bootstrap () {}
+	/**
+	 * 起動の手順。書いた順に走る（順番違いは、1つも走らせずに例外になる）
+	 */
+	public static final Startup STARTUP = Startup.named("blog")
+		// 書き間違いを、DB に繋ぐ前に言う（要件 D-320）
+		.step("設定", () -> ConfCheck.enforce(WebConfSchema.schema(), BatchConfSchema.schema(), MqConfSchema.schema()
+			, BatchManagerConfSchema.schema(), McpConfSchema.schema()))
+		// 起動時マイグレーション（要件 F-G-07）。ここで登録したものが「DB」の中で走る
+		.step("マイグレーション", Migration::install).after("設定")
+		// 繋がらなければ例外で止まる
+		.step("DB", () -> DBUtil.load(Conf.conf().config(), Bootstrap.class), DBUtil::stop).after("マイグレーション")
+		// Web でも要る。BlogApp がバッチ管理画面を組み込み、記事を登録したときにキューへ積む
+		.step("バッチの表", () -> BatchTables.install(DBUtil.getMainDB())).after("DB")
+		.step("キューの表", () -> new MqQueue(NoticeExecutor.QUEUE_NAME).install()).after("DB")
+		.build();
+
+	private Bootstrap () {
+	}
 
 	/**
-	 * DB とテーブルを用意する
-	 *
-	 * <p>
-	 * <b>入口はどれも、いちばん最初にこれを呼ぶ。</b>
-	 * </p>
+	 * 用意する。<b>入口はどれも、いちばん最初にこれを呼ぶ。</b>
 	 */
 	public static void load () {
 
-		/*
-		 * 起動時マイグレーション（要件 F-G-07 / F-G-15）。
-		 * <b>DBUtil.load より前に呼ぶ</b>。ここで登録したものが load の中で走る。
-		 * ローカルでは何もしない（Gradle の migrate タスクで当てる）。
-		 */
-		Migration.install();
-
-		// 繋がらなければ例外で止まる（2.0。1.x は false を返したので、見ないと起動してしまった）
-		DBUtil.load(Conf.conf().config(), Bootstrap.class);
-
-		/*
-		 * バッチのテーブル（要件 F-B-09）。
-		 * <b>Web でも要る。</b>BlogApp がバッチ管理画面を組み込んでいる。
-		 */
-		BatchTables.install(DBUtil.getMainDB());
-
-		/*
-		 * MQ のテーブル（要件 F-M-07）。
-		 * <b>Web でも要る。</b>記事を登録したときにここへ積む。
-		 */
-		new MqQueue(NoticeExecutor.QUEUE_NAME).install();
+		STARTUP.run();
 
 	}
 

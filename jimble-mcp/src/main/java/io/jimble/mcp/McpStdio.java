@@ -2,7 +2,6 @@ package io.jimble.mcp;
 
 import io.jimble.core.lifecycle.Shutdown;
 import io.jimble.util.data.Data;
-import io.jimble.util.json.Dson;
 import io.jimble.util.log.Log;
 import io.jimble.web.call.CallRequest;
 import io.jimble.web.call.Calls;
@@ -197,7 +196,7 @@ public final class McpStdio {
 
 		try {
 
-			body = Dson.decodes(line, Data.class);
+			body = McpJson.read(line);
 
 		} catch (Exception ex) {
 
@@ -205,8 +204,7 @@ public final class McpStdio {
 			 * 読めない行。<b>id が分からないので null で返す</b>（仕様どおり）。
 			 * 黙って捨てると、クライアントは応答を待ち続ける。
 			 *
-			 * 2.0 の {@code Dson.decodes} は壊れた JSON を {@code JsonParseException} にする（要件 D-195）。
-			 * 1.x は空の {@code Data} を返したので、ここはほとんど通らなかった。
+			 * オブジェクトでない行（配列など）は null で返り、振り分けが断る。
 			 */
 			write(McpErrors.of(null, McpErrors.PARSE_ERROR, "JSON として読めません"));
 			return;
@@ -235,7 +233,7 @@ public final class McpStdio {
 					McpResponse response = dispatch.handle(context, body, null);
 
 					if (response.stream()) {
-						listen(id, body.getDataOptional("params"));
+						listen(id, body.findData("params").orElseGet(Data::new));
 						return;
 					}
 

@@ -3,9 +3,8 @@ package io.jimble.web.validation.validator;
 import io.jimble.util.data.Data;
 import io.jimble.db.DB;
 import io.jimble.util.exception.CodeException;
+import io.jimble.web.internal.Scalar;
 import io.jimble.web.validation.error.ValidationErrorType;
-
-import java.util.regex.Pattern;
 
 /**
  * 数値
@@ -34,17 +33,6 @@ public class NumberValidator implements IValidator {
 
 	/* 設定 */
 	private final Data settings = new Data();
-
-	/**
-	 * 数値の綴り
-	 *
-	 * <p>
-	 * {@code 1} {@code -1.5} {@code +.5} {@code 1e3} は通り、
-	 * {@code NaN} {@code Infinity} {@code 1d} {@code 0x10} {@code " 1 "} は通らない。
-	 * </p>
-	 */
-	private static final Pattern NUMBER = Pattern.compile(
-		"[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?");
 
 	/**
 	 * 最小値設定
@@ -87,14 +75,14 @@ public class NumberValidator implements IValidator {
 			return true;
 		}
 
-		if (!NUMBER.matcher(str).matches()) {
+		if (!Scalar.NUMBER.matcher(str).matches()) {
 			return false;
 		}
 
 		double v;
 		try {
 			v = Double.parseDouble(str);
-		} catch (Exception ex) {
+		} catch (NumberFormatException ex) {
 			return false;
 		}
 

@@ -142,20 +142,26 @@ or a new environment.
 ```java
 public final class Bootstrap {
 
+	public static final Startup STARTUP = Startup.named("app")
+		.step("conf", () -> ConfCheck.enforce(WebConfSchema.schema(), MqConfSchema.schema(), BatchConfSchema.schema()))
+		.step("migration", Migration::install)
+		.step("DB", () -> DBUtil.load(Conf.conf().config(), Bootstrap.class), DBUtil::stop).after("migration")
+		.step("batch tables", () -> BatchTables.install(DBUtil.getMainDB())).after("DB")
+		.step("queue table", () -> new MqQueue(NoticeExecutor.QUEUE_NAME).install()).after("DB")
+		.build();
+
 	public static void load () {
 
-		Migration.install();                                  // before DBUtil.load
-
-		// if it cannot connect, SqlExecuteException (DB_007) stops the startup
-		DBUtil.load(Conf.conf().config(), Bootstrap.class);
-
-		BatchTables.install(DBUtil.getMainDB());
-		new MqQueue(NoticeExecutor.QUEUE_NAME).install();
+		STARTUP.run();
 
 	}
 
 }
 ```
+
+`Startup` **only runs what you wrote, in the order you wrote it**: it neither reorders nor discovers steps.
+Write ordering rules with `after`; break one and it throws before running anything
+([Execution model](./execution)).
 
 **Call the same thing from your tests.** Set the tests up separately and you get the state
 where **only the tests pass** once an entry point changes.
@@ -205,6 +211,21 @@ The HTTP headers are visible at `onUpgrade` and nowhere else.
 **Cause**: that is how it is. Exactly-once cannot be built.
 
 **Fix**: write it so that running it again changes nothing. [MQ](./mq) has the details.
+
+## A batch failed, but cron sees success
+
+**Cause**: the exit code is decided with `result.isExecuted()`. It means "it ran", so it is `true` even when the batch threw or was canceled.
+
+**Fix**: use `System.exit(result.exitCode(ExitCodePolicy.completed_only))` ([Batch](./batch)).
+
+## An MCP tool does not run and says the arguments are wrong
+
+**Cause**: since 3.6.0 a tool does not run when the arguments do not match its `inputSchema`.
+The usual three: a number sent as a string (`"page":"2"`), `null` sent to mean "not given",
+and an array of strings whose items are declared as `JsonSchema.object()`.
+
+**Fix**: the response names each position and how to fix it. If the declaration is what is wrong, use `nullable()` or
+`JsonSchema.ofString()` ([MCP](./mcp)).
 
 ## A HOCON comment breaks the config
 

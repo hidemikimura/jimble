@@ -87,6 +87,23 @@ public final class Mailer {
 	}
 
 	/**
+	 * 送り先を差し替えて、前に差し替えてあったものを返す（テストのあとで戻すとき）
+	 *
+	 * @param transport	送り先。null なら、差し替えをやめて設定の送り先に戻す
+	 * @return	前に差し替えてあったもの。差し替えていなければ null
+	 * @since 3.6.0
+	 */
+	public static MailTransport replace (MailTransport transport) {
+
+		synchronized (Mailer.class) {
+			MailTransport previous = override;
+			override = transport;
+			return previous;
+		}
+
+	}
+
+	/**
 	 * 差し替えをやめて、設定の送り先に戻す
 	 */
 	public static void reset () {

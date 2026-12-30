@@ -6,6 +6,7 @@ import io.jimble.util.exception.CodeException;
 import io.jimble.web.validation.error.ValidationError;
 import io.jimble.web.validation.validator.*;
 
+import java.math.BigDecimal;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,9 @@ public class ValidationRule {
 	/* 値は1つだけか */
 	private boolean single = false;
 
+	/* 型を決めた規則（int32 など）か。空の一覧も「1つの値」とみなさない（取り出しで落ちるため） */
+	private boolean scalar = false;
+
 	/**
 	 * 値は1つだけにする（3.2.0）
 	 *
@@ -84,6 +88,24 @@ public class ValidationRule {
 	}
 
 	/**
+	 * 値が2つ以上でもよいことにする（要素を1つずつ見る）
+	 *
+	 * <p>
+	 * {@link #int32()} / {@link #int64()} / {@link #decimal()} は、取り出し（{@code getInt} など）と揃えるために
+	 * {@link #single()} も付ける。{@code getIntList} などで一覧として取り出す項目には、<b>そのあとに</b>これを積む。
+	 * </p>
+	 *
+	 * @return	ValidationRule
+	 * @since 3.6.0
+	 */
+	public ValidationRule multiple () {
+
+		this.single = false;
+		return this;
+
+	}
+
+	/**
 	 * validation
 	 *
 	 * @param db				DB
@@ -94,9 +116,33 @@ public class ValidationRule {
 	 */
 	public ValidationResult validate (DB db, Data req, boolean isInsertRequest, Object value) throws CodeException {
 
+		return run(db, req, isInsertRequest, value, new String[1]);
+
+	}
+
+	/**
+	 * validation（いま走っている検証器の名前を残す。失敗したときに、どの規則かを言うため）
+	 *
+	 * @param running	[0] に検証器のクラス名を入れる
+	 */
+	ValidationResult validate (DB db, Data req, boolean isInsertRequest, Object value, String[] running) throws CodeException {
+
+		if (getClass() != ValidationRule.class) {
+			// 継承して validate を書き換えたものは、そちらを呼ぶ
+			running[0] = getClass().getName();
+			return validate(db, req, isInsertRequest, value);
+		}
+
+		return run(db, req, isInsertRequest, value, running);
+
+	}
+
+	private ValidationResult run (DB db, Data req, boolean isInsertRequest, Object value, String[] running) throws CodeException {
+
 		ValidationResult result = new ValidationResult();
 
 		for (IValidator validator : validatorList) {
+			running[0] = validator.getClass().getName();
 			if (!validator.validate(db, req, isInsertRequest, value)) {
 				ValidationError error = createError(value, validator);
 				result.setValidationError(error);
@@ -411,6 +457,140 @@ public class ValidationRule {
 			.max(max)
 		);
 		return this;
+
+	}
+
+	// endregion
+
+	// region 型を決めた数（要件 D-316）
+
+	/**
+	 * 32 ビット整数
+	 *
+	 * <p>
+	 * <b>通った値は {@code getInt} で必ず読める。</b>{@link #integer()} は long の範囲まで通すので、
+	 * {@code "2147483648"} が検査を通ったあと {@code getInt} で落ちる。値は1つだけにする（{@link #single()}。
+	 * 一覧なら {@link #multiple()}）。空は通すので、必須なら {@link #required()} も積む。
+	 * </p>
+	 *
+	 * @return	ValidationRule
+	 * @since 3.6.0
+	 */
+	public ValidationRule int32 () {
+
+		return int32(Integer.MIN_VALUE, Integer.MAX_VALUE);
+
+	}
+
+	/**
+	 * 32 ビット整数（範囲つき）
+	 *
+	 * @param min	最小値
+	 * @param max	最大値
+	 * @return	ValidationRule
+	 * @see #int32()
+	 * @since 3.6.0
+	 */
+	public ValidationRule int32 (int min, int max) {
+
+		return scalar(ScalarValidator.int32(min, max));
+
+	}
+
+	/**
+	 * 64 ビット整数（通った値は {@code getLong} で必ず読める。値は1つだけ）
+	 *
+	 * @return	ValidationRule
+	 * @see #int32()
+	 * @since 3.6.0
+	 */
+	public ValidationRule int64 () {
+
+		return int64(Long.MIN_VALUE, Long.MAX_VALUE);
+
+	}
+
+	/**
+	 * 64 ビット整数（範囲つき）
+	 *
+	 * @param min	最小値
+	 * @param max	最大値
+	 * @return	ValidationRule
+	 * @see #int32()
+	 * @since 3.6.0
+	 */
+	public ValidationRule int64 (long min, long max) {
+
+		return scalar(ScalarValidator.int64(min, max));
+
+	}
+
+	/**
+	 * 正確な小数（通った値は {@code getBigDecimal} で必ず読める。値は1つだけ）
+	 *
+	 * <p>
+	 * {@link #number()} と違い、比べるのに double を通さない。
+	 * ただし <b>JSON の小数は、{@code bodyAll()} に入る時点で Double である</b>（17 桁ほど）。
+	 * 桁をそのまま受けるなら {@link io.jimble.web.input.Input} で読む。
+	 * </p>
+	 *
+	 * @return	ValidationRule
+	 * @since 3.6.0
+	 */
+	public ValidationRule decimal () {
+
+		return scalar(ScalarValidator.decimal());
+
+	}
+
+	/**
+	 * 正確な小数（桁つき。{@code DECIMAL(precision, scale)} の列に入る値）
+	 *
+	 * @param precision	全体の桁
+	 * @param scale		小数部の桁
+	 * @return	ValidationRule
+	 * @see #decimal()
+	 * @since 3.6.0
+	 */
+	public ValidationRule decimal (int precision, int scale) {
+
+		return decimal(precision, scale, null, null);
+
+	}
+
+	/**
+	 * 正確な小数（桁と範囲つき）
+	 *
+	 * @param precision	全体の桁
+	 * @param scale		小数部の桁
+	 * @param min		最小値（null なら決めない）
+	 * @param max		最大値（null なら決めない）
+	 * @return	ValidationRule
+	 * @see #decimal()
+	 * @since 3.6.0
+	 */
+	public ValidationRule decimal (int precision, int scale, BigDecimal min, BigDecimal max) {
+
+		return scalar(ScalarValidator.decimal(precision, scale, min, max));
+
+	}
+
+	private ValidationRule scalar (ScalarValidator validator) {
+
+		this.scalar = true;
+
+		return single().custom(validator);
+
+	}
+
+	/**
+	 * 型を決めた規則で、値が1つだけか（{@link #multiple()} を付けていれば false）
+	 *
+	 * @return	そうなら true
+	 */
+	boolean isSingleScalar () {
+
+		return this.scalar && this.single;
 
 	}
 

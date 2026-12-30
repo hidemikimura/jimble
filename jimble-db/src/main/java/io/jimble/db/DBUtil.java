@@ -19,6 +19,7 @@ import io.agroal.api.exceptionsorter.PostgreSQLExceptionSorter;
 import io.agroal.api.security.NamePrincipal;
 import io.agroal.api.security.SimplePassword;
 import io.jimble.util.conf.Conf;
+import io.jimble.util.conf.ConfKey;
 import io.jimble.util.metrics.Metrics;
 import io.jimble.util.io.IOUtil;
 import io.jimble.util.data.Data;
@@ -54,6 +55,8 @@ import java.util.TreeSet;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class DBUtil {
 
@@ -398,6 +401,49 @@ public class DBUtil {
 	 */
 	public static void load (Config conf, Class<?> appCls) {
 
+		load(conf, appCls, false);
+
+	}
+
+	/**
+	 * DB設定を、読取り専用で読み込む（D-322）
+	 *
+	 * <p>
+	 * スキーマを見るだけの道具（生成物の確認・{@code migrateCheck}）のための入口。{@link #load} が裏でする書込みを何もしない。
+	 * </p>
+	 * <ul>
+	 *   <li>データベースが無くても作らない（{@code create_database_sql} を流さず、無いことを例外で言う）</li>
+	 *   <li>管理の表（{@code db_lock} など）を作らない・上げない</li>
+	 *   <li>{@link #addDataSourceTask}・{@link #addStartupTask} で登録した処理（起動時のマイグレーションなど）を流さない</li>
+	 *   <li><b>接続を読取り専用にする。</b>それでも書こうとした文は、DB が断って例外になる</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * プールは {@code connection_pool_type} によらず HikariCP を使う。<b>アプリの起動には使わない</b>
+	 * （管理の表が無いので、ロック・DB キャッシュなどが動かない）。接続に付ける印なので、
+	 * PgBouncer のトランザクションモードのように、接続をほかの利用者と使い回すものを通さない。
+	 * </p>
+	 *
+	 * @param conf		Conf
+	 * @param appCls	クラスパスの起点
+	 * @throws SqlExecuteException	データソースを作れなかったとき（データベースが無いときも。コード {@code DB_007}）
+	 * @since 3.6.0
+	 */
+	public static void loadReadOnly (Config conf, Class<?> appCls) {
+
+		load(conf, appCls, true);
+
+	}
+
+	/**
+	 * DB設定を読み込む
+	 *
+	 * @param conf		Conf
+	 * @param appCls	クラスパスの起点
+	 * @param readOnly	読取り専用で読み込む場合 = true
+	 */
+	private static void load (Config conf, Class<?> appCls, boolean readOnly) {
+
 		// 覚えた結果の列の読み方を忘れる（設定やデータソースが変わる。テストで表を作り直すときも。3.0.0）
 		io.jimble.db.internal.data.FetchHints.clear();
 
@@ -436,7 +482,7 @@ public class DBUtil {
 		if (parallelism <= 1) {
 
 			for (String dbName : dbNames) {
-				loadDataSource(conf, dbName, appCls);
+				loadDataSource(conf, dbName, appCls, readOnly);
 			}
 
 		} else {
@@ -446,12 +492,12 @@ public class DBUtil {
 			 * データソースごとの処理（マイグレーションなど）が主を当てにしても、主はもう読み込んである
 			 */
 			String main = mainCandidate(conf, dbNames);
-			loadDataSource(conf, main, appCls);
+			loadDataSource(conf, main, appCls, readOnly);
 
 			List<String> rest = new ArrayList<>(dbNames);
 			rest.remove(main);
 
-			loadInParallel(conf, rest, appCls, parallelism);
+			loadInParallel(conf, rest, appCls, parallelism, readOnly);
 
 		}
 
@@ -466,7 +512,7 @@ public class DBUtil {
 		// 接続プールの使用率をメトリクスへ（要件 NF-O-04）
 		registerPoolMetrics();
 
-		if (mainDataSource != null) {
+		if (mainDataSource != null && !readOnly) {
 			// DB sticky
 			DBSticky.init();
 
@@ -485,8 +531,9 @@ public class DBUtil {
 	 * @param conf		設定全体
 	 * @param dbName	データソース名（データソースでない値なら何もしない）
 	 * @param appCls	クラスパスの起点
+	 * @param readOnly	読取り専用で読み込む場合 = true
 	 */
-	private static void loadDataSource (Config conf, String dbName, Class<?> appCls) {
+	private static void loadDataSource (Config conf, String dbName, Class<?> appCls, boolean readOnly) {
 
 
 		Log.info("load DB: " + dbName);
@@ -507,6 +554,7 @@ public class DBUtil {
 
 		// write
 		DBConf writeDbConf = new DBConf();
+		writeDbConf.readOnly(readOnly);
 		boolean isCreated = false;
 
 		// 起動時につながったか（required = false のデータソースは、つながらなくても続ける。2.7.8）
@@ -552,6 +600,9 @@ public class DBUtil {
 					 * MySQL は Unknown database、PostgreSQL は database "x" does not exist。
 					 */
 					if (dbSource.dialect().isUnknownDatabase(ex.getMessage())) {
+						if (readOnly) {
+							throw loadFailed("データベースがありません。読取りだけの経路では作りません。先に migrate を実行してください", dbName, ex);
+						}
 						if (writeDbConf.createDatabaseSql() == null || writeDbConf.createDatabaseSql().isEmpty()) {
 							throw loadFailed("failed create write datasource", dbName, ex);
 						}
@@ -681,6 +732,11 @@ public class DBUtil {
 			}
 		}
 
+		if (readOnly) {
+			// 管理の表もマイグレーションも、読むだけの経路では流さない（D-322）
+			return;
+		}
+
 		if (!available) {
 			// つながってから起動し直すか、CLI の migrate で当てる
 			return;
@@ -792,8 +848,9 @@ public class DBUtil {
 	 * @param dbNames		データソース名
 	 * @param appCls		クラスパスの起点
 	 * @param parallelism	並べる数
+	 * @param readOnly		読取り専用で読み込む場合 = true
 	 */
-	private static void loadInParallel (Config conf, List<String> dbNames, Class<?> appCls, int parallelism) {
+	private static void loadInParallel (Config conf, List<String> dbNames, Class<?> appCls, int parallelism, boolean readOnly) {
 
 		AtomicInteger threads = new AtomicInteger();
 		ExecutorService executor = Executors.newFixedThreadPool(Math.min(parallelism, Math.max(1, dbNames.size())), runnable -> {
@@ -806,7 +863,7 @@ public class DBUtil {
 
 			List<Future<?>> futures = new ArrayList<>();
 			for (String dbName : dbNames) {
-				futures.add(executor.submit(() -> loadDataSource(conf, dbName, appCls)));
+				futures.add(executor.submit(() -> loadDataSource(conf, dbName, appCls, readOnly)));
 			}
 
 			RuntimeException first = null;
@@ -1112,7 +1169,8 @@ public class DBUtil {
 	 */
 	private static DataSource createDataSource (DBConf dbConf) {
 
-		if ("agroal".equalsIgnoreCase(dbConf.connectionPoolType())) {
+		// 読取り専用は、つなぐたびに SQL を流す入れ物が要る。道具が短く使うだけなので、プールは HikariCP に決めている
+		if (!dbConf.readOnly() && "agroal".equalsIgnoreCase(dbConf.connectionPoolType())) {
 			try {
 				return AgroalDataSource.from(new AgroalDataSourceConfigurationSupplier()
 					.dataSourceImplementation(AgroalDataSourceConfiguration.DataSourceImplementation.AGROAL)
@@ -1205,17 +1263,21 @@ public class DBUtil {
 		}
 
 		HikariConfig hikariConfig = new HikariConfig();
-		if (dbConf.driver() != null && !dbConf.driver().isEmpty()) {
-			hikariConfig.setDriverClassName(dbConf.driver());
-		}
-		if (dbConf.url() != null && !dbConf.url().isEmpty()) {
-			hikariConfig.setJdbcUrl(dbConf.url());
-		}
-		if (dbConf.user() != null && !dbConf.user().isEmpty()) {
-			hikariConfig.setUsername(dbConf.user());
-		}
-		if (dbConf.password() != null) {
-			hikariConfig.setPassword(dbConf.password());
+		if (dbConf.readOnly()) {
+			hikariConfig.setDataSource(new ReadOnlyDataSource(dbConf));
+		} else {
+			if (dbConf.driver() != null && !dbConf.driver().isEmpty()) {
+				hikariConfig.setDriverClassName(dbConf.driver());
+			}
+			if (dbConf.url() != null && !dbConf.url().isEmpty()) {
+				hikariConfig.setJdbcUrl(dbConf.url());
+			}
+			if (dbConf.user() != null && !dbConf.user().isEmpty()) {
+				hikariConfig.setUsername(dbConf.user());
+			}
+			if (dbConf.password() != null) {
+				hikariConfig.setPassword(dbConf.password());
+			}
 		}
 		/*
 		 * 大きさは必ず渡す（D-201）。かつては 0 なら渡さなかったので、書かないと
@@ -1232,7 +1294,8 @@ public class DBUtil {
 		if (dbConf.connectionTimeout() > 0) {
 			hikariConfig.setConnectionTimeout(dbConf.connectionTimeout());
 		}
-		if (dbConf.connectionInitSql() != null && !dbConf.connectionInitSql().isEmpty()) {
+		// 読取り専用のときは、読取り専用にしたあとで ReadOnlyDataSource が流す
+		if (!dbConf.readOnly() && dbConf.connectionInitSql() != null && !dbConf.connectionInitSql().isEmpty()) {
 			hikariConfig.setConnectionInitSql(dbConf.connectionInitSql());
 		}
 		if (dbConf.connectionTestQuery() != null && !dbConf.connectionTestQuery().isEmpty()) {
@@ -1404,29 +1467,16 @@ public class DBUtil {
 	 * 正しく {@code schema} と書いた人の設定は、<b>黙って無視されていた</b>。
 	 * </p>
 	 */
-	private static final Map<String, String> OLD_SPELLINGS = Map.of(
-		"maximum_pool_size", "maximumPoolSize"
-		, "minimum_idle", "minimumIdle"
-		, "idle_timeout", "idleTimeout"
-		, "max_lifetime", "maxLifetime"
-		, "connection_timeout", "connectionTimeout"
-		, "connection_init_sql", "connectionInitSql"
-		, "connection_test_query", "connectionTestQuery"
-		, "keepalive_time", "keepaliveTime"
-		, "fetch_size", "fetchSize"
-		, "schema", "scheme");
+	private static final Map<String, String> OLD_SPELLINGS = DbConfSchema.DATA_SOURCE.stream()
+		.filter(key -> !key.oldNames().isEmpty())
+		.collect(Collectors.toUnmodifiableMap(ConfKey::path, key -> key.oldNames().getFirst()));
 
-	/** 書ける名前（昔の綴りは含まない） */
-	private static final Set<String> KNOWN_KEYS = Set.of(
-		"driver", "url", "username", "password"
-		, "maximum_pool_size", "minimum_idle", "fetch_size"
-		, "idle_timeout", "max_lifetime", "connection_timeout", "keepalive_time", "leak_timeout"
-		, "validate_on_borrow"
-		, "connection_init_sql", "connection_test_query"
-		, "schema", "migration_dir", "migrate_on_startup", "codegen_name", "codegen", "mq", "required", "framework_tables", "product", "create_database_sql", "connection_pool_type"
-		, "transaction_isolation", "long_connection_log", "long_connection_time"
-		// 入れ子（値ではなく、中にまた db の設定が入るもの）
-		, "main", "read", "subs");
+	/** 書ける名前（昔の綴りは含まない）。表は {@link DbConfSchema} にある */
+	private static final Set<String> KNOWN_KEYS = Stream.concat(
+			DbConfSchema.DATA_SOURCE.stream().map(ConfKey::path)
+			// 入れ子（値ではなく、中にまた db の設定が入るもの）
+			, Stream.of("read", "subs"))
+		.collect(Collectors.toUnmodifiableSet());
 
 	/* 昔の綴りの警告を出したキー（1回だけ出す） */
 	private static final Set<String> WARNED_SPELLINGS = ConcurrentHashMap.newKeySet();

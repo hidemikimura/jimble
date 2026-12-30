@@ -9,6 +9,7 @@ import approval.jobs.mq.ReportExecutor;
 import io.jimble.batch.BatchExecutor;
 import io.jimble.batch.BatchRegistry;
 import io.jimble.batch.BatchResult;
+import io.jimble.batch.ExitCodePolicy;
 import io.jimble.db.DBUtil;
 import io.jimble.mq.MqRegistry;
 import io.jimble.util.log.Log;
@@ -67,7 +68,7 @@ public class JobsBatch {
 
 		DBUtil.stop();
 
-		System.exit(result == BatchResult.completed ? 0 : 1);
+		System.exit(result.exitCode(ExitCodePolicy.completed_only));
 
 	}
 

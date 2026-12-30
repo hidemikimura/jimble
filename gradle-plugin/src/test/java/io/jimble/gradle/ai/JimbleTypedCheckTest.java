@@ -138,6 +138,21 @@ class JimbleTypedCheckTest {
 	}
 
 	@Test
+	@DisplayName("J301 起動の手順（step にメソッド参照で書いたもの）も、書いた順で見る")
+	void migrationOrderInSteps () throws IOException {
+
+		assertEquals(List.of("J301:5"), check("""
+			class A {
+				A step (Runnable run) { return this; }
+				static final A GOOD = new A().step(Migration::install).step(() -> DBUtil.load(null, A.class));
+				static final A BAD = new A().step(() -> DBUtil.load(null, A.class))
+					.step(Migration::install);
+			}
+			"""));
+
+	}
+
+	@Test
 	@DisplayName("J302 static import でも見つける。J303 は呼ばれる順で見る（登録のメソッドが下に書いてあってもよい）")
 	void batch () throws IOException {
 

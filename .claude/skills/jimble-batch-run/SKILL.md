@@ -12,6 +12,7 @@ import io.jimble.batch.BatchExecutor;
 import io.jimble.batch.BatchRegistry;
 import io.jimble.batch.BatchResult;
 import io.jimble.batch.BatchTables;
+import io.jimble.batch.ExitCodePolicy;
 import io.jimble.batch.scheduler.DbScheduler;
 import io.jimble.mq.MqRegistry;
 ```
@@ -36,14 +37,17 @@ public class BlogBatch {
 		BatchResult result = BatchExecutor.start(args);   // 4. 実行
 
 		DBUtil.stop();
-		System.exit(result == BatchResult.completed ? 0 : 1);   // isExecuted() ではない
+		System.exit(result.exitCode(ExitCodePolicy.completed_only));   // isExecuted() ではない
 
 	}
 
 }
 ```
 
-> **終了コードは `BatchResult.completed` だけを 0 にする。**`isExecuted()` は失敗でも `true`（`jimbleCheck` の J305）。
+> **終了コードは `result.exitCode(方針)` で決める**（3.6.0。3.5 までは `result == BatchResult.completed ? 0 : 1`）。
+> `completed_only` は成功だけ 0。`allow_skipped` は無効・同時実行数の上限・全停止のスキップも 0
+> （登録漏れ・マスタに無い・`invalid_args` は 0 にしない）。成功かどうかは `isSuccess()`。
+> **`isExecuted()` は「走ったか」で、失敗でも `true`**（`jimbleCheck` の J305）。
 
 ```bash
 java -Djimble.env=prod -cp app.jar blog.BlogBatch class=blog.batch.PostCleanupBatch days=30
@@ -86,7 +90,7 @@ cron で回すなら、`DbScheduler` を入口にした**常駐プロセスを�
 new DbScheduler().start(noticeQueue);      // アプリの MQ も一緒に回る
 ```
 
-Web・バッチ・スケジューラの**3つの入口が同じ `Bootstrap.load()` を呼ぶ**形にする。
+Web・バッチ・スケジューラの**3つの入口が同じ `Bootstrap.load()` を呼ぶ**形にする（中身は `Startup.named("app").step(...)` に走らせる順で書く。`execution.md`）。
 
 **二重起動は `allowConcurrentExecutionCount()`（既定1本。0 以下は上限なし）。**
 サーバーが複数台でも DB のテーブルで排他するので、**cron の1回で走るのは同時実行数まで**

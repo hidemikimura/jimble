@@ -18,7 +18,8 @@ table definition classes are built from that.
 > [!NOTE]
 > **Commit the generated code to the repository.** Otherwise you cannot build in
 > an environment with no DB.
-> `codegenCheck` in CI watches for drift.
+> `migrateAndCodegenCheck` in CI watches for drift
+> ([Checking that the generated code is current](#checking-that-the-generated-code-is-current)).
 
 ## Migrations
 
@@ -417,7 +418,59 @@ Width and decorations such as `unsigned` are ignored (`bigint(20) unsigned` is t
 > [!TRAP]
 > **`tinyint` is `boolean` no matter what width you gave it.** If you are storing
 > something other than 0/1 in a `tinyint(4)`, make it a `smallint`.
-> **`decimal` becomes `double`**, so it is a poor fit for money.
+> **`decimal` / `numeric` become `double` by default**, which is a poor fit for money.
+> Use `codegen.exact_types = true`, below.
+
+### Exact decimals and NULL (exact_types)
+
+With `codegen.exact_types = true`, the generated types do not lose values (since 3.6.0; the default is `false`).
+**Applications made with `jimble new` start with `true`.**
+
+```conf
+codegen {
+	package     = "db"
+	exact_types = true
+}
+```
+
+| Column | `false` (default) | `true` |
+| --- | --- | --- |
+| `decimal` / `numeric` (NOT NULL) | `double` | `java.math.BigDecimal` (digits and scale as in the DB) |
+| `decimal` / `numeric` (nullable) | `double`; NULL reads as `0.0` | `BigDecimal`; NULL reads as `null` |
+| Integers, `double`, booleans (nullable) | `int` / `long` / `double` / `boolean`; NULL reads as `0` / `false` | `Integer` / `Long` / `Double` / `Boolean`; NULL reads as `null` |
+| Integers, `double`, booleans (NOT NULL) | primitive | the same |
+| `float` / `real` / `double` | `double` | the same (they are binary fractions to begin with) |
+
+A `double` cannot hold `9007199254740993.00` (it becomes `9007199254740992`). A `BigDecimal` can.
+
+**A `null` from an accessor means one of two things**: the SQL value is NULL, or the column was not selected. `contains…()` tells them apart.
+
+```java
+Long decidedBy = request.decidedBy();       // null for NULL, and null when not selected
+request.containsDecidedBy();                // true when selected (even if NULL)
+request.containsKey(Request.decided_by);    // the same
+```
+
+A NOT NULL column that was not selected still reads as `0` / `false` (`0` for `BigDecimal`), as before.
+
+- The setter of a `BigDecimal` column takes only `BigDecimal`. Nullable numbers and booleans get two setters, one that takes `null` and one that takes the primitive, so `qty(5)` still compiles
+- Of the `Column` types, only decimals change, to `BigDecimal.class`. `clazz()` of a nullable number stays `int.class` and so on (`isNullable()` says whether it can be NULL), so `sql.value_check` behaves the same
+- Column defaults keep their scale, as `new BigDecimal("0.00")`. When the default of a decimal or a nullable number is an expression such as a function call, `null` (the DB decides) is written instead of `0`
+- **JSON output keeps the digits** (`"price":9007199254740993.00`). **A decimal read from JSON into `Data` is a `Double`**, so take long values as a string (`"9007199254740993.00"`), or read them into a record with a `BigDecimal` component through `Dson.decodes(json, type)`
+- `NaN` in a PostgreSQL `numeric` cannot become a `BigDecimal`, so reading it throws `DataConversionException`. `bigint unsigned` is still a `long` (reading a value beyond `long` throws)
+
+#### Moving an existing application
+
+Leave the key out and the generated code does not change by a single byte. To move:
+
+1. Add `codegen { exact_types = true }` and run `./gradlew codegen`. The schema class comment now says `codegen.exact_types = true`, so you can tell which mode produced it
+2. Fix the compile errors: `double price = row.price()` → `BigDecimal`, `.price(10.5)` → `.price(new BigDecimal("10.50"))`
+3. **Look for code that still compiles, too.** `int qty = row.qty()` on a nullable column throws `NullPointerException` when it is NULL.
+   Compare `BigDecimal` with `compareTo`, not `equals` (`1.0` and `1.00` are not `equals`). Check places that use `var` as well
+4. Commit the generated code and check it with `codegenCheckReadOnly`
+
+Your own classes that extend an accessor (`class RateData extends AbstractRateData<RateData>`) are left alone by `codegen` as long as they live outside `db/`.
+`examples/approval-data` uses this mode.
 
 ### On PostgreSQL
 
@@ -454,6 +507,44 @@ codegen {
 > [!NOTE]
 > Wildcards do not work (you cannot write `mq_*`). List them one by one.
 
+## Checking that the generated code is current
+
+This compares the committed code with the schema of a database. **There are two routes, depending on whether the DB is written to** (since 3.6.0).
+
+| Task | What it does | DB |
+| --- | --- | --- |
+| `codegenCheckReadOnly` | Compare with **the DB as it is now** | read only |
+| `migrateAndCodegenCheck` | Apply the pending migrations, then compare | **writes** |
+| `codegenCheck` | Same as `migrateAndCodegenCheck`. The name used up to 3.5; its behavior has not changed | **writes** |
+
+- **A throwaway DB in CI**: `migrateAndCodegenCheck`. It compares with the result of applying all the committed SQL
+- **A DB you share, or one close to production**: `codegenCheckReadOnly`
+
+`codegenCheckReadOnly` does more than skip `migrate`: it also avoids the writes that used to happen behind connecting.
+
+- It does not create a missing database (`create_database_sql` is not run; it says the database is missing and fails)
+- It does not create the framework tables (`db_lock`, `db_value` and so on)
+- It makes the connection (session) read only, so the DB refuses anything that tries to write
+- It writes files only under `build/codegen-check-readonly/`. Neither the committed code nor your own sources change
+
+Pending migrations do not stop it. It warns with their count and names, and reports the comparison with the DB as it is now.
+**To fail when migrations are pending, run `migrateCheck`** next to it (also read only).
+
+```
+blog_example: マイグレーションがそろっていません（未適用 1 件・余分 0 件・ハッシュ違い 0 件）。いまの DB のまま生成します。未適用: 003_add_tag.sql
+```
+
+> In English: "blog_example: the migrations are not in step (1 pending, 0 extra, 0 with a different hash). Generating from the DB as it is. Pending: 003_add_tag.sql"
+
+> [!TRAP]
+> **In a multi-module application, the local default lets `compileJava` of a module you depend on bring in `migrate`.**
+> `codegenCheckReadOnly` fails before anything starts if a task that writes to the DB would run with it.
+> Add `-Pjimble.autoGenerate=false`.
+
+> [!NOTE]
+> Read only is a mark on the connection. Connect to the DB directly, not through something that hands the same connection to other clients, such as PgBouncer in transaction mode.
+> The surest protection is to connect as a user that only has read privileges.
+
 ## Configuration
 
 ```conf
@@ -467,6 +558,7 @@ migration {
 codegen {
 	package        = "db"
 	exclude_tables = []
+	exact_types    = false   # BigDecimal for decimals, boxed types for nullable numbers and booleans (since 3.6.0)
 }
 ```
 
@@ -478,7 +570,18 @@ Where Gradle is not available (CI, production), the CLI does the same things.
 java -cp app.jar io.jimble.db.cli.JimbleDbCli migrate
 java -cp app.jar io.jimble.db.cli.JimbleDbCli migrateCheck
 java -cp app.jar io.jimble.db.cli.JimbleDbCli codegen src/main/java
+java -cp app.jar io.jimble.db.cli.JimbleDbCli codegenReadOnly build/generated-check
 ```
+
+| Command | DB |
+| --- | --- |
+| `migrate` | writes |
+| `migrateCheck` | read only |
+| `codegen` | **writes** (it applies no migrations, but connecting creates the database and the framework tables if they are missing) |
+| `codegenReadOnly` | read only; warns about pending migrations (since 3.6.0) |
+
+Up to 3.5, `migrateCheck` did not create the migration tables, but connecting still created the database and the framework tables (`db_lock` and so on).
+Since 3.6.0 it creates nothing. **If the database does not exist, it fails instead of creating it.**
 
 The options for `migrate` and `migrateCheck` are in
 [Applying to databases lined up side by side](#applying-to-databases-lined-up-side-by-side).

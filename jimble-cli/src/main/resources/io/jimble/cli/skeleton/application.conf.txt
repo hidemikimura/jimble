@@ -8,6 +8,14 @@
 # 本番の秘密（DB のパスワード・セッションの鍵）はこの形で渡し、
 # ファイルには書かないこと。
 
+jimble {
+	# 設定の書き間違い（知らないキー・型違い・単位の書き忘れ）があれば、起動を止める
+	conf_check = "error"
+
+	# アプリで足す最上位のキー（例: ["shop"]）。ここに無い名前も書き間違いとして止める
+	app_keys = []
+}
+
 server {
 	port = 9000
 	port = ${?PORT}
@@ -34,16 +42,21 @@ server {
 #     password = ""
 #     password = ${?DB_PASSWORD}
 #
-#     maximumPoolSize = 10
+#     maximum_pool_size = 10
 #     connection_pool_type = "hikari"
 #
 #     create_database_sql = "CREATE SCHEMA __DB__ COLLATE utf8mb4_bin"
 #   }
 # }
 #
-# codegen {
-#   package = "db"
-# }
+# テーブル定義の生成（./gradlew codegen）。DB を使わないうちは、何もしない。
+#
+# exact_types = true：decimal / numeric を BigDecimal に、null を許す数値と真偽を Long / Boolean などにする。
+# false だと金額が double になり、NULL が 0 / false で返る。生成したあとで変えると、使う側の型も変わる
+codegen {
+  package = "db"
+  exact_types = true
+}
 
 # Cookie（要件 F-S-05 / NF-S-04）
 #

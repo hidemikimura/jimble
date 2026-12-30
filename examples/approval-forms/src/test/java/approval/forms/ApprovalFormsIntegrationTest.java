@@ -1,12 +1,12 @@
 package approval.forms;
 
-import io.jimble.db.DBUtil;
 import io.jimble.test.TestClient;
 import io.jimble.test.TestResponse;
+import io.jimble.test.TestFixture;
 import io.jimble.test.TestServer;
 import io.jimble.util.conf.Conf;
 
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -28,30 +28,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("db")
 class ApprovalFormsIntegrationTest {
 
-	/* サーバー */
+	// docs:begin testkit-db
+	/* 用意したものを、逆の順にまとめて片付ける */
+	@AutoClose
+	private static TestFixture fixture;
+
 	private static TestServer server;
 
-	// docs:begin testkit-db
 	@BeforeAll
 	static void startServer () {
 
 		Conf.reload();
 
-		// 本番の入口と同じものを呼ぶ（Migration.install と DBUtil.load が入っている）
-		Bootstrap.load();
-
-		server = TestServer.start(new FormsApp());
-
-	}
-
-	@AfterAll
-	static void stopServer () {
-
-		if (server != null) {
-			server.close();
-		}
-
-		DBUtil.stop();
+		fixture = TestFixture.open(it -> {
+			// 本番の入口と同じ手順（書いた順に走り、閉じるときに DB も止まる）
+			it.startup(Bootstrap.STARTUP);
+			server = it.server(new FormsApp());
+		});
 
 	}
 	// docs:end

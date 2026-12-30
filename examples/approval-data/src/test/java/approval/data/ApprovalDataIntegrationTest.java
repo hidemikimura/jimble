@@ -3,11 +3,12 @@ package approval.data;
 import db.approval_data_audit_example.ApprovalDataAuditExample;
 import db.approval_data_example.ApprovalDataExample;
 import db.approval_data_example.table.rate.Rate;
+import db.approval_data_example.table.request.Request;
+import db.approval_data_example.table_data.request.AbstractRequestData;
 
 import io.jimble.db.DB;
 import io.jimble.db.SqlExecuteException;
 import io.jimble.db.Tx;
-import io.jimble.db.DBUtil;
 import io.jimble.db.cache.Cache;
 import io.jimble.db.cache.ICache;
 import io.jimble.db.migration.code.CodeMigration;
@@ -20,15 +21,17 @@ import io.jimble.db.redis.lock.RedisLockStatus;
 import io.jimble.db.value.DBValue;
 import io.jimble.util.conf.Conf;
 import io.jimble.util.data.Data;
-import io.jimble.web.server.JimbleServer;
+import io.jimble.test.TestFixture;
+import io.jimble.test.TestServer;
 
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -59,8 +62,12 @@ class ApprovalDataIntegrationTest {
 	/** 初期データの申請の件数 */
 	private static final int SEEDED = 5;
 
+	/* 用意したものを、逆の順にまとめて片付ける */
+	@AutoClose
+	private static TestFixture fixture;
+
 	/* サーバー */
-	private static JimbleServer server;
+	private static TestServer server;
 
 	/* クライアント */
 	private static HttpClient client;
@@ -70,24 +77,16 @@ class ApprovalDataIntegrationTest {
 
 		Conf.reload();
 
-		Bootstrap.load();
 
-		server = JimbleServer.start(new DataApp(), 0);
+		fixture = TestFixture.open(it -> {
+			// 本番の入口と同じ手順
+			it.startup(Bootstrap.STARTUP);
+			server = it.server(new DataApp());
+		});
 
 		client = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(5))
 			.build();
-
-	}
-
-	@AfterAll
-	static void stopServer () {
-
-		if (server != null) {
-			server.stop();
-		}
-
-		DBUtil.stop();
 
 	}
 
@@ -450,6 +449,39 @@ class ApprovalDataIntegrationTest {
 		assertEquals("cache", text(fromCache, "from"), fromCache);
 		assertTrue(fromCache.contains("999"), "キャッシュから返る中身が壊れている: " + fromCache);
 		assertTrue(fromCache.contains("USD"), "キャッシュから返る中身が壊れている: " + fromCache);
+
+	}
+
+	@Test
+	@DisplayName("D-318 レートの小数は、受けた桁のまま DB まで届き、型付きアクセサで BigDecimal で読める")
+	void rateKeepsDecimals () throws Exception {
+
+		assertEquals(200, post("/rates", "code=USD&value=151.2501").statusCode());
+
+		RateData rate = new RateData();
+		rate.putAll(ApprovalDataExample.db()
+			.select(SQL.select().from(Rate.instance()).where(Rate.code.eq("USD"))).orElseThrow().getData(Rate.instance()));
+
+		assertEquals(new BigDecimal("151.2501"), rate.value());
+
+		assertEquals(400, post("/rates", "code=USD&value=151.25001").statusCode(), "DB が黙って丸める値を通した");
+		assertEquals(400, post("/rates", "code=USD").statusCode());
+
+	}
+
+	/** 申請の型付きアクセサ */
+	private static final class RequestData extends AbstractRequestData<RequestData> {}
+
+	@Test
+	@DisplayName("D-318 まだ決めていない申請の decided_by は、0 ではなく null で返る")
+	void undecidedIsNull () {
+
+		RequestData request = new RequestData();
+		request.putAll(ApprovalDataExample.db()
+			.select(SQL.select().from(Request.instance()).where(Request.id.eq(firstPendingId()))).orElseThrow().getData(Request.instance()));
+
+		assertNull(request.decidedBy());
+		assertTrue(request.containsDecidedBy(), "引いているのに、引いていないことになっている");
 
 	}
 

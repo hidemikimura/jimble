@@ -3,7 +3,10 @@ package io.jimble.gradle;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputDirectory;
+import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
@@ -66,6 +69,16 @@ public abstract class CodegenCheckTask extends DefaultTask {
 	public abstract DirectoryProperty getCommitted ();
 
 	/**
+	 * ずれていたときに、メッセージの終わりへ足す案内
+	 *
+	 * @return	案内（無ければ足さない）
+	 * @since 3.6.0
+	 */
+	@Input
+	@Optional
+	public abstract Property<String> getHint ();
+
+	/**
 	 * 突き合わせる
 	 */
 	@TaskAction
@@ -100,7 +113,7 @@ public abstract class CodegenCheckTask extends DefaultTask {
 		}
 
 		if (differences.isEmpty()) {
-			getLogger().lifecycle("codegenCheck: 生成物はスキーマと一致しています（{} ファイル）", generated.size());
+			getLogger().lifecycle("{}: 生成物はスキーマと一致しています（{} ファイル）", getName(), generated.size());
 			return;
 		}
 
@@ -181,6 +194,10 @@ public abstract class CodegenCheckTask extends DefaultTask {
 				break;
 			}
 			sb.append("  ").append(difference).append("\n");
+		}
+
+		if (getHint().isPresent()) {
+			sb.append(getHint().get()).append("\n");
 		}
 
 		return sb.toString();

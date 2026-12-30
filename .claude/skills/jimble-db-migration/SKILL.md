@@ -1,6 +1,6 @@
 ---
 name: jimble-db-migration
-description: 表や列を変える・テーブルクラスを生成するとき。Migration.install()、migrate・migrateCheck、migration_dir、codegen（exclude_tables・codegen_name）。
+description: 表や列を変える・テーブルクラスを生成するとき。Migration.install()、migrate・migrateCheck、migration_dir、codegen（exact_types・codegenCheckReadOnly）。
 ---
 
 # jimble のマイグレーションとコード生成
@@ -50,6 +50,15 @@ jimble が使う表は、無ければ起動時に作る。空の DB に何台か
 ## コード生成
 
 生成物は**リポジトリに入れる**（入れないと DB の無い環境でビルドできない）。
+
+**DB と合うかを見る**（3.6.0 から）。
+
+- `./gradlew codegenCheckReadOnly`：いまの DB と比べる。**何も書かない**。未適用は警告だけ。**共有の DB はこちら**
+- `./gradlew migrateAndCodegenCheck`：`migrate` してから比べる。CI の使い捨ての DB 用。**`codegenCheck` も同じで、DB へ書き込む**
+- `migrateCheck` は読取りのみ、`migrate`・`codegen` は書込みあり。CLI は `codegenReadOnly <出力先>`
+
+**`codegen.exact_types = true`**（3.6.0 から。既定 `false`、`jimble new` では `true`）で、`decimal` は `BigDecimal`、
+NULL 可の数値と真偽は `Long` / `Boolean` などになる。足すなら `codegen` し直してコンパイルエラーを直し、NULL 可を `int` で受けるところも直す（`jimble-db-data`）。
 **`db/<データソース>/` は毎回まるごと作り直される。**手で書いたファイルを置くと次の `codegen` で消える。
 
 **クラス名はテーブル名をそのまま UpperCamel にしたもの。**`orders` → `Orders`、
@@ -84,9 +93,9 @@ codegen {
 ## 版を上げたあと
 
 - **DB のコメントに `*/` や `\` があると、codegen はそれを `*&#47;` / `&#92;` にして書く**（2.2.4。生成するソースのコメントが閉じないように）。
-  上げたあと `codegenCheck` がそのテーブルだけ差分を出したら、`codegen` で作り直してコミットする
+  差分が出たら `codegen` で作り直してコミットする
 - **2.5.4 で、スキーマのクラスの `SchemaSQL` の組み立て方が変わった**（テーブルごとのメソッドで足す。中身の SQL は同じ）。
-  上げたあと `codegenCheck` が差分を出したら、`codegen` で作り直してコミットする
+  これも作り直してコミットする
 - **3.4.0 で、列の Java の型の決め方を直した。**PostgreSQL の `interval`・`point`・範囲型・配列・独自の `enum` は `String`（前は `int` / `Date` で、読むと例外）、
   ドメイン（`CREATE DOMAIN`）は元の型になる。`codegen` を流し直し、型の変わったアクセサを使うところを直す。
   これらの列（ドメインを除く）に文字で書くには、接続の URL に `stringtype=unspecified` が要る
