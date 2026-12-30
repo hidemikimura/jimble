@@ -602,7 +602,7 @@ Whenever compilation, tests, static analysis or a database check runs, projects 
 |---|---|
 | `passed` | Verified, nothing to fix |
 | `failed` | Something to fix, or a task failed |
-| `incomplete` | Partly unverified (`unverified` of `jimbleCheck`, tasks that did not run, tests narrowed with `--tests`) |
+| `incomplete` | Partly unverified (`unverified` of `jimbleCheck`, tasks that did not run, tests narrowed with `--tests` or `filter`, `ignoreFailures`) |
 | `not_run` | Not verified in this run (also when there are no tests at all) |
 | `not_configured` | There is nothing to verify (`io.jimble.db` is not applied, for example) |
 
@@ -624,8 +624,9 @@ Writes the state of the app you are developing as JSON that AI assistants and to
 | `build` / `dependencies` | Versions of jimble, Gradle, Java and external dependencies |
 | `conf` | Files read, the environment, the keys you set and where, and [mistakes](config.md). **String values are not included** |
 | `generated` | Whether templates and table classes exist. It cannot tell whether they match the database |
-| `verification` | The previous `verification.json` and `jimbleCheck.json`; `stale` if sources changed since |
-| `commands` | Commands to verify with, and whether they touch the database (`none` / `reads` / `writes`) |
+| `verification` | The previous `verification.json` and `jimbleCheck.json`; `stale` if sources or build settings of this module, or of a module it depends on, changed since |
+| `commands` | Commands to verify with, and whether they touch the database (`none` / `reads` / `writes`; `writes` too when a neighbouring module's `migrate` runs) |
+| `unresolvedDependencies` | Dependencies that could not be resolved |
 | `app` | Run state (`not_started` / `building` / `build_failed` / `start_failed` / `running` / `stopped`). Routes, attributes and filters appear only while `running` |
 
 - What cannot be known is written as a `status` (`not_available`, `not_run`, `not_started`, ...). When jimble is included as neighbouring modules, `conf` is `not_available`

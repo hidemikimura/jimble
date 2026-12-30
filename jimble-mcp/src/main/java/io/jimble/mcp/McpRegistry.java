@@ -182,7 +182,14 @@ public final class McpRegistry {
 
 		lock.lock();
 		try {
-			return Collections.unmodifiableMap(new LinkedHashMap<>(schemaProblems));
+			// 登録した順に並べる（見た順ではなく）
+			Map<String, List<String>> ordered = new LinkedHashMap<>();
+			for (String name : tools.keySet()) {
+				if (schemaProblems.containsKey(name)) {
+					ordered.put(name, schemaProblems.get(name));
+				}
+			}
+			return Collections.unmodifiableMap(ordered);
 		} finally {
 			lock.unlock();
 		}

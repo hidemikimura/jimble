@@ -30,7 +30,7 @@ final class VerificationSupport {
 	private static final Set<String> DATABASE_CHECKS = Set.of("migrateCheck", "codegenCheckReadOnly", "migrateAndCodegenCheck", "codegenCheck");
 
 	/* DB を書き換えるもの */
-	private static final Set<String> DATABASE_WRITES = Set.of("migrate");
+	private static final Set<String> DATABASE_WRITES = Set.of("migrate", "codegen", "codegenToTemporary");
 
 	private VerificationSupport () {
 	}

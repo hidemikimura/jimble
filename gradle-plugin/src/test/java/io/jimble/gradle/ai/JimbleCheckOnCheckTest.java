@@ -235,8 +235,10 @@ class JimbleCheckOnCheckTest {
 		module("core", "id(\"io.jimble.db\")", "tasks.named(\"migrate\") { enabled = false }\ntasks.named(\"codegen\") { enabled = false }\n");
 		module("web", "java; id(\"io.jimble.run\")", ON + "dependencies { implementation(project(\":core\")) }\n");
 
-		runner(":web:check", "-Pjimble.autoGenerate=true").build();
-		assertTrue(verification("web").contains("\"databaseWrites\": [\":core:migrate\"]"), verification("web"));
+		// migrate・codegen は設定キャッシュに入れられない（3.5 から）
+		GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
+			.withArguments(":web:check", "-Pjimble.autoGenerate=true", "--offline", "--no-configuration-cache").build();
+		assertTrue(verification("web").contains("\"databaseWrites\": [\":core:migrate\", \":core:codegen\"]"), verification("web"));
 
 	}
 

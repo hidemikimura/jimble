@@ -429,9 +429,10 @@ public final class InputField<T> {
 
 		/*
 		 * 1つだけの一覧は、その値として見る（bodyQuery の ?a=5 と a[]=5 は ["5"] で届く。Data の getter と同じ）。
-		 * a[]=（空欄）も [""] なので、一覧の項目でも空欄として見る
+		 * a[]=（空欄）も [""] なので、一覧の項目でも空欄として見る。
+		 * [null] はほどかない（Data の getter でも読めない。1つの値の項目なら違反にする）
 		 */
-		if (raw instanceof List<?> only && only.size() == 1 && !(only.getFirst() instanceof List<?>)
+		if (raw instanceof List<?> only && only.size() == 1 && only.getFirst() != null && !(only.getFirst() instanceof List<?>)
 			&& (!list || "".equals(only.getFirst()))) {
 			raw = only.getFirst();
 		}

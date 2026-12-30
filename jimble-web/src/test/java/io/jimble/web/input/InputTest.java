@@ -88,7 +88,7 @@ class InputTest {
 			}
 
 		}
-		assertEquals(11, accepted);
+		assertEquals(12, accepted);
 
 	}
 

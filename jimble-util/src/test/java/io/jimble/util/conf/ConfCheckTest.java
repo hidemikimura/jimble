@@ -78,7 +78,7 @@ class ConfCheckTest {
 	void clean () {
 		assertEquals(List.of(), problems("""
 			server { port = 1, idle_timeout = 5m, max_request_size = 1MiB, compression = off, host = x, names = [a, b] }
-			session { store = DB, secret = s }
+			session { store = db, secret = s }
 			db { startup = 2, blog { pool_size = 3, url = u, subs { s1 { url = v } } } }
 			"""));
 	}
@@ -93,6 +93,7 @@ class ConfCheckTest {
 		, "UNIT, server.idle_timeout, server.idle_timeout = 60"
 		, "UNIT, server.max_request_size, server.max_request_size = 1024"
 		, "VALUE, session.store, session.store = redsi"
+		, "SUSPICIOUS, session.store, session.store = DB"
 		, "DEPRECATED, oidc.skew, oidc.skew = 60"
 		, "DEPRECATED, db.blog.poolSize, db.blog.poolSize = 3"
 	})
