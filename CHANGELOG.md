@@ -35,6 +35,7 @@
 | **`Data.getBigDecimalObject(キー / 列)`** | 無い・null・空文字なら `null` を返す。`getBigDecimal` は 0 なので、本当の 0 と見分けられなかった |
 | **MCP の引数を、ツールの前に宣言どおりに確かめます** | 型（読み替えない）・必須・`null`・範囲・候補・入れ子・配列・余分なキーを見て、違反を 20 件までまとめて返します。引数の値は載せません。宣言には `nullable()`・`additionalProperties(false)`・`ofString()` / `ofInteger()` / `ofNumber()` / `ofBool()` を足しました |
 | **書いてあるのに効かない MCP の宣言が、最初の一覧か呼び出しで分かります**（`RouteTool` は登録したとき） | 文字列に付けた `max`（長さの上限ではない）、整数に付けた `options`、`input` に無いパスの `{name}` などを WARN で出します。`registry().schemaProblems()` で一覧が取れ、`mcp.strict_schema = true` なら登録で止まります |
+| **MCP の小数を、丸めずに扱えます（`mcp.exact_decimals`）** | `true` で、ツールの引数と `RouteTool` の `structuredContent` の小数が、書かれた桁のままの `BigDecimal` になります。範囲も丸めずに見ます。既定は `false`（いままでどおり `Double`）です（D-327） |
 | **MCP の結果を `outputSchema` と照らせます** | `mcp.validate_output` は `off` / `warn` / `error`。書かなければ、ローカル環境は `warn`、それ以外は `off` です |
 | **設定の書き間違いを、起動時に見つけます（`ConfCheck`）** | `server.prt = 12345` と書いても、何も言わずに既定の 9000 で動いていました。キー・型・単位・既定値・秘密かどうか・昔の名前を1か所の定義（`WebConfSchema` など）に集め、照らして、場所と直し方を言います。`jimble.conf_check` は `warn`（既定）・`error`（止める。雛形はこちら）・`off`。バッチ・MQ・MCP のキーは `ConfCheck.enforce(..., MqConfSchema.schema())` と渡したものだけ確かめます。同じ定義から、キーの一覧（`toData()`）とエディタ向けの JSON Schema（`toJsonSchema()`）を作れます（[設定](docs/site/ja/config.md)） |
 | `jimbleCheck { runOnCheck = true }`（D-321） | `./gradlew check`（と `build`）でも `jimbleCheck` を流す。**既定は `false`** で既存のビルドは変わらない。`jimble new` の雛形は `true` |

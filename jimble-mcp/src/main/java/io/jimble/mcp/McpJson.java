@@ -13,6 +13,8 @@ import io.jimble.util.data.Data;
  * 「string でない」と断り、boolean に {@code "true"} を渡した間違いを通してしまう。
  * （引用符の付いた数は、既定でも文字列のまま読む）
  * </p>
+ *
+ * <p>小数は {@code Double}。{@code mcp.exact_decimals = true} なら BigDecimal（D-327）。</p>
  */
 final class McpJson {
 
@@ -20,6 +22,8 @@ final class McpJson {
 		.mapFactory(Data::new)
 		.stringBooleans(false)
 		.build();
+
+	private static final JsonReadOptions EXACT = OPTIONS.toBuilder().exactDecimals(true).build();
 
 	private McpJson () {}
 
@@ -32,7 +36,7 @@ final class McpJson {
 	 */
 	static Data read (String text) {
 
-		return Json.read(text, OPTIONS) instanceof Data data ? data : null;
+		return Json.read(text, McpConf.exactDecimals() ? EXACT : OPTIONS) instanceof Data data ? data : null;
 
 	}
 

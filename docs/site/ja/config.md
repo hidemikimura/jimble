@@ -561,6 +561,7 @@ mcp {
 	validate_input  = true        # ツールの前に、引数を inputSchema で確かめる
 	validate_output = warn        # 結果を outputSchema と照らす（off / warn / error。書かなければ、ローカルは warn、それ以外は off）
 	strict_schema   = false       # 書いてあるのに効かない条件のある宣言を、登録で止める（false は WARN だけ）
+	exact_decimals  = false       # 小数を Double にせず、書かれた桁のまま（BigDecimal）扱う
 }
 
 jimble {

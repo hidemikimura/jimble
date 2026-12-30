@@ -441,8 +441,9 @@ public final class JsonSchema {
 	 *     <li>{@code 1.0} は integer。{@code "1"} は integer でも number でもない（読み替えない）</li>
 	 *     <li>{@code null} は {@link #nullable()} のときだけ通る</li>
 	 *     <li>宣言に無いキーは、{@code additionalProperties: false} のときだけ違反</li>
-	 *     <li>数は {@code BigDecimal} で比べる（{@code double} に丸めない）。ただし JSON の小数は
-	 *         読んだ時点で {@code double} になっているので、見るのは<b>ツールに渡るのと同じ値</b>である</li>
+	 *     <li>数は {@code BigDecimal} で比べる（{@code double} に丸めない）。ただし JSON の小数は、
+	 *         {@code mcp.exact_decimals = true} でなければ読んだ時点で {@code double} になっている。
+	 *         見るのは<b>ツールに渡るのと同じ値</b>である</li>
 	 * </ul>
 	 *
 	 * <p><b>違反に値そのものは入れない</b>（型名と長さまで）。</p>
