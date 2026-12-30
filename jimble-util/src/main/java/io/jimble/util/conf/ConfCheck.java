@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 設定の書き間違いを見つける（D-320）
@@ -75,6 +76,9 @@ public final class ConfCheck {
 		, "scheduler", "io.jimble.batch.BatchConfSchema"
 		, "batch_manager", "io.jimble.batch.manager.BatchManagerConfSchema"
 		, "mcp", "io.jimble.mcp.McpConfSchema");
+
+	/* 使っていれば JimbleServer.start などが自分で渡すもの */
+	private static final List<String> STANDARD = List.of("io.jimble.web.server.WebConfSchema", "io.jimble.db.DbConfSchema");
 
 	/* もう確かめた設定と、そのときのモジュール（2度言わない） */
 	private static volatile Done done = new Done(null, Set.of());
@@ -141,6 +145,17 @@ public final class ConfCheck {
 		List<String> appKeys = conf.has(KEY_APP_KEYS) ? conf.getStringListOptional(KEY_APP_KEYS) : null;
 
 		return new ConfInspector(conf, merge(schemas), appKeys, OPTIONAL).inspect();
+
+	}
+
+	/**
+	 * jimble の定義のクラスの名前（使っていないモジュールのものも入る）
+	 *
+	 * @return	名前
+	 */
+	static List<String> schemaClasses () {
+
+		return Stream.concat(STANDARD.stream(), OPTIONAL.values().stream().distinct().sorted()).toList();
 
 	}
 

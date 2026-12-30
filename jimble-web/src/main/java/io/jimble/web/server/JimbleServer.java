@@ -325,6 +325,9 @@ public final class JimbleServer {
 					, effective.smartAsyncWrites() ? "空いていればその場で書く" : "いつも列に積む")
 			, effective.connectionOptions().tcpNoDelay()));
 
+		// jimbleRun が「どのルートで動いているか」を jimbleInfo に渡す（D-324。言われたときだけ）
+		AppInfo.publish(app, server.port());
+
 		warnSecureCookieInLocal();
 		warnInsecureCookieOutsideLocal();
 		checkUploadLimits();

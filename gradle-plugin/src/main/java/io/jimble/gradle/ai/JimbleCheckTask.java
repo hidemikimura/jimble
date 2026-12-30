@@ -139,6 +139,14 @@ public abstract class JimbleCheckTask extends DefaultTask {
 	public abstract RegularFileProperty getReport ();
 
 	/**
+	 * 何を確かめたかの控え（{@code verification.json}）
+	 *
+	 * @return	控え
+	 */
+	@Internal
+	public abstract Property<VerificationService> getVerification ();
+
+	/**
 	 * 別プロセス
 	 *
 	 * @return	Worker
@@ -174,6 +182,7 @@ public abstract class JimbleCheckTask extends DefaultTask {
 		String version = AiResources.version();
 		CheckResult result = analyze(version);
 		writeReport(result, version);
+		getVerification().get().analyzed(result);
 		log(result, version);
 
 		failOnDeclarations(result);

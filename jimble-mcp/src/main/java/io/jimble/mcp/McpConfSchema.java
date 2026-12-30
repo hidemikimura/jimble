@@ -20,6 +20,10 @@ public final class McpConfSchema {
 		, ConfKey.string(McpConf.KEY_INSTRUCTIONS, "")
 		, ConfKey.integer(McpPaging.KEY_PAGE_SIZE, "100")
 		, ConfKey.list(McpConf.KEY_ALLOWED_ORIGINS)
+		, ConfKey.bool(McpConf.KEY_VALIDATE_INPUT, "true")
+		// 書かなければ、ローカルは warn、それ以外は off
+		, ConfKey.string(McpConf.KEY_VALIDATE_OUTPUT, "").oneOf("off", "warn", "error", "false")
+		, ConfKey.bool(McpConf.KEY_STRICT_SCHEMA, "false")
 	));
 
 	private McpConfSchema () {
