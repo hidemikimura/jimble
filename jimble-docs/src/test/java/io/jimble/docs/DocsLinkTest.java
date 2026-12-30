@@ -72,7 +72,7 @@ class DocsLinkTest {
 
 	}
 
-	private static Path projectRoot () {
+	static Path projectRoot () {
 
 		Path at = Path.of("").toAbsolutePath();
 

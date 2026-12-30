@@ -344,24 +344,24 @@ how to fix it is left out). Any `ERROR` fails the task; `WARN` alone does not.
 
 | Rule | Level | What it looks for |
 | --- | --- | --- |
-| J101 | ERROR | `context.request().getString(...)` and friends (`Request` is not a `Data`; go through `bodyAll()`) |
+| J101 | ERROR | `context.request().getString(...)` and friends (`Request` is not a `Data`; go through `bodyAll()`). Also found when the `Request` is held in a variable |
 | J102 | WARN | A `path(...)` block with `before` / `after` but no route at all (a filter only attaches to routes in its own block, so it guards nothing; the `path("/mcp", () -> before(...))` shape) |
 | J201 | WARN | `${ENV}` without `?` in configuration (fails at startup wherever the variable is not set) |
 | J202 | ERROR | The same key written again after its `${?ENV}` line (the environment variable never wins) |
 | J203 | WARN | `cookie.secure = false` in `application.conf` or a production file (production inherits it and cookies go over http; write it only in `application.local.conf`) |
 | J204 | WARN | `server.trust_proxy = true` with neither `server.trusted_proxies` nor `server.client_ip_header` (with two or more hops, everyone looks like the nearer proxy's IP) |
 | J205 | WARN | `server.tcp_no_delay = false` (responses written in pieces are delayed about 40 ms each from the second request on a connection; only for the special case that relies on Nagle) |
-| J301 | ERROR | `Migration.install()` after `DBUtil.load(...)` (migrations never run) |
+| J301 | ERROR | `Migration.install()` after `DBUtil.load(...)` (migrations never run). Judged by **the order of the calls**, following methods in the same file |
 | J302 | ERROR | `BatchRegistry.sync` is used but `BatchTables.install` is called nowhere |
-| J303 | ERROR | `BatchRegistry.sync` before `BatchRegistry.add` (every batch becomes `nothing`) |
+| J303 | ERROR | `BatchRegistry.sync` before `BatchRegistry.add` (every batch becomes `nothing`). Judged by call order, like J301 |
 | J304 | WARN | codegen is in use but MQ tables (`mq_scheduler` …) are missing from `codegen.exclude_tables` |
 | J401 | ERROR | An outer `before(Auth::guard)` with `Remember.restore` inside an `Auth.REALM` block (401 every time despite remember-me) |
-| J402 | WARN | `Remember.forgetAll(...)` with no `Auth.revoke` / `revokeOthers` in the same file (sessions on other devices stay logged in) |
-| J403 | WARN | `Lockout.waitSeconds` read first and `Lockout.fail` counted after, without `Lockout.attempt` (concurrent requests slip through) |
+| J402 | WARN | `Remember.forgetAll(...)` with no `Auth.revoke` / `revokeOthers` in the same flow of calls (sessions on other devices stay logged in) |
+| J403 | WARN | `Lockout.waitSeconds` read first and `Lockout.fail` counted after, without `Lockout.attempt` in the same flow of calls (concurrent requests slip through) |
 | J501 | WARN | The skills are not from the jimble version you use (run `jimbleSkills`) |
-| J601 | WARN | An `error(...)` lambda returns `getMessage()` without comparing against 500 (DB errors and internal paths reach the client) |
-| J602 | WARN | A request value (`request().body…()` or a variable holding one) passed to `apply` / `setRow` / `valueRow` without listing the allowed columns |
-| J701 | WARN | An empty `catch` in a file that uses transactions (`db.begin()` / `db.transaction(...)` / `TransactionException`) (reports success when nothing was committed) |
+| J601 | WARN | An `error(...)` lambda returns `getMessage()` without checking for a 5xx status (DB errors and internal paths reach the client). Only writing it to a log is fine |
+| J602 | WARN | A request value (`request().body…()`, or a variable holding or copying one) passed to the SQL builders' `apply` / `setRow` / `valueRow` without listing the allowed columns |
+| J701 | WARN | An empty `catch` that discards a SQL failure inside a transaction, or a `TransactionException` (reports success when nothing was committed). A `catch` that cannot receive a SQL failure, such as `IOException`, is not reported |
 
 It also lists **1.x code that 2.0 removed, or whose type or meaning 2.0 changed** (all WARN; the rewrites are in [Moving to 2.0](./migrate-2)).
 
@@ -387,5 +387,47 @@ It also lists **1.x code that 2.0 removed, or whose type or meaning 2.0 changed*
 J8xx and J9xx are **always listed**. `--target=2.0` is still accepted so scripts from the 1.5 days keep working, but it does nothing.
 
 > [!NOTE]
-> Java is not parsed into a syntax tree; comments and strings are blanked out first. **Silence a false positive
-> with `// jimble-check:ignore J101` on that line or the one above** (`# jimble-check:ignore J201` in configuration).
+> **Silence a false positive with `// jimble-check:ignore J101` on that line or the one above**
+> (`# jimble-check:ignore J201` in configuration).
+
+#### How it reads Java, and what it could not verify
+
+From 3.4.0, J1xx, J3xx, J4xx, J6xx and J7xx look at the **syntax tree and types** (using the compiler that ships with the JDK; no new dependency).
+The check runs in a separate process on your app's toolchain JDK, so it reads Java 25 source even when Gradle itself runs on an older JDK.
+
+- **It works on code that does not compile.** It does not wait for your own module, for neighbouring modules or for codegen.
+  Types from a neighbouring module come from its compiled classes, or from its source when there are none
+- **Where a type is unknown, it goes by names alone**, and it always says so (even with zero findings).
+  That alone does not fail the task
+
+```
+[確かめられなかったこと] 1 件（型の分からない呼び出しは 2 / 310。コンパイルが通るようにするか、生成コードを作ってから流すと減る）
+    src/main/java/demo/PostController.java:41  型の分からない呼び出しが 2 件ある（名前だけで見た）
+```
+
+(What could not be verified: 1 item. 2 of 310 calls have an unknown type. The number drops once the code compiles or the generated code exists.)
+
+- Call order is followed **within one file** only (not into methods of other classes)
+- J8xx and J9xx target 1.x code that does not compile, so they match the text and do not rely on types
+
+#### Machine-readable output (JSON)
+
+The same content is written to `build/reports/jimble/jimbleCheck.json` on every run, including runs that fail on an `ERROR`.
+
+```json
+{
+  "format": 1,
+  "project": ":app",
+  "jimble": "3.4.0",
+  "summary": { "error": 1, "warn": 0, "files": 42, "calls": 310, "unresolvedCalls": 2 },
+  "findings": [
+    { "rule": "J301", "level": "ERROR", "file": "src/main/java/demo/Boot.java", "line": 12, "message": "…", "fix": "…", "url": "https://jimble.io/ja/codegen.md" }
+  ],
+  "unverified": [
+    { "file": "src/main/java/demo/PostController.java", "line": 41, "calls": 2, "reason": "…" }
+  ]
+}
+```
+
+`file` is relative to the project. Entries not tied to a file or a line have `""` and `0`.
+`format` goes up when a field is removed or changes meaning (not when one is added).

@@ -2,6 +2,8 @@ package io.jimble.gradle.ai;
 
 import io.jimble.gradle.ai.JimbleChecker.Finding;
 import io.jimble.gradle.ai.JimbleChecker.Level;
+import io.jimble.gradle.ai.check.ConfRules;
+import io.jimble.gradle.ai.check.MigrationRules;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -365,8 +367,8 @@ class JimbleCheckerTest {
 		assertEquals(List.of("J203:2", "J203:1"), rules(findings), findings.toString());
 		assertTrue(findings.get(1).message().contains("application.prod.conf"), findings.get(1).message());
 
-		assertTrue(JimbleChecker.localOnly(Path.of("application.local.conf")));
-		assertTrue(!JimbleChecker.localOnly(Path.of("application.staging.conf")));
+		assertTrue(ConfRules.localOnly(Path.of("application.local.conf")));
+		assertTrue(!ConfRules.localOnly(Path.of("application.staging.conf")));
 
 	}
 
@@ -515,7 +517,7 @@ class JimbleCheckerTest {
 	void blankKeepsPositions () {
 
 		String source = "a /* x\ny */ b \"c\\\"d\" 'e' // f\n\"\"\"\ng\n\"\"\" h";
-		String blanked = JimbleChecker.blank(source);
+		String blanked = MigrationRules.blank(source);
 
 		assertEquals(source.length(), blanked.length());
 		assertEquals(source.chars().filter(c -> c == '\n').count(), blanked.chars().filter(c -> c == '\n').count());

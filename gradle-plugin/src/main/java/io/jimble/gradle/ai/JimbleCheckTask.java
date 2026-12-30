@@ -1,14 +1,30 @@
 package io.jimble.gradle.ai;
 
+import io.jimble.gradle.ai.check.CheckResult;
+import io.jimble.gradle.ai.check.Unverified;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
+import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
-import org.gradle.api.tasks.options.Option;
 import org.gradle.api.tasks.Internal;
+import org.gradle.api.tasks.Nested;
+import org.gradle.api.tasks.Optional;
+import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.api.tasks.UntrackedTask;
+import org.gradle.api.tasks.options.Option;
+import org.gradle.jvm.toolchain.JavaLauncher;
+import org.gradle.workers.WorkQueue;
+import org.gradle.workers.WorkerExecutor;
 
+import javax.inject.Inject;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -23,9 +39,20 @@ import java.util.List;
  * {@code ERROR} が1つでもあればタスクを落とし、{@code WARN} だけなら落とさない。
  * 誤検知は、その行か前の行に {@code // jimble-check:ignore J101} と書けば出なくなる。
  * </p>
+ *
+ * <p>
+ * Java を構文木と型で見るので、<b>アプリの toolchain の JDK で別プロセスを立てる</b>（要件 D-309）。
+ * 型が分からなかった所は、見つけたものが無くても必ず出す。同じ内容を JSON にも書く（{@link #getReport()}）。
+ * </p>
  */
-@UntrackedTask(because = "ソースと設定を読むだけで、出力するファイルが無い。毎回見る")
+@UntrackedTask(because = "ソースと設定のほかに .claude/ も読む。すぐ終わるので毎回見る")
 public abstract class JimbleCheckTask extends DefaultTask {
+
+	/* 5,000 ファイルで 512MB でも足りた。大きなアプリのために余裕を持たせる */
+	private static final String MAX_HEAP = "1g";
+
+	/* 画面に並べる「確かめられなかったこと」。全部は JSON にある */
+	private static final int MAX_UNVERIFIED_LINES = 10;
 
 	/**
 	 * コンストラクタ
@@ -49,6 +76,63 @@ public abstract class JimbleCheckTask extends DefaultTask {
 	 */
 	@Internal
 	public abstract DirectoryProperty getProjectDir ();
+
+	/**
+	 * プロジェクトのパス（JSON に入れる）
+	 *
+	 * @return	パス
+	 */
+	@Internal
+	public abstract Property<String> getProjectPath ();
+
+	/**
+	 * 型を得るための外部の jar
+	 *
+	 * @return	クラスパス
+	 */
+	@Internal
+	public abstract ConfigurableFileCollection getClasspath ();
+
+	/**
+	 * 型を得るためのソース（隣のモジュールと生成コード）
+	 *
+	 * @return	置き場
+	 */
+	@Internal
+	public abstract ConfigurableFileCollection getSourcepath ();
+
+	/**
+	 * プレビュー機能を使うアプリか（{@code compileJava} の {@code --enable-preview} に合わせる）
+	 *
+	 * @return	使うなら true
+	 */
+	@Internal
+	public abstract Property<Boolean> getPreview ();
+
+	/**
+	 * 動かす JDK（アプリの toolchain。無ければデーモンの JDK）
+	 *
+	 * @return	JDK
+	 */
+	@Nested
+	@Optional
+	public abstract Property<JavaLauncher> getJavaLauncher ();
+
+	/**
+	 * 機械で読める結果（JSON）
+	 *
+	 * @return	ファイル
+	 */
+	@OutputFile
+	public abstract RegularFileProperty getReport ();
+
+	/**
+	 * 別プロセス
+	 *
+	 * @return	Worker
+	 */
+	@Inject
+	protected abstract WorkerExecutor getWorkerExecutor ();
 
 	/**
 	 * どの版への移行を見るか（{@code --target=2.0}）
@@ -75,18 +159,60 @@ public abstract class JimbleCheckTask extends DefaultTask {
 			throw new GradleException("jimbleCheck: --target に書けるのは 2.0 だけです: " + target);
 		}
 
-		List<JimbleChecker.Finding> findings = JimbleChecker.check(
-			getRootDir().get().getAsFile().toPath()
-			, getProjectDir().get().getAsFile().toPath()
-			, AiResources.version()
-			, true);
+		String version = AiResources.version();
+		CheckResult result = analyze(version);
+		writeReport(result, version);
+		log(result, version);
 
-		if (findings.isEmpty()) {
-			getLogger().lifecycle("jimbleCheck: 見つかりませんでした（jimble %s の既知の落とし穴）".formatted(AiResources.version()));
-			return;
+		long errors = result.count(JimbleChecker.Level.ERROR);
+		if (errors > 0) {
+			throw new GradleException("jimbleCheck: 直すものが %d 件あります（上に直し方と引き先があります）".formatted(errors));
 		}
 
-		for (JimbleChecker.Finding finding : findings) {
+	}
+
+	private CheckResult analyze (String version) {
+
+		Path file = getTemporaryDir().toPath().resolve("result.bin");
+
+		WorkQueue queue = getWorkerExecutor().processIsolation(spec -> spec.forkOptions(fork -> {
+			fork.setMaxHeapSize(MAX_HEAP);
+			if (getJavaLauncher().isPresent()) {
+				fork.setExecutable(getJavaLauncher().get().getExecutablePath().getAsFile().getPath());
+			}
+		}));
+
+		queue.submit(JimbleCheckAction.class, parameters -> {
+			parameters.getRootDir().set(getRootDir());
+			parameters.getProjectDir().set(getProjectDir());
+			parameters.getVersion().set(version);
+			parameters.getClasspath().from(getClasspath());
+			parameters.getSourcepath().from(getSourcepath());
+			parameters.getPreview().set(getPreview());
+			parameters.getResult().set(file.toFile());
+		});
+		queue.await();
+
+		return JimbleCheckAction.read(file);
+
+	}
+
+	private void writeReport (CheckResult result, String version) {
+
+		Path file = getReport().get().getAsFile().toPath();
+
+		try {
+			Files.createDirectories(file.getParent());
+			Files.writeString(file, result.toJson(getProjectPath().get(), version), StandardCharsets.UTF_8);
+		} catch (IOException ex) {
+			throw new UncheckedIOException("jimbleCheck: 結果を書けませんでした: " + file, ex);
+		}
+
+	}
+
+	private void log (CheckResult result, String version) {
+
+		for (JimbleChecker.Finding finding : result.findings()) {
 			if (finding.level() == JimbleChecker.Level.ERROR) {
 				getLogger().error(finding.format());
 			} else {
@@ -94,13 +220,32 @@ public abstract class JimbleCheckTask extends DefaultTask {
 			}
 		}
 
-		long errors = findings.stream().filter(finding -> finding.level() == JimbleChecker.Level.ERROR).count();
+		logUnverified(result);
+
+		if (result.findings().isEmpty()) {
+			getLogger().lifecycle("jimbleCheck: 見つかりませんでした（jimble %s の既知の落とし穴）%s".formatted(version
+				, result.unverified().isEmpty() ? "" : "。ただし、上のとおり確かめられなかった所がある"));
+			return;
+		}
 
 		getLogger().lifecycle("jimbleCheck: ERROR %d 件 / WARN %d 件（誤検知はその行か前の行に // %s J101 のように書くと出なくなる）"
-			.formatted(errors, findings.size() - errors, JimbleChecker.IGNORE));
+			.formatted(result.count(JimbleChecker.Level.ERROR), result.count(JimbleChecker.Level.WARN), JimbleChecker.IGNORE));
 
-		if (errors > 0) {
-			throw new GradleException("jimbleCheck: 直すものが %d 件あります（上に直し方と引き先があります）".formatted(errors));
+	}
+
+	private void logUnverified (CheckResult result) {
+
+		List<Unverified> unverified = result.unverified();
+		if (unverified.isEmpty()) {
+			return;
+		}
+
+		getLogger().warn("[確かめられなかったこと] %d 件（型の分からない呼び出しは %d / %d。コンパイルが通るようにするか、生成コードを作ってから流すと減る）"
+			.formatted(unverified.size(), result.unresolvedCalls(), result.calls()));
+		unverified.stream().limit(MAX_UNVERIFIED_LINES).forEach(it -> getLogger().warn("    " + it.format()));
+
+		if (unverified.size() > MAX_UNVERIFIED_LINES) {
+			getLogger().warn("    ほか %d 件（全部は %s）".formatted(unverified.size() - MAX_UNVERIFIED_LINES, getReport().get().getAsFile()));
 		}
 
 	}
