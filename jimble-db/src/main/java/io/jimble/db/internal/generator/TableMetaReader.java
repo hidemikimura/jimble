@@ -30,7 +30,7 @@ import java.util.List;
  *   <caption>揃えたあとのキー</caption>
  *   <tr><th>メソッド</th><th>キー</th></tr>
  *   <tr><td>{@link #tables}</td><td>{@code name} / {@code comment}</td></tr>
- *   <tr><td>{@link #columns}</td><td>{@code name} / {@code type} / {@code extra} / {@code nullable}（真偽）
+ *   <tr><td>{@link #columns}</td><td>{@code name} / {@code type} / {@code base_type}（Java の型を決める型）/ {@code extra} / {@code nullable}（真偽）
  *       / {@code primary_key}（真偽）/ {@code comment} / {@code default_value}</td></tr>
  *   <tr><td>{@link #indexes}</td><td>{@code name} / {@code column_name} / {@code seq}
  *       / {@code is_unique}（真偽）/ {@code is_primary}（真偽）</td></tr>
@@ -76,6 +76,14 @@ interface TableMetaReader {
 	 * @return	列
 	 */
 	List<Data> columns (DB db, String table);
+
+	/**
+	 * 列の Java の型
+	 *
+	 * @param baseType	{@link #columns} の {@code base_type}
+	 * @return	Java の型（対応の無い型は {@code String}）
+	 */
+	Class<?> typeClass (String baseType);
 
 	/**
 	 * インデックス一覧（1行1列。{@code seq} の順）

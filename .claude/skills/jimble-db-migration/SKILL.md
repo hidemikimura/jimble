@@ -87,5 +87,8 @@ codegen {
   上げたあと `codegenCheck` がそのテーブルだけ差分を出したら、`codegen` で作り直してコミットする
 - **2.5.4 で、スキーマのクラスの `SchemaSQL` の組み立て方が変わった**（テーブルごとのメソッドで足す。中身の SQL は同じ）。
   上げたあと `codegenCheck` が差分を出したら、`codegen` で作り直してコミットする
+- **3.4.0 で、列の Java の型の決め方を直した。**PostgreSQL の `interval`・`point`・範囲型・配列・独自の `enum` は `String`（前は `int` / `Date` で、読むと例外）、
+  ドメイン（`CREATE DOMAIN`）は元の型になる。`codegen` を流し直し、型の変わったアクセサを使うところを直す。
+  これらの列（ドメインを除く）に文字で書くには、接続の URL に `stringtype=unspecified` が要る
 
 詳しくは <https://jimble.io/ja/codegen.md>。

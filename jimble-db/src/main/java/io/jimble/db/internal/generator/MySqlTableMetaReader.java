@@ -43,6 +43,7 @@ final class MySqlTableMetaReader implements TableMetaReader {
 			res.add(new Data()
 				.putData("name", row.getString("Field"))
 				.putData("type", row.getString("Type"))
+				.putData("base_type", row.getString("Type"))
 				.putData("extra", row.getString("Extra"))
 				.putData("nullable", "YES".equalsIgnoreCase(row.getString("Null")))
 				.putData("primary_key", "PRI".equalsIgnoreCase(row.getString("Key")))
@@ -51,6 +52,13 @@ final class MySqlTableMetaReader implements TableMetaReader {
 		}
 
 		return res;
+
+	}
+
+	@Override
+	public Class<?> typeClass (String baseType) {
+
+		return ColumnTypes.mySql(baseType);
 
 	}
 
