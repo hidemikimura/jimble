@@ -34,7 +34,7 @@ public class DomainValidator implements IValidator {
 
 		try {
 			return Patterns.DOMAIN_NAME.matcher(str).matches();
-		} catch (Exception ex) {
+		} catch (StackOverflowError ex) {
 			return false;
 		}
 

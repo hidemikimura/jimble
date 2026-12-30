@@ -57,7 +57,7 @@ public class IntegerValidator implements IValidator {
 		long v;
 		try {
 			v = Long.parseLong(str);
-		} catch (Exception ex) {
+		} catch (NumberFormatException ex) {
 			return false;
 		}
 

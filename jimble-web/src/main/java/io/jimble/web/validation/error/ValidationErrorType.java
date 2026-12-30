@@ -67,6 +67,18 @@ public enum ValidationErrorType {
 	, Single
 
 
+	/* 桁と範囲を決めた小数（ValidationRule#decimal / InputField#decimal。3.6.0） */
+	, Decimal
+
+
+	/* 一覧の件数（InputField#count。3.6.0） */
+	, Count
+
+
+	/* オブジェクトのところに、ほかのものが来た（InputField。3.6.0） */
+	, Structure
+
+
 	;
 
 }

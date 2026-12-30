@@ -179,7 +179,13 @@ rules.validate(db, data);   // 通らなければここで抜けて 422
 ```
 
 一覧を自分で扱いたいときは `errors(db, data)` で受け取ってください（例外にしません）。
-一覧の検査は `validate(db, List)` / `errors(db, List)` で、本文は `{"rows": [...]}` です。
+一覧の検査は `validate(db, List)` / `errors(db, List)` で、本文は `{"validation": {"rows": [...]}}` です。
+
+### 検証器の失敗は 422 にならない
+
+検証器の中でバグや DB の失敗が起きると、`ValidatorFailedException`（**500**）です（3.6.0）。
+どの項目のどの検証器かと元の例外がログに出て、応答には何も載りません。
+入力の誤りとの分け方と、3.5 までの返し方に戻す設定は [検証](./validation) の「検証器を自作する」にあります。
 
 ### ValidationExecutor は error を通らない
 
@@ -221,6 +227,7 @@ context.response().code(422);
 | `DataConversionException` | Data の値が、あるのに読めない（`getInt` に `"abc"` など） | `IllegalArgumentException` |
 | `JsonParseException` | `Data.fromJsonString` / `Dson.decodes` に壊れた JSON | `IllegalArgumentException` |
 | `ValidationException` | `validate(...)` が通らなかった（**422**） | `HttpException` |
+| `ValidatorFailedException` | 検証器そのものが失敗した（バグ・DB など。入力の誤りではない。3.6.0） | `RuntimeException` |
 | `CodeException` | コードつきの失敗（ほかの例外の `getCause()` に入っていることが多い） | `RuntimeException` |
 
 > [!NOTE]

@@ -179,7 +179,13 @@ rules.validate(db, data);   // leaves here with a 422 if it does not pass
 ```
 
 When you want to handle the list yourself, take it with `errors(db, data)` (no exception).
-Checking a list of rows is `validate(db, List)` / `errors(db, List)`; the body is `{"rows": [...]}`.
+Checking a list of rows is `validate(db, List)` / `errors(db, List)`; the body is `{"validation": {"rows": [...]}}`.
+
+### A failing validator is not a 422
+
+When a bug or a database failure happens inside a validator, you get a `ValidatorFailedException` (**500**, 3.6.0).
+The log says which validator of which field failed and why; the response carries none of it.
+How it is told apart from wrong input, and the setting that brings back the behaviour of 3.5, are in "Writing your own validator" in [Validation](./validation).
 
 ### ValidationExecutor does not go through error
 
@@ -221,6 +227,7 @@ All of them are **unchecked**. Apart from the `HttpException` subclasses, each b
 | `DataConversionException` | A Data value is there but cannot be read (`"abc"` through `getInt`, say) | `IllegalArgumentException` |
 | `JsonParseException` | Broken JSON handed to `Data.fromJsonString` / `Dson.decodes` | `IllegalArgumentException` |
 | `ValidationException` | `validate(...)` did not pass (**422**) | `HttpException` |
+| `ValidatorFailedException` | A validator itself failed (a bug, the database; not wrong input. 3.6.0) | `RuntimeException` |
 | `CodeException` | A failure with a code (often found in another exception's `getCause()`) | `RuntimeException` |
 
 > [!NOTE]

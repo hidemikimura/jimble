@@ -33,7 +33,7 @@ public class CharacterTypeValidator implements IValidator {
 	private Pattern pattern = null;
 
 	/* Compiled */
-	private boolean compiled = false;
+	private volatile boolean compiled = false;
 
 	/**
 	 * 文字種別
