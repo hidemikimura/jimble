@@ -360,7 +360,7 @@ how to fix it is left out). Any `ERROR` fails the task; `WARN` alone does not.
 | J302 | ERROR | `BatchRegistry.sync` is used but `BatchTables.install` is called nowhere |
 | J303 | ERROR | `BatchRegistry.sync` before `BatchRegistry.add` (every batch becomes `nothing`). Judged by call order, like J301 |
 | J304 | WARN | codegen is in use but MQ tables (`mq_scheduler` …) are missing from `codegen.exclude_tables` |
-| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)` (`isExecuted()` means "it ran", so a failed batch exits with 0). Also found through a variable, and as `if (result.isExecuted()) { System.exit(0); }`. Not reported when the same method looks at `completed` / `error` / `canceled` |
+| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)` (`isExecuted()` means "it ran", so a failed batch exits with 0). Also found through a variable, and as `if (result.isExecuted()) { System.exit(0); }`. Not reported when the same method looks at `completed` / `error` / `canceled`, or decides with `exitCode(...)` / `isSuccess()`. The fix is `System.exit(result.exitCode(ExitCodePolicy.completed_only))` |
 | J401 | ERROR | An outer `before(Auth::guard)` with `Remember.restore` inside an `Auth.REALM` block (401 every time despite remember-me) |
 | J402 | WARN | `Remember.forgetAll(...)` with no `Auth.revoke` / `revokeOthers` in the same flow of calls (sessions on other devices stay logged in) |
 | J403 | WARN | `Lockout.waitSeconds` read first and `Lockout.fail` counted after, without `Lockout.attempt` in the same flow of calls (concurrent requests slip through) |

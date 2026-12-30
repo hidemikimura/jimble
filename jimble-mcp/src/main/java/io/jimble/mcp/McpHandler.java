@@ -64,6 +64,11 @@ public final class McpHandler {
 		Data body;
 		try {
 			body = context.request().bodyJson();
+			// 読めると分かったので、書かれた型のまま読み直す（"true" を真偽に変えない）
+			String text = context.request().bodyText();
+			if (!text.isEmpty() && !body.isEmpty()) {
+				body = McpJson.read(text);
+			}
 		} catch (io.jimble.web.http.HttpException ex) {
 			send(context, 400, McpErrors.of(null, McpErrors.PARSE_ERROR, "JSON として読めません"));
 			return;
