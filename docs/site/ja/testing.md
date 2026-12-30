@@ -18,7 +18,7 @@ Content-Type まで通しで確かめられます。注釈はありません。J
 
 ```kotlin
 dependencies {
-	testImplementation("io.jimble:jimble-test:3.4.0")   // jimble-web と同じ版
+	testImplementation("io.jimble:jimble-test:3.5.0")   // jimble-web と同じ版
 
 	testImplementation(platform("org.junit:junit-bom:6.1.3"))
 	testImplementation("org.junit.jupiter:junit-jupiter")
