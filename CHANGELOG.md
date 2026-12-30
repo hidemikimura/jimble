@@ -18,6 +18,12 @@
 |---|---|
 | **`requiredColumn` に `undecidedLevel` を足しました（「確かめられない」も落とせます）** | ビルダーをほかのメソッドへ渡している文などは、条件を忘れていても「確かめられない」と出るだけで、CI が通ります。`undecidedLevel = "ERROR"` と書くと、1 件でもあれば落とし、ファイル・行・理由・直し方を1件ずつ出します。`// jimble-check:ignore app:tenant` を書いた文は数えません。書かなければ、出力も終了コードもこれまでと同じです。JSON では、これまでどおり違反（`findings`）と別の `unverified` に入り、落とすものにだけ `level` と `fix` が付きます（[Gradle](docs/site/ja/gradle.md)） |
 
+### 直したこと
+
+| | |
+|---|---|
+| **`requiredColumn` が、`Dsl.lower(Post.title).eq(Post.title)` のような文を「条件あり」で通していました** | 左辺が `Dsl` の式だと、右辺が列でも、値と比べたものとみなしていました。絞れているか分からないので「確かめられない」にします。値と比べていれば（`Dsl.lower(Post.title).eq("a")`）、これまでどおり通ります。`undecidedLevel = "ERROR"` を書いたアプリでは落ちます |
+
 ### 変えたこと
 
 | | |

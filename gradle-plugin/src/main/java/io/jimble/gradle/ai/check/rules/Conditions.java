@@ -245,11 +245,6 @@ final class Conditions {
 		if (type == null) {
 			return Facts.OPAQUE;
 		}
-		if (!file.types().isA(type, Jimble.COLUMN)) {
-			// Dsl.ifNull(Post.tenant_id, 0).eq(1) のように、式の中に列を置いたもの
-			return Facts.bound(columnsIn(file, left));
-		}
-
 		List<TreePath> arguments = Calls.arguments(call);
 		boolean isColumn = arguments.stream().anyMatch(it -> file.types().typeIs(it, Jimble.COLUMN) == JavaTypes.Verdict.YES);
 		boolean linkable = isColumn && JavaTypes.name(call).equals("eq");
@@ -257,8 +252,15 @@ final class Conditions {
 		String other = linkable ? column(file, arguments.get(0), 0) : null;
 
 		// 値ではなく列と比べているもの（not(別の列)・eq(列を含む式)）は、行を絞れているか分からない
-		if (other == null && (isColumn && !(linkable && isOfSubQuery(file, arguments.get(0)))
-			|| arguments.stream().anyMatch(it -> !columnsIn(file, it).isEmpty()))) {
+		boolean isAgainstColumn = isColumn && !(linkable && isOfSubQuery(file, arguments.get(0)))
+			|| arguments.stream().anyMatch(it -> !columnsIn(file, it).isEmpty());
+
+		if (!file.types().isA(type, Jimble.COLUMN)) {
+			// Dsl.ifnull(Post.tenant_id, 0).eq(1) のように、式の中に列を置いたもの
+			Set<String> columns = columnsIn(file, left);
+			return isAgainstColumn ? Facts.unclear(columns) : Facts.bound(columns);
+		}
+		if (other == null && isAgainstColumn) {
 			return Facts.OPAQUE;
 		}
 		if (own != null) {

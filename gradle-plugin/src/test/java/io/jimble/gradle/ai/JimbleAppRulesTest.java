@@ -510,6 +510,28 @@ class JimbleAppRulesTest {
 	}
 
 	@Test
+	@DisplayName("D-314 左辺が Dsl の式でも、列や列を含む式と比べていれば絞れているか分からない。値と比べていれば通す")
+	void expressionOnTheLeft () throws IOException {
+
+		assertEquals(List.of("!7", "!8", "!9", "!10", "?1", "?2", "?3", "?4", "?5", "?6", "?6"), tenant("""
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.tenant_id, 0).eq(Post.tenant_id)));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.tenant_id, 0).not(Dsl.coalesce(Post.id, 0))));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.anyOf(Dsl.coalesce(Post.tenant_id, 0).eq(Post.id), Post.tenant_id.eq(t))));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.anyOf(Dsl.coalesce(Post.tenant_id, 0).eq(Post.id), given)));
+			db.selectList(SQL.select().from(Post.instance()).inner(Comment.instance()).on(Dsl.coalesce(Comment.tenant_id, 0).eq(Post.tenant_id)).where(Post.tenant_id.eq(t)));
+			db.selectList(SQL.select().from(Post.instance()).inner(Comment.instance()).on(Comment.tenant_id.eq(Post.tenant_id)).where(Dsl.coalesce(Post.tenant_id, 0).eq(Post.id)));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.title, "").eq(Post.title)));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.tenant_id, 0).eq(Post.id).or(Post.id.eq(1))));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(1, 0).eq(Post.id)));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.id, 0).eq(new Data().getLong(Post.tenant_id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.tenant_id, 0).eq(t)));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.tenant_id, 0).eq(new Data().getLong(Post.tenant_id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.coalesce(Post.tenant_id, 0).eq(Post.id), Post.tenant_id.eq(t)));
+			"""));
+
+	}
+
+	@Test
 	@DisplayName("D-314 値の中の副問い合わせは、外の条件と分けて1つずつ見る。外の列と結んだ副問い合わせだけでは、外は絞れているか分からない")
 	void statementsInValues () throws IOException {
 
