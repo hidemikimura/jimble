@@ -1,6 +1,6 @@
 ---
 name: jimble-db-tx
-description: jimble の DB でトランザクションかロックを書くときに使う。3つの書き方（db.transaction・transactionResult・try (Tx tx = db.begin())）、commit / checkpoint / rollback、中で SQL の失敗を catch すると DB_004 で確定しないこと、入れ子と DB_005、検査例外の DB_006、コミットの中で積むもの・外へ出すもの、行のロック（forUpdate / forShare）、DBLock と RedisLock を含む。
+description: トランザクションとロックを書くとき、DB_004 のとき。DB_005・DB_006、db.transaction・db.begin()、checkpoint、forUpdate / forShare、DBLock、RedisLock。
 ---
 
 # jimble のトランザクションとロック

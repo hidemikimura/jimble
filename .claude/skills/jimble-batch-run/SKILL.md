@@ -1,6 +1,6 @@
 ---
 name: jimble-batch-run
-description: jimble のバッチを動かす側を書くときに使う。入口の main（起動の順番・終了コード）、環境（-Djimble.env・-Djimble.conf）、cron の常駐スケジューラ（DbScheduler・複数台・二重起動）、バッチのテーブル（BatchTables.install）、jooby_base から移した表、バッチ管理画面と、それぞれの落とし穴を含む。
+description: 定期処理（cron）とバッチの入口の main を書くとき。DbScheduler、二重起動と複数台、終了コード、-Djimble.env / -Djimble.conf、BatchTables.install、バッチ管理画面。
 ---
 
 # jimble のバッチを動かす

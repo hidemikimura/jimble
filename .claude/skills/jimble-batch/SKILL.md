@@ -1,6 +1,6 @@
 ---
 name: jimble-batch
-description: jimble でバッチか MQ を書くときに最初に使う。全体の決まり（注釈なし・走査なし・自分で登録する・失敗は例外）と、バッチを書く（jimble-batch-write）・チャンク処理（jimble-batch-chunk）・入口とスケジューラ（jimble-batch-run）・MQ を書いて積む（jimble-mq）・MQ を回す（jimble-mq-worker）のどの skill を読むかの案内。
+description: バッチと MQ の入口。最初に読む。@Scheduled・Spring Batch・Kafka の代わりと、自分で登録する決まり、バッチを書く・動かす・キューに積む・ワーカーのどの skill を読むかの案内。
 ---
 
 # jimble のバッチと MQ

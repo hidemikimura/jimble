@@ -1,6 +1,6 @@
 ---
 name: jimble-web-server
-description: jimble の Web をロードバランサやプロキシの後ろに置く・外と繋ぐときに使う。trust_proxy と X-Forwarded-For / X-Forwarded-Proto（送り元の IP・isSecure・HSTS）、IPUtil.inRange、流量制限（RateLimit は宣言ごと・応答に触らず数えるだけの RateLimits.tryConsume）、ロボット対策（ALTCHA。Altcha::challenge と Altcha::verify・altcha.secret・使った答えの印）、CORS、リバースプロキシ（ReverseProxy・タイムアウト）、アクセスログで伏せる値、MCP サーバー（/mcp の認証）を含む。
+description: プロキシの後ろに置く・流量制限・ロボット対策のとき。trust_proxy、送り元の IP、RateLimit、ALTCHA、CORS、ReverseProxy、アクセスログ、MCP サーバー（/mcp）。
 ---
 
 # jimble の Web をプロキシの後ろに置く・外と繋ぐ
@@ -13,7 +13,7 @@ description: jimble の Web をロードバランサやプロキシの後ろに�
   中継が2段以上なら `server.trusted_proxies`（IP / CIDR）を書く。`CF-Connecting-IP` / `X-Real-IP` は
   `server.client_ip_header` に書いたときだけ信じる。`RateLimit.perIp` はここで決めた IP で数える
 - **`trust_proxy = true` なら、`request().scheme()` と `isSecure()` は `X-Forwarded-Proto` を見る**（2.5.3。`trusted_proxies` を書けばそこからの接続だけ、値が複数なら右端）。
-  TLS をロードバランサで終端していても **`security_headers.hsts` が出るようになる**（2.5.2 までは一度も出ていなかった）
+  TLS をロードバランサで終端していても **`security_headers.hsts`（HSTS）が出るようになる**（2.5.2 までは一度も出ていなかった）
 - **`IPUtil.inRange(対象, 範囲)` の対象は IP の字面だけ**（2.2.4。名前は DNS で引かず、範囲外）。送り元の IP は `context.request().address()` を渡す
 
 ## 流量制限と CORS
@@ -38,7 +38,7 @@ description: jimble の Web をロードバランサやプロキシの後ろに�
 
 - **`ReverseProxy` は `.` / `..` を含むパスを 400 で断る**（2.2.2）。転送先の `Host` やヘッダを決めるなら `preserveHost()` /
   `setHeader(...)`、`Location` の書き換えは既定で入る（`noRedirectRewrite()` で外す）（2.2.0）
-- **`proxy.request_timeout`（既定 30s）は「送り終えてから応答のヘッダが届くまで」の全体の上限**（2.2.4。それまでは1回の読み込みごと）。
+- **タイムアウトの `proxy.request_timeout`（既定 30s）は「送り終えてから応答のヘッダが届くまで」の全体の上限**（2.2.4。それまでは1回の読み込みごと）。
   ヘッダを返すまで長くかかる転送先なら上げる。本文の全体の上限は `proxy.body_timeout` / `ReverseProxy#bodyTimeout`（既定 0 ＝ 上限なし。
   ダウンロードや SSE を通すルートでは 0 のまま）
 

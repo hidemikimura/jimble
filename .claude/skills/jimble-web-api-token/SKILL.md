@@ -1,6 +1,6 @@
 ---
 name: jimble-web-api-token
-description: jimble の Web で API のトークン（Authorization Bearer）を発行・検証するときに使う。ApiToken.authenticate の置き場所（いちばん先）、ACCEPT と SCOPE、発行と一覧・止め方、ログインの種別（Auth.REALM）、lookup の3つの形とマルチテナントの Host の照合（PrincipalLookup）、自分で Bearer を確かめるときの sessionStarted を含む。
+description: API のトークン（Bearer）を発行・検証するとき。ApiToken.authenticate、ACCEPT・SCOPE、期限と止め方、Auth.REALM、マルチテナントの Host の照合（PrincipalLookup）。
 ---
 
 # jimble の API のトークン（Authorization: Bearer。2.4.0、種別は 2.5.10、テナントの照合は 2.5.11）

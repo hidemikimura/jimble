@@ -1,6 +1,6 @@
 ---
 name: jimble-web-auth-methods
-description: jimble の Web でパスワード以外のログインの方法を書くときに使う。二要素認証（TOTP。Mfa.pending / complete / enroll / activate・activeUserIds・check・disableIf・回復コード・ログインの種別）、パスキー（Passkey・rp_id・登録は FULL_AUTH から・SaaS の PasskeyRp・Auth を使わないアプリの authenticate）、「Google でログイン」（OIDC。Oidc.start / callback・版による引数・二要素の画面を渡す）を含む。
+description: 二要素認証・パスキー・Google ログインを足すとき。TOTP と回復コード（Mfa.pending / complete）、Passkey・rp_id・PasskeyRp、OIDC（Oidc.start / callback）。
 ---
 
 # jimble の二要素認証・パスキー・OIDC

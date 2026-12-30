@@ -1,6 +1,6 @@
 ---
 name: jimble-batch-chunk
-description: jimble で大量の行を分けて確定するバッチ（チャンク処理）を書くときに使う。AbstractChunkBatch（reader / process / write・chunkSize・execute は final）、1回の write が1トランザクション・中断はかたまりの切れ目、KeyPagingReader（カーソルを使わない・キーの決まり）、reader と write の DB を混ぜない、店の DB ごとに回す（db(BatchArgs) の差し替え）、write の中で SQL の失敗を catch しない、を含む。
+description: 大量の行を分けて確定するバッチを書くとき。チャンク処理（AbstractChunkBatch の reader / process / write）、KeyPagingReader、DB ごとに回す db(BatchArgs)。
 ---
 
 # jimble のチャンク処理（大量の行を分けて確定する）

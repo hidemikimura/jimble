@@ -1,6 +1,6 @@
 ---
 name: jimble-db-migration
-description: jimble のマイグレーションとコード生成を扱うときに使う。SQL の置き場所（migration_dir）、起動時に流す Migration.install() と DBUtil.load の順番と戻り値、並べた DB を CLI で当てる（migrate・migrateCheck）、何台も同時に起動するとき、jimble が作る表、codegen のクラス名・パッケージ・外す表（exclude_tables）・codegen_name、生成物の扱いと落とし穴を含む。
+description: 表や列を変える・テーブルクラスを生成するとき。Migration.install()、migrate・migrateCheck、migration_dir、codegen（exclude_tables・codegen_name）。
 ---
 
 # jimble のマイグレーションとコード生成

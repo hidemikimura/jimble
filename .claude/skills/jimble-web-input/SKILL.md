@@ -1,6 +1,6 @@
 ---
 name: jimble-web-input
-description: jimble の Web で利用者の入力を読むときに使う。bodyAll / bodyPath / bodyQuery / bodyForm / bodyJson の重なり方、クエリとフォームの値の型（1つでもリスト・同じ名前が2つ以上・get と instanceof の落とし穴）、Request は Data ではないこと、入れ子と添字の上限、JSON の小数、getter の DataConversionException（検査を先に通す）、アップロード（bodyFile・ファイル名）、paging() を含む。検査（ValidationRules）は jimble-web-validation。
+description: リクエストの値とアップロードを読むとき。bodyAll / bodyPath / bodyQuery / bodyForm、同じ名前の値が複数、DataConversionException、bodyFile、paging()。
 ---
 
 # jimble の Web で入力を読む

@@ -760,6 +760,12 @@ https://jimble.io/ja/<名前>.md          個別
 **1つの skill は 8 KB まで**（`SkillsInstallerTest` が見る）。大きいと AI が読むのに手間がかかり、要るところが埋もれる。
 入口の skill には全体の決まりと案内だけを置き、細かい決まりと落とし穴は分野ごとの skill に書く。
 
+**`description` は、AI がどの skill を読むかを決める文**（要件 D-313。`SkillsInstallerTest` が見る）。skill の多いアプリでは一覧の途中で切られるので、次のように書く。
+
+- 最初の文に「いつ読むか」を 30 字までで書き、ほかの skill と先頭の 6 字以上を同じにしない。「jimble の」で始めない（skill の名前に入っている）
+- 全体で 120 字まで。残りには、AI が探しそうな言葉（メソッド名・設定のキー・エラーの番号）を並べる。使い方の説明は本文に書く
+- 足した skill は、入口の skill（`jimble`・`jimble-db`・`jimble-web`・`jimble-batch`）のどれかから案内する
+
 **ドキュメントだけでは足りない。**AI に jimble を書かせたときの失敗は
 「API が分からない」ではなく<b>Spring のつもりで書く</b>ことで、
 `@RestController` も `@Autowired` も `@Transactional` も jimble には無いのに、

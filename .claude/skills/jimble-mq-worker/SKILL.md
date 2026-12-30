@@ -1,6 +1,6 @@
 ---
 name: jimble-mq-worker
-description: jimble の MQ を取り出して回す側を書く・設定するときに使う。キューの表の用意と Executor の登録、ワーカーのバッチ（時間で止める・doCancel を呼ばない）と DbScheduler、取り出し役とスレッド数・待ち（mq.thread_count・poll）、running のまま止まった行の戻し（mq.stale・recover_interval・長い処理の keepAlive）、キューを置くデータソースを絞る・mq.hint を含む。
+description: キューのワーカーを動かすとき、running で止まるとき。Executor の登録、同時に動く数（mq.thread_count）、mq.stale・recover_interval・keepAlive、mq.hint。
 ---
 
 # jimble の MQ を回す

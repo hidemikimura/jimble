@@ -1,6 +1,6 @@
 ---
 name: jimble-db-config
-description: jimble の DB と Redis の設定を書くときに使う。db.<名前> のキー（snake_case・知らないキーは起動で落ちる・単位）、プールの大きさと Agroal、落ちても全体を止めないデータソース（required）、管理の表を絞る（framework_tables）、SQL 結果キャッシュ（selectCached・sql_cache・サブ DB）、Redis のパスワードとクラスター（redis.cluster.nodes）、MySQL と PostgreSQL の違い（DialectException）を含む。
+description: DB と Redis の接続を設定するとき。db.<名前> のキー、プール（Agroal）、required、framework_tables、結果キャッシュ（selectCached）、redis.cluster.nodes。
 ---
 
 # jimble の DB と Redis の設定

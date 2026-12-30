@@ -39,6 +39,45 @@ class SkillsInstallerTest {
 	/** 1つの skill の大きさの上限（読むのに手間がかからず、要るところが埋もれない大きさ） */
 	private static final int MAX_SKILL_BYTES = 8 * 1024;
 
+	/** description の長さの上限（文字）。skill の多いアプリでは、一覧の説明文が途中で切られる */
+	private static final int MAX_DESCRIPTION_CHARS = 120;
+
+	/** description の最初の文（いつ読むか）の長さの上限（文字）。切られても、ここまでは見えるようにする */
+	private static final int MAX_LEAD_CHARS = 30;
+
+	/** ほかの description と同じでよい先頭の長さ（文字）。これを超えて同じだと、切られたときに見分けがつかない */
+	private static final int MAX_SAME_HEAD_CHARS = 5;
+
+	/** 入口の skill。ほかの skill は、このどれかから案内する */
+	private static final List<String> ENTRY_SKILLS = List.of("jimble", "jimble-db", "jimble-web", "jimble-batch");
+
+	/** skill の名前 → 中身（この版で配るもの） */
+	private static Map<String, String> bundledTexts () {
+
+		Map<String, String> texts = new LinkedHashMap<>();
+		AiResources.skills().forEach((path, body) ->
+			texts.put(path.substring(0, path.indexOf('/')), new String(body, StandardCharsets.UTF_8)));
+		return texts;
+
+	}
+
+	private static String description (String text) {
+
+		return text.lines().filter(line -> line.startsWith("description: ")).findFirst().orElseThrow()
+			.substring("description: ".length()).strip();
+
+	}
+
+	private static int sameHeadLength (String a, String b) {
+
+		int length = 0;
+		while (length < Math.min(a.length(), b.length()) && a.charAt(length) == b.charAt(length)) {
+			length++;
+		}
+		return length;
+
+	}
+
 	private static Map<String, byte[]> without (Map<String, byte[]> skills, String path) {
 
 		Map<String, byte[]> fewer = new LinkedHashMap<>(skills);
@@ -326,6 +365,66 @@ class SkillsInstallerTest {
 				, "%s が %,d バイトあります（%,d まで）。分野ごとの skill に分けてください".formatted(skill.getKey(), skill.getValue().length, MAX_SKILL_BYTES));
 			assertTrue(text.startsWith("---\nname: " + name + "\n"), name + " の name がフォルダ名と違います");
 			assertTrue(text.contains("\ndescription: ") && text.indexOf("\n---\n", 4) > 0, name + " に description がありません");
+
+		}
+
+	}
+
+	@Test
+	@DisplayName("description は 120 字まで。最初の文（いつ読むか）は 30 字までで、jimble で始めない")
+	void descriptionsSayWhenToReadFirst () {
+
+		bundledTexts().forEach((name, text) -> {
+
+			String description = description(text);
+			int lead = description.indexOf('。') + 1;
+
+			assertTrue(description.length() <= MAX_DESCRIPTION_CHARS
+				, "%s の description が %d 字あります（%d まで）。使い方の説明は本文に書いてください".formatted(name, description.length(), MAX_DESCRIPTION_CHARS));
+			assertTrue(lead > 0 && lead <= MAX_LEAD_CHARS
+				, "%s の description の最初の文が %d 字までにありません：%s".formatted(name, MAX_LEAD_CHARS, description));
+			assertFalse(description.startsWith("jimble")
+				, name + " の description が jimble で始まっています。skill の名前に入っているので、いつ読むかから書いてください");
+
+		});
+
+	}
+
+	@Test
+	@DisplayName("先頭が似た description が無い（一覧で途中で切られても見分けがつく）")
+	void descriptionsDifferFromTheStart () {
+
+		Map<String, String> texts = bundledTexts();
+		List<String> names = List.copyOf(texts.keySet());
+
+		for (int i = 0; i < names.size(); i++) {
+			for (int j = i + 1; j < names.size(); j++) {
+
+				String a = description(texts.get(names.get(i)));
+				String b = description(texts.get(names.get(j)));
+
+				assertTrue(sameHeadLength(a, b) <= MAX_SAME_HEAD_CHARS
+					, "%s と %s の description の先頭が同じです：%s".formatted(names.get(i), names.get(j), a.substring(0, sameHeadLength(a, b))));
+
+			}
+		}
+
+	}
+
+	@Test
+	@DisplayName("入口でない skill は、どれも入口の skill から案内している")
+	void everySkillIsListedInAnEntrySkill () {
+
+		Map<String, String> texts = bundledTexts();
+
+		for (String name : texts.keySet()) {
+
+			if (ENTRY_SKILLS.contains(name)) {
+				continue;
+			}
+
+			assertTrue(ENTRY_SKILLS.stream().anyMatch(entry -> texts.get(entry).contains("`" + name + "`"))
+				, name + " への案内が、入口の skill（" + ENTRY_SKILLS + "）にありません");
 
 		}
 

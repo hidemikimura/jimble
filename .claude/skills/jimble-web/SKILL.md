@@ -1,6 +1,6 @@
 ---
 name: jimble-web
-description: jimble の Web 層を書くときに最初に使う。ルートを並べる（初期化ブロック・コントローラの install）、フィルタと属性が「書いた場所」にしか効かないこと、大文字小文字と正規の URL、確定後にフィルタを足さないなどの全体の決まりと、入力（jimble-web-input）・検査（jimble-web-validation）・返す/エラー/静的ファイル（jimble-web-response）・セッション/CSRF/Cookie（jimble-web-session）・ログインと認可（jimble-web-auth・jimble-web-auth-methods・jimble-web-api-token）・プロキシ/流量制限/ロボット対策/MCP（jimble-web-server）のどの skill を読むかの案内。
+description: Web 層の入口。ルートを書くとき・フィルタが効かないとき。コントローラの install、before と属性の効く範囲、正規の URL と、入力・検査・応答・セッション・ログイン・プロキシのどの skill を読むかの案内。
 ---
 
 # jimble の Web 層

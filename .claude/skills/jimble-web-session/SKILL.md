@@ -1,6 +1,6 @@
 ---
 name: jimble-web-session
-description: jimble の Web でセッション・CSRF・Flash・Cookie を扱うときに使う。セッションは自動保存されない（save()）・data() は読み取り専用・destroy() の順・regenerateId、session.store と有効期限、Csrf::verify とトークンの渡し方・csrf.bind_session と SPA、Flash、署名つき Cookie（名前に結びつく・古い署名・accept_legacy_signature）、ローカルの cookie.secure を含む。
+description: セッション・CSRF・Cookie・Flash を扱うとき。save()、destroy()、regenerateId、session.store、Csrf::verify、csrf.bind_session、cookie.secure。
 ---
 
 # jimble のセッション・CSRF・Flash・Cookie

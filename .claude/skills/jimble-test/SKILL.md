@@ -1,6 +1,6 @@
 ---
 name: jimble-test
-description: jimble のアプリのテストを書く・直すときに使う。部品 jimble-test（TestServer・TestClient・loginAs・SqlCount・TestDb・TestConf）、サーバーを立てて叩く、CSRF のトークン、ログイン済みで始める、SQL の本数で N+1 を見つける、DB を使うテストの分け方・起動と後始末の順番・表を空にする、設定の差し替えと、それぞれの落とし穴を含む。
+description: テスト（JUnit）を書く・直すとき。部品の TestServer・TestClient・loginAs・SqlCount（N+1）・TestDb・TestConf、CSRF のトークン、DB を使うテストの分け方。
 ---
 
 # jimble のアプリのテスト

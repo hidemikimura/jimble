@@ -1,6 +1,6 @@
 ---
 name: jimble
-description: Java の Web フレームワーク jimble（Java 25 + Helidon）でアプリを書く・直すときに最初に使う。注釈も DI も使わない書き方、Spring からの対応表、5つの決めごと、モジュール、書いたら確かめること（jimbleCheck・AGENTS.md）と、Web・DB・バッチ・設定・JSON・版の上げ方のどの skill を読むかの案内。
+description: 最初に読む入口。Java の Web フレームワーク jimble でアプリを書く・直すとき。注釈も DI も無い書き方、Spring との対応表、jimbleCheck、AGENTS.md と、どの skill を読むかの案内。
 ---
 
 # jimble

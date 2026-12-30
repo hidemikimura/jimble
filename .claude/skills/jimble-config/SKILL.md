@@ -1,6 +1,6 @@
 ---
 name: jimble-config
-description: jimble の設定（application.conf / HOCON）を書く・読むときに使う。Conf.conf() で読む、秘密を環境変数から読む2行の書き方（${?X} の落とし穴）、環境別のファイルと include、時間と大きさの単位、環境の切り替え（-Djimble.env）と読むファイルの差し替え（-Djimble.conf）、ローカル用の application.local.conf を含む。
+description: 設定（application.conf）を書く・読むとき。HOCON、Conf.conf()、秘密を環境変数から読む（${?X}）、環境別のファイル、時間と大きさの単位、application.local.conf。
 ---
 
 # jimble の設定

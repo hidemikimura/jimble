@@ -1,6 +1,6 @@
 ---
 name: jimble-web-validation
-description: jimble の Web で利用者の入力を検査するときに使う。ValidationRules（validate は void・422 の形・errors）、明細の一覧の検査、required と空の配列、部分更新の insertRequired、値は1つだけ（single()）、422 から落とす秘密の項目、url / email の長さ、error(...) と 422 を含む。
+description: 入力を検査して 422 を返すとき。ValidationRules、required、明細の一覧、部分更新（insertRequired）、single()、errors、url / email、422 から落とす秘密の項目。
 ---
 
 # jimble の Web で入力を検査する

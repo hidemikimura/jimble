@@ -1,6 +1,6 @@
 ---
 name: jimble-db-select
-description: jimble の SQL ビルダーで行を引くときに使う。select（Optional）と selectList、where の重ね方と NULL の比較、OR と括弧（Dsl.anyOf・a.or(b).and(c) の読み方）、in と空のリスト、1つの値の場所にリストを渡さない、EXISTS と相関副問い合わせ（Dsl.exists / Dsl.notExists）、結合と on、ヒント（MySQL。インデックス・optimizerHint）、FROM の副問い合わせ（SQL.sub）、上限つきの件数（countUpTo）、ページング、キーセット（カーソル）方式のページング（selectKeyset・次があるか）、DB のカーソル（selectListWithFetcher）の閉じ方を含む。形の決まった SELECT の使い回し（SQL.template）は jimble-db-template。
+description: SELECT を書くとき（条件・結合・ページング）。selectList、Dsl.anyOf、in、NULL、Dsl.exists、SQL.sub、countUpTo、selectKeyset、optimizerHint。
 ---
 
 # jimble の DB で引く
