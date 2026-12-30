@@ -124,7 +124,7 @@ public class MailExecutor extends MqExecutor {
 	@Override
 	public MqStatus execute (DB db, Data row) {
 
-		Data data = row.getDataOptional("data");
+		Data data = row.findData("data").orElseGet(Data::new);
 
 		int failUntil = data.getInt("fail_until");
 		int attempt = attempt();

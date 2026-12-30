@@ -479,6 +479,7 @@ MySQL `JSON` and PostgreSQL `json` / `jsonb` columns **come back already decoded
 ```java
 row.getStringList("tags");      // ["a", "b"]  an array column
 row.getData("options");         // an object column
+row.findData("options");        // the same as an Optional (empty for NULL; the row is not changed. Since 3.6.0)
 row.getString("tags");          // "a"  <- only the first element, not JSON text
 ```
 

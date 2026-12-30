@@ -235,7 +235,7 @@ public final class McpStdio {
 					McpResponse response = dispatch.handle(context, body, null);
 
 					if (response.stream()) {
-						listen(id, body.getDataOptional("params"));
+						listen(id, body.findData("params").orElseGet(Data::new));
 						return;
 					}
 

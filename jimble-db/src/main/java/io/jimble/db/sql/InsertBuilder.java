@@ -187,7 +187,7 @@ public class InsertBuilder extends AbstractBuilder<InsertBuilder> {
 			return this;
 		}
 
-		Data tableData = wrapped.getDataOptional(table.name());
+		Data tableData = wrapped.findData(table.name()).orElseGet(Data::new);
 
 		for (String columnName : tableData.keySet()) {
 			value(new TemporaryColumn(table, columnName), tableData.get(columnName));

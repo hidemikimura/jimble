@@ -34,6 +34,8 @@ description: JSON の読み書きと型の変換をするとき。Dson.decodes�
 ## Data
 
 - **`Data.put` は `Data` を返さない**（`Map.put` なので前の値）。続けて書くなら `putData("a", 1).putData("b", 2)`
+- **読むだけなら `findData` / `findDataList` / `findList(key, 型)`（`Optional`）、作って入れるなら `getOrCreateData` / `getOrCreateStringList` など**（3.6.0〜。`jimble-db-data`）。
+  `getDataOptional` は名前に反して、無ければ作って入れる
 - getter（`getInt` など）は**あるのに読めない値で `DataConversionException`**、無いキーは 0 / false / null（`jimble-db-data`）。
   利用者の入力は先に検査を通す（`jimble-web-validation`）
 

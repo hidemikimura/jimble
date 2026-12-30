@@ -521,7 +521,7 @@ public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 
 			TemporaryTable table = new TemporaryTable(tableName);
 
-			Data tableData = orderData.getDataOptional(tableName);
+			Data tableData = orderData.findData(tableName).orElseGet(Data::new);
 			for (String columnName : tableData.keySet()) {
 
 				TemporaryColumn column = new TemporaryColumn(table, columnName);

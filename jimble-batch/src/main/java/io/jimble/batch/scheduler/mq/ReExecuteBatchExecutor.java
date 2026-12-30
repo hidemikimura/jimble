@@ -91,7 +91,7 @@ public class ReExecuteBatchExecutor extends MqExecutor {
 	@Override
 	public MqStatus execute (DB db, Data row) {
 
-		long batchId = row.getDataOptional("data").getLong("batch_id");
+		long batchId = row.findData("data").orElseGet(Data::new).getLong("batch_id");
 
 		DbScheduler scheduler = DbScheduler.current();
 

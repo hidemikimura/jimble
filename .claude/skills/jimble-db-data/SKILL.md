@@ -35,6 +35,17 @@ DB から読んだ値ならまず起きないが、**利用者の入力を同じ
 先に `rules.validate(db, input);` を通せば 422 で返る（`jimble-web-validation` の skill）。
 無くてよい enum は `getEnumOptional(key, 型)`。
 
+**入れ子は「読むだけ」か「無ければ作る」かを名前で選ぶ**（3.6.0〜）。
+
+```java
+row.findData("options").map(o -> o.getString("color")).orElse("");  // 読むだけ。無い・null は空の Optional
+row.findList("tags", String.class).orElse(List.of());               // 一覧も同じ（Data の一覧は findDataList）
+row.getOrCreateData("options").put("color", "red");                 // 無ければ作って入れる。書いた値は row に残る
+```
+
+- **`getDataOptional` / `getStringListOptional` は Optional を返さず、無ければ作って入れる**（読んだだけで JSON にキーが増える）。新しく書かない
+- 欠落と `null` を分けるなら `containsKey(key)`。`find` が `Map` や JSON の文字を変換した写しと、`readOnlyCopy()` には書けない（例外）
+
 **`Data.put` は `Data` を返さない。**`Map.put` なので戻り値は**前の値**（`Object`）。
 `new Data().put("a", 1).put("b", 2)` はコンパイルが通らず、`return data.put("x", v);` は前の値（初めてなら `null`）を返す。
 続けて書くなら **`putData("a", 1).putData("b", 2)`**（自身を返す）。

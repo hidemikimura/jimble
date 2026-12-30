@@ -107,7 +107,7 @@ public final class McpHandler {
 		McpResponse response = dispatch.handle(context, body, version);
 
 		if (response.stream()) {
-			listen(context, id, body.getDataOptional("params"));
+			listen(context, id, body.findData("params").orElseGet(Data::new));
 			return;
 		}
 

@@ -136,7 +136,7 @@ public final class ValidationMessages {
 	public static String message (Data error) {
 
 		ValidationErrorType type = type(error);
-		Data settings = error.getDataOptional(KEY_SETTING);
+		Data settings = error.findData(KEY_SETTING).orElseGet(Data::new);
 
 		BiFunction<ValidationErrorType, Data, String> message = MESSAGES.get(type);
 

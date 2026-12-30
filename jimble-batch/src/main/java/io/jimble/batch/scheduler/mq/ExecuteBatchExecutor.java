@@ -94,7 +94,7 @@ public class ExecuteBatchExecutor extends MqExecutor {
 	@Override
 	public MqStatus execute (DB db, Data row) {
 
-		String className = row.getDataOptional("data").getString("class_name");
+		String className = row.findData("data").orElseGet(Data::new).getString("class_name");
 
 		DbScheduler scheduler = DbScheduler.current();
 

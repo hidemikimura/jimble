@@ -63,10 +63,10 @@ final class AllowedColumns {
 				continue;
 			}
 
-			Data tables = data.getDataOptional(section);
+			Data tables = data.findData(section).orElseGet(Data::new);
 
 			for (String table : tables.keySet()) {
-				for (String key : tables.getDataOptional(table).keySet()) {
+				for (String key : tables.findData(table).orElseGet(Data::new).keySet()) {
 					String column = key.contains("|") ? key.substring(0, key.indexOf('|')) : key;
 					if (!names.contains(table + "." + column)) {
 						throw new SqlBuildException("%s に許していない列があります: %s.%s".formatted(section, table, column));

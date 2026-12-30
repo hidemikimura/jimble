@@ -26,7 +26,7 @@ import java.util.Date;
  *
  *     &#64;Override
  *     public MqStatus execute (DB db, Data row) {
- *         Data data = row.getDataOptional("data");
+ *         Data data = row.findData("data").orElseGet(Data::new);
  *         mailer.send(data.getString("to"));
  *         return MqStatus.completed;
  *     }

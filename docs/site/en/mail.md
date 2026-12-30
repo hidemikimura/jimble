@@ -45,7 +45,7 @@ Passing user input straight through cannot add a Bcc.
 ```java
 public MqStatus execute (DB db, Data row) {
 
-	Data data = row.getDataOptional("data");
+	Data data = row.findData("data").orElseGet(Data::new);
 
 	try {
 		Mailer.send(new MailMessage()

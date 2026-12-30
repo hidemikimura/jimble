@@ -54,6 +54,9 @@ list.loadedSize()     // only the count already held
 `toString()` does not trigger a load either. **One log line must not fire SQL down
 every branch of the tree**, and it does not.
 
+Taking an `AsyncData` out of its parent with `findData(key)` or `getData(key)` does not load it either; touching its contents does.
+Taking an `AsyncList` out with `findDataList` / `getDataList` does load it, because the elements are checked.
+
 `hashCode()` / `equals()` look at nothing but `hashKey()`. **Comparing two of them
 fires no SQL.**
 

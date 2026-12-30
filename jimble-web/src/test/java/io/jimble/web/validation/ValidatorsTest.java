@@ -456,6 +456,19 @@ class ValidatorsTest {
 	}
 
 	@Test
+	@DisplayName("D-323 characterType() を続けて呼ぶと、足した文字種が全部効く")
+	void characterTypeAccumulates () {
+
+		var validator = new io.jimble.web.validation.validator.CharacterTypeValidator()
+			.characterType(CharacterType.NumberHan)
+			.characterType(CharacterType.AlphabetHan);
+
+		assertTrue(validator.validate(null, new Data(), true, "abc123"));
+		assertFalse(validator.validate(null, new Data(), true, "漢字"));
+
+	}
+
+	@Test
 	@DisplayName("characterType() は指定した文字種だけを通す")
 	void characterTypeTakesOnlyTheListedTypes () throws CodeException {
 

@@ -79,7 +79,7 @@ public final class McpDispatch {
 
 		Object id = body.get("id");
 		String method = body.getString("method");
-		Data params = body.getDataOptional("params");
+		Data params = body.findData("params").orElseGet(Data::new);
 
 		/*
 		 * 通知（id が無い）は受け取るだけ。本文は付けない（仕様 MUST）。
@@ -96,7 +96,7 @@ public final class McpDispatch {
 		 * HTTP はヘッダを運んでくるので突き合わせる（要件 F-MCP-05）。
 		 * stdio にはヘッダの層が無いので、_meta だけを見る。
 		 */
-		String metaVersion = params.getDataOptional("_meta")
+		String metaVersion = params.findData("_meta").orElseGet(Data::new)
 			.getStringOptional(McpProtocol.META_PROTOCOL_VERSION);
 
 		if (headerVersion != null && !metaVersion.isEmpty() && !metaVersion.equals(headerVersion)) {
@@ -327,7 +327,7 @@ public final class McpDispatch {
 		// 呼ばれるたびに1つ作る（原則3）
 		McpTool tool = supplier.get();
 
-		Data arguments = params.getDataOptional("arguments");
+		Data arguments = params.findData("arguments").orElseGet(Data::new);
 
 		String missing = missingRequired(tool, arguments);
 
@@ -503,7 +503,7 @@ public final class McpDispatch {
 		}
 
 		McpPrompt prompt = supplier.get();
-		Data arguments = params.getDataOptional("arguments");
+		Data arguments = params.findData("arguments").orElseGet(Data::new);
 
 		return McpResponse.of(result(id
 			, McpPrompt.toResult(prompt.description(), prompt.get(context, arguments))), 200);

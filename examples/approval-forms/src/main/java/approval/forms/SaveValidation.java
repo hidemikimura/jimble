@@ -100,7 +100,7 @@ public class SaveValidation extends ValidationExecutor {
 				 */
 				String field = "items[%d][%s]".formatted(index - 1, name);
 
-				for (Object message : messages.getObjectListOptional(name, Object.class)) {
+				for (Object message : messages.findList(name, Object.class).orElse(List.of())) {
 					addError(field, String.valueOf(message));
 				}
 
