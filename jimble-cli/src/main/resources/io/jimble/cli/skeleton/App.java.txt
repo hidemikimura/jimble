@@ -1,8 +1,15 @@
 package __PACKAGE__;
 
 import io.jimble.util.data.Data;
+import io.jimble.web.input.Input;
+import io.jimble.web.input.InputField;
+import io.jimble.web.input.InputValues;
 import io.jimble.web.server.JimbleApp;
 import io.jimble.web.server.JimbleServer;
+import io.jimble.web.validation.ValidationException;
+import io.jimble.web.validation.ValidationRule;
+
+import java.math.BigDecimal;
 
 /**
  * __NAME__
@@ -19,6 +26,12 @@ import io.jimble.web.server.JimbleServer;
  */
 public class App extends JimbleApp {
 
+	/* 入力の契約。検査も取り出しも、同じこの定義を使う */
+	private static final InputField<Integer> ID = InputField.int32("id").required().min(1);
+	private static final InputField<String> NAME = InputField.string("name").required()
+		.rule(new ValidationRule().textLengthMax(100));
+	private static final InputField<BigDecimal> PRICE = InputField.decimal("price", 10, 2).required().min(BigDecimal.ZERO);
+
 	{
 
 		/*
@@ -28,9 +41,17 @@ public class App extends JimbleApp {
 		 * 500 番台では例外のメッセージを返さない。DB の誤り（重複したキーの値など）や
 		 * 内部のパスがそのまま相手に届く。中身はログで見る。
 		 */
-		error((context, cause, statusCode) ->
+		error((context, cause, statusCode) -> {
+
+			// 入力の誤りは、枠組みが {"validation": {項目: [メッセージ]}} の 422 で返す
+			if (cause instanceof ValidationException) {
+				return;
+			}
+
 			context.response().code(statusCode).json("error"
-				, statusCode < 500 ? cause.getMessage() : "サーバーで問題が起きました"));
+				, statusCode < 500 ? cause.getMessage() : "サーバーで問題が起きました");
+
+		});
 
 		// HTML を返す（src/main/jte/__PACKAGE_PATH__/index.jte）
 		get("/", context -> {
@@ -56,6 +77,24 @@ public class App extends JimbleApp {
 			Data body = context.request().bodyAll();
 
 			context.response().json(body);
+
+		});
+
+		/*
+		 * 型を決めて受け取る。読む場所（パス・本文）も決める。
+		 * 誤りがあれば validate() が 422 で止めるので、この先の値はどれも契約どおり。
+		 */
+		put("/items/{id}", context -> {
+
+			InputValues input = Input.of(context.request())
+				.path(ID)
+				.json(NAME, PRICE)
+				.validate();
+
+			context.response()
+				.json("id", input.get(ID))
+				.json("name", input.get(NAME))
+				.json("price", input.get(PRICE));
 
 		});
 

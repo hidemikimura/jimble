@@ -1022,7 +1022,7 @@ public final class JsonParser {
 			return value;
 		}
 
-		if (mantissa >= EXACT_MANTISSA || fraction > 22) {
+		if (mantissa >= EXACT_MANTISSA || fraction > 22 || options.exactDecimals()) {
 			return null;
 		}
 
@@ -1113,11 +1113,11 @@ public final class JsonParser {
 		}
 
 		if (hasDot) {
-			return decimal(start, length);
+			return options.exactDecimals() ? exact(start, length) : decimal(start, length);
 		}
 
 		if (hasExponent) {
-			return byValue(new BigDecimal(buf, start, length));
+			return byValue(exact(start, length), options.exactDecimals());
 		}
 
 		// 整数（先頭の 0 は数えない）
@@ -1164,6 +1164,19 @@ public final class JsonParser {
 		}
 
 		return integer(new BigDecimal(buf, start, length));
+
+	}
+
+	/**
+	 * 書かれた桁のままの BigDecimal（指数が BigDecimal の範囲を超えたら、読めない JSON として断る）
+	 */
+	private BigDecimal exact (int start, int length) {
+
+		try {
+			return new BigDecimal(buf, start, length);
+		} catch (NumberFormatException ex) {
+			throw error("数値の指数が大きすぎます", start);
+		}
 
 	}
 
@@ -1264,9 +1277,12 @@ public final class JsonParser {
 	/**
 	 * 「.」の無い指数の数値（値が整数なら整数、そうでなければ小数）
 	 */
-	private static Object byValue (BigDecimal value) {
+	private static Object byValue (BigDecimal value, boolean exactDecimals) {
 
 		if (value.scale() > 0 && value.stripTrailingZeros().scale() > 0) {
+			if (exactDecimals) {
+				return value;
+			}
 			if (value.abs().compareTo(DOUBLE_MAX_VALUE) <= 0) {
 				return value.doubleValue();
 			}

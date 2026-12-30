@@ -11,6 +11,8 @@ import io.jimble.util.data.Data;
 import io.jimble.util.data.async.AsyncPrefetch;
 import io.jimble.web.http.HttpException;
 import io.jimble.web.context.WebContext;
+import io.jimble.web.input.Input;
+import io.jimble.web.input.InputField;
 import io.jimble.web.router.Controller;
 import io.jimble.web.sse.SseStream;
 
@@ -33,6 +35,9 @@ public class PostController extends Controller {
 
 	/** CSV に出す件数の上限（無制限にすると事故になる） */
 	private static final int CSV_LIMIT = 10000;
+
+	/** パスの記事ID */
+	private static final InputField<Long> ID = InputField.int64("id").required().min(1L);
 
 	{
 
@@ -286,12 +291,17 @@ public class PostController extends Controller {
 	/**
 	 * パスの記事ID
 	 *
+	 * <p>
+	 * <b>パスだけから読む。</b>{@code bodyAll()} だと、本文の {@code {"id": 9}} がパスの id を上書きし、
+	 * {@code PUT /posts/1} が 9 番を書き換える。
+	 * </p>
+	 *
 	 * @param context	コンテキスト
 	 * @return	記事ID
 	 */
 	private static long id (WebContext context) {
 
-		return context.request().bodyAll().getLong("id");
+		return Input.of(context.request()).path(ID).validate().get(ID);
 
 	}
 
