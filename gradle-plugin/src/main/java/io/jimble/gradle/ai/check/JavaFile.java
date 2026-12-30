@@ -213,6 +213,13 @@ public final class JavaFile {
 
 	}
 
+	/* 宣言したメソッド（要素が分かるもの）。クラスをまたいで引くのに使う */
+	Map<Element, TreePath> methods () {
+
+		return methods;
+
+	}
+
 	/**
 	 * 式の始まりの行
 	 *
@@ -240,15 +247,31 @@ public final class JavaFile {
 	/**
 	 * メソッドの名前の行
 	 *
-	 * @param call	呼び出し
+	 * @param call	呼び出しか、メソッド参照
 	 * @return	行（1 始まり）
 	 */
 	public int nameLine (TreePath call) {
 
-		Tree select = ((MethodInvocationTree) call.getLeaf()).getMethodSelect();
+		if (!(call.getLeaf() instanceof MethodInvocationTree invocation)) {
+			return line(call);
+		}
+
+		Tree select = invocation.getMethodSelect();
 		long end = positions.getEndPosition(unit, select);
 
 		return select instanceof MemberSelectTree member && end >= 0 ? lineAt(end - member.getIdentifier().length()) : line(call);
+
+	}
+
+	/**
+	 * 式の終わりの位置
+	 *
+	 * @param tree	式
+	 * @return	位置（0 始まり）
+	 */
+	public long end (Tree tree) {
+
+		return positions.getEndPosition(unit, tree);
 
 	}
 

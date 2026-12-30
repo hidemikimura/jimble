@@ -103,8 +103,7 @@ if (context.route().route().attribute(NO_AUTH)) { return; }
 ルートの絶対パスのパターンは `context.route().route().fullPattern()`（`path("/admin", ...)` の中の `/users/{id}` なら `/admin/users/{id}`。2.5.11）。
 `pattern()` は `path()` の中の相対のまま。
 
-**`after` で Cookie やヘッダを足せない。**応答を送ったあとに走るので例外になる（`after` の中なのでログに出るだけで、届かない）。
-`before` かハンドラの中で足す。
+**Cookie やヘッダは `before` かハンドラの中で足す。**`after` は応答を送ったあとに走る（`jimbleCheck` の J103）。
 
 ### 大文字小文字と正規の URL（`router.ignore_case` / `router.redirect_to_canonical`）
 

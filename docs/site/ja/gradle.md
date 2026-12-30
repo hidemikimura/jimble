@@ -335,6 +335,7 @@ jimbleRun {
 | --- | --- | --- |
 | J101 | ERROR | `context.request().getString(...)` など（`Request` は `Data` ではない。`bodyAll()` を通す）。`Request` を変数に入れたものも見る |
 | J102 | WARN | `path(...)` のブロックに `before` / `after` があるのに、ルートが1つも無い（フィルタは書いたブロックのルートにしか付かず、何にも効かない。`path("/mcp", () -> before(...))` の形） |
+| J103 | WARN | `after(...)` の中で Cookie（`cookies().put` など）やヘッダ（`setResponseHeader` など）を足している（応答を送ったあとに走るので届かず、例外はログに出るだけ）。`isSent()` を見ているものは出さない |
 | J201 | WARN | 設定の `${ENV}` に `?` が無い（環境変数が無い環境で起動時に落ちる） |
 | J202 | ERROR | `${?ENV}` の行のあとで同じキーを書き直している（環境変数が効かない） |
 | J203 | WARN | `application.conf` や本番のファイルに `cookie.secure = false`（本番も引き継ぎ、Cookie が http でも送られる。`application.local.conf` にだけ書く） |
@@ -344,13 +345,28 @@ jimbleRun {
 | J302 | ERROR | `BatchRegistry.sync` はあるのに `BatchTables.install` がどこにも無い |
 | J303 | ERROR | `BatchRegistry.sync` が `BatchRegistry.add` より前（全部のバッチが `nothing` になる）。J301 と同じく、呼ばれる順で見る |
 | J304 | WARN | codegen を使っているのに、MQ の表（`mq_scheduler` など）を `codegen.exclude_tables` に書いていない |
+| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)`（`isExecuted()` は「走ったか」。失敗しても 0 で終わる）。変数越し・`if (result.isExecuted()) { System.exit(0); }` も見る。同じメソッドで `completed` / `error` / `canceled` のどれかを見ていれば出さない |
 | J401 | ERROR | 外側の `before(Auth::guard)` と、`Auth.REALM` のブロックの中の `Remember.restore`（覚えていても毎回 401） |
 | J402 | WARN | `Remember.forgetAll(...)` があって、同じ流れの中で `Auth.revoke` / `revokeOthers` を呼んでいない（ほかの端末のセッションが残る） |
 | J403 | WARN | `Lockout.waitSeconds` で読んでから `Lockout.fail` で数え、同じ流れの中で `Lockout.attempt` を使っていない（同時に送られると素通りする） |
+| J404 | WARN | `RateLimits.store().consume(...)` で置き場を直に数えている（`RateLimits.tryConsume(...)` にする）。**`tryConsume` は置き場が落ちたとき通す**ので、落ちたら断りたい所はそのままが正しく、`ignore` を書く |
 | J501 | WARN | skill が使っている jimble の版のものではない（`jimbleSkills` で揃える） |
 | J601 | WARN | `error(...)` のラムダが `getMessage()` を返していて、500 番台かどうかを比べていない（DB の誤りや内部のパスが相手に届く）。ログに書くだけなら出さない |
 | J602 | WARN | リクエストの値（`request().body〜()` か、それを入れた・詰め替えた変数）を、許す列を並べずに SQL ビルダーの `apply` / `setRow` / `valueRow` へ渡している |
 | J701 | WARN | トランザクションの中の SQL の失敗か、`TransactionException` を捨てる空の `catch`（確定していないのに成功を返す）。`IOException` など、SQL の失敗を受けない `catch` は出さない |
+| J702 | ERROR | `try (Tx tx = db.begin())` の中で書いているのに、`commit` / `checkpoint` / `rollback` がどこにも無い（黙って巻き戻る）。読むだけのもの・別の DB への書き込み・`tx` をほかへ渡しているものは出さない |
+| J703 | WARN | `db.begin()` を try-with-resources で受けていない（途中の `return` や例外で閉じないまま残る）。`finally` で閉じるもの・`catch` で巻き戻すもの・返すもの・ほかへ渡すもの・フィールドに持つものは出さない |
+| J704 | WARN | トランザクションの中の外部通信（JDK の `HttpClient`・`URL`、OkHttp、Apache HttpClient、Jakarta Mail、`Mailer`）。巻き戻せず、相手が遅いあいだロックを握る。確定したあとのものと、MQ の `put()` は出さない |
+| J705 | WARN | ループの1件ごとの SELECT（N+1）。**ループの変数が SELECT の引数に流れているときだけ**出す（出さないものは下） |
+| J706 | WARN | 捨てると意味が無い結果を捨てている：実行していない `SQL.update(...)` など、`RateLimits.tryConsume`・`Lockout.attempt`・検査の `errors` |
+| J707 | WARN | `Dsl.exists` / `Dsl.notExists` の副問い合わせに、外の表との結びつきが無い（1件でもあれば外の行が全部当たる）。条件を変数で渡しているもの・別名を付けた表は出さない |
+| J708 | WARN | ビルダーで引いた行を `row.getString("title")` のように列の名前の文字で読んでいる（結果は表の名前で入れ子なので、黙って `null`）。その列が引いている表にあるときだけ出す |
+
+**J705 が出さないもの**：`in(...)` でまとめて読む分割、`offset` やページングで進むもの、DB を順に回すもの、
+`forUpdate` で1件ずつロックするもの、`selectCached`、別のスレッドへ渡した仕事、`while`、ループの中の更新、
+表の名前などを SQL の文に埋めるもの、引いたら必ずループを抜けるもの。
+
+**J702・J704・J705 はテストのソースを見ません**（わざと巻き戻す後始末や、決まった数件を回すことが多いため）。
 
 **1.x の書き方で、2.0 で消えたもの・型や意味が変わったもの**も出します（どれも WARN。書き換え先は [2.0 への移行](./migrate-2)）。
 
@@ -394,7 +410,9 @@ J8xx と J9xx は**いつも出します**。`--target=2.0` は 1.5 のころの
     src/main/java/demo/PostController.java:41  型の分からない呼び出しが 2 件ある（名前だけで見た）
 ```
 
-- 順番や流れを追うのは**同じファイルの中**だけです（別のクラスのメソッドの中までは追いません）
+- 順番や流れを追うのは**同じファイルの中**だけです。**J704 と J705 だけは、同じモジュールの別のクラスも2段まで追い**、
+  呼び出し元の行に `Notice.order → Gateway.post → HttpClient.send` のような経路をつけて出します
+  （インターフェースの先・隣のモジュールの中・コンストラクタの中は追いません）
 - J8xx・J9xx は、コンパイルが通らない 1.x のコードが相手なので、型に頼らず文字の形で見ます
 
 #### 機械で読む（JSON）

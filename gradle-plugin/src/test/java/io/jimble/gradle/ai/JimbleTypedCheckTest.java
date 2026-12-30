@@ -373,7 +373,8 @@ class JimbleTypedCheckTest {
 
 		write("src/main/java/app/Save.java", "package app;\nclass Save { static void run () {} }\n");
 
-		assertEquals(List.of("J701:5", "J701:9", "J701:10", "J701:14", "J701:15"), check("""
+		// 4 行目は閉じない begin() なので、J703 も出る
+		assertEquals(List.of("J701:5", "J701:9", "J701:10", "J701:14", "J701:15", "J703:4"), check("""
 			class A extends JimbleApp {
 				DB db;
 				java.util.List<String> rows;

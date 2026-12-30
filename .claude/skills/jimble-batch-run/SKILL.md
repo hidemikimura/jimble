@@ -43,9 +43,7 @@ public class BlogBatch {
 }
 ```
 
-> **終了コードを `result.isExecuted()` で決めない。**`isExecuted()` は「本体が走ったか」で、
-> 例外で終わった `error` も中断された `canceled` も `true` になる。これで決めると**失敗しても 0 で終わり**、
-> cron や監視が失敗に気づかない。成功を表すのは `BatchResult.completed` だけ。
+> **終了コードは `BatchResult.completed` だけを 0 にする。**`isExecuted()` は失敗でも `true`（`jimbleCheck` の J305）。
 
 ```bash
 java -Djimble.env=prod -cp app.jar blog.BlogBatch class=blog.batch.PostCleanupBatch days=30

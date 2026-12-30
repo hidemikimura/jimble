@@ -10,7 +10,7 @@
 
 | | |
 |---|---|
-| **`jimbleCheck` が、これまで通っていたソースで落ちることがあります** | 正規表現で見落としていたものを見つけるようになりました。`ERROR` の規則で増えうるのは、J101（変数に入れた `Request`）・J301 / J303（メソッド越し・改行を挟んだ呼び出し）・J302（static import）・J401（`before(context -> Auth.guard(context))`）です。誤検知なら、その行か前の行に `// jimble-check:ignore J301` と書いてください |
+| **`jimbleCheck` が、これまで通っていたソースで落ちることがあります** | 正規表現で見落としていたものを見つけるようになりました。`ERROR` の規則で増えうるのは、J101（変数に入れた `Request`）・J301 / J303（メソッド越し・改行を挟んだ呼び出し）・J302（static import）・J401（`before(context -> Auth.guard(context))`）です。**新しい `ERROR` の規則も2つあります**：J305（終了コードを `isExecuted()` で決めている）・J702（書いているのに `commit()` が無い）。誤検知なら、その行か前の行に `// jimble-check:ignore J301` と書いてください |
 | **列の型と合わない値との比較は、組み立てで `SqlBuildException` になります** | 数の列に `"abc"`・`"12abc"`・空文字・日時・enum、`boolean` の列に `"true"` / `"false"`、`Date` の列に日時の形でない文字・エポックの秒やミリ秒を渡しているところです。MySQL / MariaDB は `'abc'` を 0、`'12abc'` を 12 と読むので、**これまでは黙って違う行に当たっていました**（`boolean` の列の `"true"` は false の行に当たります。MariaDB では `UPDATE` / `DELETE` も、違う行を書き換え・消していました）。**リクエストの文字をそのまま `eq` / `in` などに渡しているところを探し**、検査を通すか `getLong` / `getBoolean` で直してください。`id = ''` のように、たまたま 0 件で済んでいた検索も例外になるので、空なら条件ごと外してください。`"12"` や `"2026-12-01"` はこれまでどおり通ります。すぐに直せないときは `sql.value_check = warn` で WARN のログだけにできます（4.0 でなくします）。通す値と断る値の表は [SQL DSL](docs/site/ja/sql.md) にあります |
 | **PostgreSQL で `stringtype=unspecified` を付けて繋いでいるなら** | `boolean` の列の `"true"`、`timestamp` の列の `"infinity"` や `"now()"` は、これまで DB が読んでいましたが、断るようになります。付けていない接続では、もともと DB のエラーでした |
 | **PostgreSQL で、`interval`・範囲型・配列と、名前に `int` / `date` を含む独自の型（`CREATE DOMAIN fingerprint AS text` など）の列があるなら** | 3.3.0 までの codegen はこれらを `int` / `Date` の列として出していたので、**生成物が古いままだと、正しい文字との比較も断ります**。下の行のとおり `codegen` を流し直すと、`String`（ドメインは元の型）の列になり、正しい値は通ります |
@@ -40,11 +40,14 @@
 | | |
 |---|---|
 | **`jimbleCheck` が Java を構文木と型で見ます（J1xx・J3xx・J4xx・J6xx・J7xx）** | 別のクラスの同じ名前のメソッド、トランザクションと関係のない空の `catch`、下に書いてある登録のメソッドなどの誤検知が消え、定数で書いたキューの名前や、詰め替えたリクエストの値も見つけます。JDK 付属のコンパイラを使い、依存は増えていません。アプリの toolchain の JDK で別プロセスを立てます。規則の番号・抑止の印・`ERROR` だけで落ちることは変わりません。J2xx・J501・J8xx・J9xx の見方も変わりません |
+| **`jimbleCheck` に、黙って間違える書き方・件数が増えてから困る書き方の規則を10個足しました** | `ERROR`：J305（バッチの終了コードを `isExecuted()` で決める）・J702（書いているのに確定しない `Tx`）。`WARN`：J103（`after` の中の Cookie とヘッダ）・J404（流量制限の置き場を直に数える）・J703（閉じない `db.begin()`）・J704（トランザクションの中の外部通信）・J705（ループの1件ごとの SELECT）・J706（捨てた結果）・J707（外の表と結びつかない `exists`）・J708（入れ子の行を列の名前の文字で読む）。J704 と J705 は、同じモジュールの別のクラスも2段まで追い、経路をつけて出します。出すもの・出さないものは [Gradle プラグイン](docs/site/ja/gradle.md) の表にあります |
 | **型が分からなかった所を必ず出します** | コンパイルが通らないソースでも動き、分からない所は名前だけで見て「確かめられなかったこと」に件数と場所を出します。これだけでは落ちません |
 | **結果を JSON でも書きます** | `build/reports/jimble/jimbleCheck.json` に、規則・重さ・ファイル・行・文・直し方・引き先と、確かめられなかったことを書きます |
 | **AI 向けの skill `jimble-db-select`・`jimble-db-template`・`jimble-upgrade` に、列の型と合わない値のことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **`jimble new` が、テストを1つ付けて作ります** | `src/test/java/<パッケージ>/AppTest.java` と、JUnit・`jimble-test` の依存です。作ってすぐ `./gradlew test` が通ります。前に作ったプロジェクトは変わりません |
 | **AI 向けの skill `jimble-test` を足しました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **AI 向けの skill のうち、`jimbleCheck` で見つかるようになった注意書きを短くしました** | `jimble`・`jimble-batch-run`・`jimble-db-select`・`jimble-db-tx`・`jimble-web`・`jimble-web-server`・`jimble-web-session` です。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **文書の誤り：`after` は、レスポンスを送る前ではなく、送った後に走ります** | [ルーティング](docs/site/ja/routing.md) の表を直しました。動きは変わっていません |
 | **AI 向けの skill `jimble-db-migration`・`jimble-upgrade` に、型の決め方が変わったことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
 ---
