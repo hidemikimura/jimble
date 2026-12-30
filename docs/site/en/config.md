@@ -174,6 +174,10 @@ metrics {
 	enabled = true                  # whether to record metrics
 }
 
+validation {
+	internal_error = "throw"        # a validator itself failed: throw = 500 / invalid = 422 (as up to 3.5)
+}
+
 router {
 	ignore_case           = false   # whether to match paths case-insensitively
 	redirect_to_canonical = false   # whether to 301 to the canonical URL

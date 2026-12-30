@@ -16,6 +16,9 @@ import io.jimble.util.log.Log;
 import io.jimble.util.thread.VirtualThreadManager;
 import io.jimble.web.context.WebContext;
 import io.jimble.web.http.HttpException;
+import io.jimble.web.input.Input;
+import io.jimble.web.input.InputField;
+import io.jimble.web.input.InputValues;
 
 import java.time.Duration;
 import java.util.List;
@@ -39,6 +42,11 @@ public final class JobsController {
 	/** キューの様子を数えるのを待つ上限 */
 	private static final Duration STATUS_TIMEOUT = Duration.ofSeconds(10);
 
+	/* 申請の入力 */
+	private static final InputField<Long> STAFF_ID = InputField.int64("staff_id").required().min(1L);
+	private static final InputField<Long> AMOUNT = InputField.int64("amount").required().min(1L);
+	private static final InputField<Integer> IN_DAYS = InputField.int32("in_days").range(-3650, 3650);
+
 	private JobsController () {
 	}
 
@@ -53,15 +61,12 @@ public final class JobsController {
 	 */
 	static void createRequest (WebContext context) {
 
-		Data body = context.request().bodyAll();
+		// 型・範囲・必須は項目の定義にある。通らなければ 422（どの項目が、なぜかも返る）
+		InputValues body = Input.of(context.request()).form(STAFF_ID, AMOUNT, IN_DAYS).validate();
 
-		long staffId = body.getLong("staff_id");
-		long amount = body.getLong("amount");
-		int inDays = body.getInt("in_days");
-
-		if (staffId <= 0 || amount <= 0) {
-			throw new HttpException(400, "staff_id と amount を入れてください");
-		}
+		long staffId = body.get(STAFF_ID);
+		long amount = body.get(AMOUNT);
+		int inDays = body.get(IN_DAYS, 0);
 
 		DB db = DBUtil.getMainDB();
 

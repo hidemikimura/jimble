@@ -33,6 +33,15 @@ versions (`getIntObject` and friends) or `isNull(key)`. See [Utilities](./util).
 instead of quietly becoming `0`. **Run user input through [validation](./validation) first.** Read it unchecked and the
 exception becomes a 500. The form that takes a default (`getInt("page", 1)`) returns the default only when the key is missing or blank.
 
+### Reading with a type and a source
+
+**Read user input with `Input`, and one definition covers both the check and the read** (3.6.0). It reads only from the source you name, and all errors come back in one 422.
+
+```java snippet=typed-input
+```
+
+How to build fields, required values, ranges, lists, and how `null`, blank and `0` are told apart: "Typed input" in [Validation](./validation).
+
 ### The types of query and form values
 
 **Values in `bodyQuery()` and `bodyForm()` are lists, even when there is only one** (`?status=published` is `["published"]`, `?e=` is `[""]`).
@@ -103,7 +112,7 @@ items[].price=100        appends to the end
 ```
 
 A number inside `[ ]` is an index, empty means append, anything else is a name.
-When form values and a JSON body collide, the form values overwrite the JSON.
+When form values and a JSON body collide, the JSON values overwrite the form values.
 
 ## Validating
 

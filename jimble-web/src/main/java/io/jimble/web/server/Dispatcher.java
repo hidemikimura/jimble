@@ -6,6 +6,7 @@ import io.jimble.web.call.CallRequest;
 import io.jimble.web.call.CallResponse;
 import io.jimble.web.call.Calls;
 import io.jimble.web.context.WebContext;
+import io.jimble.web.http.HttpException;
 import io.jimble.web.http.HttpReasons;
 import io.jimble.web.http.MethodNotAllowedException;
 import io.jimble.web.http.NotFoundException;
@@ -390,7 +391,7 @@ public final class Dispatcher {
 		if (!stage.isDone() && cause instanceof io.jimble.web.validation.ValidationException invalid
 			&& !context.response().hasBody()) {
 			// 返す入力値から秘密を落とす（D-241）
-			context.response().putForm(io.jimble.web.validation.ValidationExecutor.echoable(context.request().bodyAll()));
+			context.response().putForm(io.jimble.web.validation.ValidationExecutor.echoable(submitted(context)));
 			context.response().json(io.jimble.web.validation.ValidationExecutor.RESPONSE_KEY
 				, io.jimble.web.validation.ValidationMessages.toMessages(invalid.errors()));
 		}
@@ -400,6 +401,28 @@ public final class Dispatcher {
 		}
 
 		stage.send();
+
+	}
+
+	/**
+	 * 422 に写す入力値
+	 *
+	 * <p>
+	 * {@link io.jimble.web.input.Input} で本文だけを読んだときは、クエリなど<b>まだ組んでいない口</b>が壊れていることがある
+	 * （添字が大きすぎるなど。400）。検証の答えを返せなくなるので、そのときは写さない。
+	 * </p>
+	 *
+	 * @param context	コンテキスト
+	 * @return	入力値
+	 */
+	private static io.jimble.util.data.Data submitted (WebContext context) {
+
+		try {
+			return context.request().bodyAll();
+		} catch (HttpException ex) {
+			Log.debug("422 に入力値を写しませんでした: %s".formatted(ex.getMessage()));
+			return new io.jimble.util.data.Data();
+		}
 
 	}
 

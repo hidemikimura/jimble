@@ -33,11 +33,18 @@ They run in the order you stacked them and **stop at the first failure** (one er
 | Character count | `textLength(min, max)` / `textLengthMin(min)` / `textLengthMax(max)` |
 | Byte length | `textByteLength(min, max[, charset])` / `textByteLengthMin` / `textByteLengthMax` (UTF-8 by default) |
 | Numbers | `integer()` / `integer(min, max)` / `integerMin` / `integerMax` / `number()` / `number(min, max)` / `numberMin` / `numberMax` |
+| Typed numbers (3.6.0) | `int32()` / `int32(min, max)` / `int64()` / `int64(min, max)` / `decimal()` / `decimal(precision, scale[, min, max])` |
 | Format | `bool()` / `email()` / `url()` / `domain()` / `date()` / `date(format)` / `regex(regex)` / `enumType(Class)` |
 | Character classes | `characterType(CharacterType[])` / `characterType(Character[])` / both |
 | Your own | `custom(IValidator)` |
 | Conditional | `insertRequired()` |
-| Number of values | `single()` (3.2.0) |
+| Number of values | `single()` (3.2.0) / `multiple()` (3.6.0) |
+
+> [!NOTE]
+> **`integer()` accepts the whole range of a long.** `"2147483648"` passes, and then `getInt` fails (500).
+> Use **`int32()`** for a field you read with `getInt`, `int64()` for `getLong` and `decimal()` for `getBigDecimal` (3.6.0).
+> A value that passes can always be read by the matching getter. All three include `single()`; add `multiple()` after them to take a list.
+> To fix where the value is read from as well, see "Typed input" below.
 
 > [!NOTE]
 > **Everything other than `empty()` lets empty through.**
@@ -87,7 +94,36 @@ They run in the order you stacked them and **stop at the first failure** (one er
 - **A field that was not sent fails only the rules with `empty()` (`required()`) in them.** Other rules do not look at it
 - A rule with `insertRequired()` means "required on insert; on update, checked only when sent" (see "Required only on insert" below)
 - When an array arrives for one column, every element is run through
-- `put(rule)` (with no column) lets you write cross-field checks that belong to no single field
+- `put(rule)` (with no column) lets you write cross-field checks that belong to no single field. Say which column is wrong with `InvalidInputException` (see "Writing your own validator"); otherwise the field name is `unknown`
+
+### Writing your own validator
+
+`custom(...)` returns **`false` when the input is wrong**. To give a reason or a column, throw `InvalidInputException` (3.6.0). Its message goes into the 422 body as it is.
+
+```java
+rules.put(new ValidationRule().custom((db, req, insert, value) -> {
+	if (req.getInt("start") >= req.getInt("end")) {
+		throw new InvalidInputException(Event.end, "The end must be after the start");
+	}
+	return true;
+}));
+```
+
+**No other exception counts as wrong input** (3.6.0).
+
+| What the validator produced | Result |
+| --- | --- |
+| `false` / `InvalidInputException` | 422 |
+| `DataConversionException` (`req.getInt(...)` and friends could not read **a value of this request**) | 422 (an error on that field) |
+| `ValidationException` (it ran another `rules.validate(...)`) | 422 (the inner errors are merged) |
+| Any other `HttpException` (403 and so on) | Passed through |
+| Anything else (a bug in the validator, a database failure, a `DataConversionException` from a database row) | **500**. `ValidatorFailedException` carries the field, the validator and the original exception, and is logged with the execution id |
+
+> [!WARN]
+> Up to 3.5, a bug in a validator or a database failure became a 422 ("検証できませんでした") and the cause was lost.
+> **If a validator relied on an exception such as `NumberFormatException` from `Integer.parseInt(...)` to produce a 422, make it return `false`.**
+> Until then, `validation.internal_error = "invalid"` brings back the 422 of 3.5 (the cause is logged at ERROR).
+> A `put(rule)` without a target column also used to pass even when it returned `false`. That is fixed too, and the setting does not bring it back.
 
 ### The raw shape of an error
 
@@ -116,6 +152,51 @@ What `errors(...)` returns is **not wording.** It is which kind of check failed,
 > `ValidationMessages` is **static and global**. If you swap it in a test,
 > call `ValidationMessages.reset()` in a `finally`.
 > Forget, and **the tests that run afterwards are the ones that fail.**
+
+## Typed input (Input)
+
+**One definition for both checking and reading** (3.6.0). Describe each field with `InputField`, and say **where it is read from**.
+
+```java snippet=typed-input
+```
+
+- **Sources are not mixed.** `bodyAll()` overwrites in the order path → query → form → json, so sending `{"id": 9}` to `/items/1` makes the id 9. `path(ID)` looks at the path only
+- All violations come back together in one 422. Field names carry their position (`items[2].count`), and the body has the same shape as with `ValidationRules`
+- A field is an immutable value: keep it in a `static final` and reuse it. Pass `in.get(...)` the same instance you read with
+
+| Create | Type you get |
+| --- | --- |
+| `InputField.string(name)` | `String` |
+| `InputField.int32(name)` / `int64(name)` | `Integer` / `Long` |
+| `InputField.decimal(name)` / `decimal(name, precision, scale)` | `BigDecimal` (JSON decimals keep the digits as written, without going through double) |
+| `InputField.bool(name)` | `Boolean` |
+| `InputField.object(name, fields...)` | `InputValues` (nested) |
+
+| Condition | Meaning |
+| --- | --- |
+| `required()` | Required |
+| `range(min, max)` / `min` / `max` | Range, both ends included (integers and decimals) |
+| `rule(ValidationRule)` | Apply existing rules such as length, email or enum (no `db` is passed) |
+| `multiple()` / `count(min, max)` | A list / how many. Write ranges and rules before `multiple()` |
+
+Absent values are told apart like this.
+
+| Sent | `state(field)` | `get(field)` when optional | With `required()` |
+| --- | --- | --- | --- |
+| No key | `MISSING` | `null` | 422 |
+| `null` (JSON) | `NULL` | `null` | 422 |
+| `""` | `BLANK` | `null` | 422 |
+| `0` / `false` | `VALUE` | `0` / `false` | Passes |
+| `[]` (`multiple()`) | `VALUE` | An empty list | 422 |
+| The same name twice | — | 422 (a list with `multiple()`) | 422 |
+
+Read an optional field with a default, `in.get(PAGE, 1)` (`int page = in.get(PAGE)` fails when it was not sent).
+For partial updates, `in.isSent(TITLE)` says whether it was sent.
+Line items are `InputField.object("items", NAME, COUNT).multiple().count(1, 100)`.
+
+> [!NOTE]
+> `decimal()` in `ValidationRules` uses the same conversion, but **a JSON decimal in `bodyAll()` is already a `Double`** (about 17 digits).
+> Read amounts that must not lose digits with `json(...)` of `Input`.
 
 ## Stop, or take the list
 
@@ -153,6 +234,7 @@ The same decision reaches each validator as `isInsertRequest`.
 **Only the rows with errors** come back, and each one carries an `index` (**1-based**).
 
 `validate(db, list)` throws `ValidationException` if even one row fails (the exception's `errors()` is `{"rows": [...]}`).
+The 422 body is `{"validation": {"rows": [{"index": 2, "name": ["入力してください"]}]}}` (up to 3.5 it was an empty `{"validation": {}}`).
 
 ## Applying it to a route
 

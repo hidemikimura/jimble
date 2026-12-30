@@ -23,6 +23,12 @@ public class DataConversionException extends IllegalArgumentException {
 	/* キー */
 	private final String key;
 
+	/* 読めなかった値（直列化しない。何でも入りうる） */
+	private final transient Object value;
+
+	/* 求めた型 */
+	private final Class<?> type;
+
 	/**
 	 * コンストラクタ
 	 *
@@ -35,6 +41,8 @@ public class DataConversionException extends IllegalArgumentException {
 		super("%s の値を %s として読めません: %s（%s）".formatted(
 			key, type.getSimpleName(), abbreviate(value), value == null ? "null" : value.getClass().getSimpleName()));
 		this.key = key;
+		this.value = value;
+		this.type = type;
 
 	}
 
@@ -46,6 +54,32 @@ public class DataConversionException extends IllegalArgumentException {
 	public String key () {
 
 		return key;
+
+	}
+
+	/**
+	 * 読めなかった値
+	 *
+	 * <p>{@link Data} に入っていた値そのもの。利用者の入力のことがあるので、応答には載せない。</p>
+	 *
+	 * @return	値（直列化したものを戻したときは null）
+	 * @since 3.6.0
+	 */
+	public Object value () {
+
+		return value;
+
+	}
+
+	/**
+	 * 求めた型
+	 *
+	 * @return	型
+	 * @since 3.6.0
+	 */
+	public Class<?> type () {
+
+		return type;
 
 	}
 

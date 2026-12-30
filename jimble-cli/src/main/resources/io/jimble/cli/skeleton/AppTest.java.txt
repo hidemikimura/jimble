@@ -48,4 +48,23 @@ class AppTest {
 
 	}
 
+	@Test
+	@DisplayName("型の決まった入力：正しければ受け取り、誤りは 422 で項目ごとに返る")
+	void typedInput () {
+
+		TestResponse ok = server.client().send("PUT", "/items/1", "application/json", """
+			{"id": 9, "name": "りんご", "price": 120.50}""");
+
+		assertEquals(200, ok.status(), ok::toString);
+		assertEquals(1, ok.json().getInt("id"), "本文の id がパスの id を上書きしている");
+
+		TestResponse ng = server.client().send("PUT", "/items/1", "application/json", """
+			{"name": "", "price": "abc"}""");
+
+		assertEquals(422, ng.status(), ng::toString);
+		assertTrue(ng.json().getData("validation").containsKey("name"), ng::toString);
+		assertTrue(ng.json().getData("validation").containsKey("price"), ng::toString);
+
+	}
+
 }

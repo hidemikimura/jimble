@@ -115,6 +115,7 @@ io.jimble.web.cors
 io.jimble.web.csrf
 io.jimble.web.flash
 io.jimble.web.http
+io.jimble.web.input
 io.jimble.web.mpa
 io.jimble.web.proxy
 io.jimble.web.ratelimit

@@ -167,6 +167,10 @@ metrics {
 	enabled = true                  # メトリクスを数えるか
 }
 
+validation {
+	internal_error = "throw"        # 検証器そのものの失敗。throw = 500 / invalid = 422（3.5 までの返し方）
+}
+
 router {
 	ignore_case           = false   # パスの大文字小文字を区別しないか
 	redirect_to_canonical = false   # 正規の URL へ 301 で寄せるか

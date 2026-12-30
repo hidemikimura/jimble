@@ -19,6 +19,7 @@ import io.jimble.web.csrf.Csrf;
 import io.jimble.web.http.HttpException;
 import io.jimble.web.server.JimbleApp;
 import io.jimble.web.server.JimbleServer;
+import io.jimble.web.validation.ValidationException;
 
 import java.util.Date;
 import java.util.List;
@@ -83,6 +84,11 @@ public class BlogApp extends JimbleApp {
 		 * HTML を求められていれば HTML、そうでなければ JSON で返す。
 		 */
 		error((context, cause, statusCode) -> {
+
+			// 入力の誤りは、枠組みが項目ごとのメッセージで返す（422）
+			if (cause instanceof ValidationException) {
+				return;
+			}
 
 			if (context.request().acceptJson() || !context.request().accept().contains("text/html")) {
 				context.response().json("error", (statusCode < 500 ? cause.getMessage() : "サーバーで問題が起きました"));

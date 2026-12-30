@@ -25,6 +25,7 @@ ul { padding-left: 1.2em; }
 		<li><code>GET /hello</code> — JSON を返す</li>
 		<li><code>GET /echo/{word}</code> — パスパラメータ</li>
 		<li><code>POST /echo</code> — 受け取ったパラメータをそのまま返す</li>
+		<li><code>PUT /items/{id}</code> — 型を決めて受け取る（JSON の name と price。誤りは 422）</li>
 		<li><code>GET /health_check</code> — ヘルスチェック</li>
 	</ul>
 

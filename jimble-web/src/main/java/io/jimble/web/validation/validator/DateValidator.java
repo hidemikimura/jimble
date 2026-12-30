@@ -6,7 +6,9 @@ import io.jimble.util.exception.CodeException;
 import io.jimble.util.internal.convertor.Conversions;
 import io.jimble.web.validation.error.ValidationErrorType;
 
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.DateTimeException;
 import java.util.Date;
 
 /**
@@ -46,11 +48,11 @@ public class DateValidator implements IValidator {
 		}
 
 		if (this.settings.containsKey("format")) {
+			// 書式の書き間違いは入力の誤りではないので、try の外で落とす（D-315）
+			SimpleDateFormat sdf = new SimpleDateFormat(this.settings.getString("format"));
 			try {
-				SimpleDateFormat sdf = new SimpleDateFormat(this.settings.getString("format"));
-				Date date = sdf.parse(str);
-				return date != null;
-			} catch (Exception ex) {
+				return sdf.parse(str) != null;
+			} catch (ParseException ex) {
 				return false;
 			}
 		}
@@ -58,7 +60,7 @@ public class DateValidator implements IValidator {
 		try {
 			Date date = Conversions.convert(value, Date.class);
 			return date != null;
-		} catch (Exception ex) {
+		} catch (IllegalArgumentException | DateTimeException | CodeException ex) {
 			return false;
 		}
 
