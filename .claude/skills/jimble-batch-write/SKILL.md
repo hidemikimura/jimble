@@ -1,6 +1,6 @@
 ---
 name: jimble-batch-write
-description: jimble でバッチのクラスを書くときに使う。AbstractBatch（cron・設定・引数）、BatchRegistry の登録と sync() の順番、中断（isCancelOrder）と、それぞれの落とし穴を含む。チャンク処理（AbstractChunkBatch）は jimble-batch-chunk。
+description: バッチのクラスを書いて登録するとき。AbstractBatch、設定と引数、BatchRegistry と sync() の順番、中断（isCancelOrder）。大量の行を分けて確定するなら jimble-batch-chunk。
 ---
 
 # jimble のバッチを書く

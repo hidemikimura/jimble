@@ -1,6 +1,6 @@
 ---
 name: jimble-mq
-description: jimble の MQ（DB のテーブルがキュー）で、Executor を書く・メッセージを積むときに使う。返し方（completed・error・dead）、トランザクションの中で積むこと、時刻を指定して積む、MQ からのメール送信（Mailer）、同じメッセージが2回来ること（冪等に書く）を含む。
+description: 裏で動かす処理を MQ に積むとき、メールを送るとき。Executor の返し方（completed・error・dead）、トランザクションの中で積む、時刻の指定、Mailer、同じメッセージが2回来る（冪等）。
 ---
 
 # jimble の MQ を書いて積む

@@ -1,6 +1,6 @@
 ---
 name: jimble-db-data
-description: jimble の DB の結果（Data）を読むときに使う。ビルダーの結果がテーブル名でネストすること（getData・flattenTable・extractTableData は平らにならない）、文字列の SQL の結果は平らなこと（結合で列が上書きされる・別名 テーブル__列）、JSON の列が読んだ時点で Data / List になること、getter の DataConversionException、Data.put が Data を返さないことを含む。
+description: 引いた行（Data）から値を読むとき・null になるとき。テーブル名でネスト（getData・flattenTable）、文字列の SQL は平ら、結合で列が上書きされる、JSON の列、DataConversionException。
 ---
 
 # jimble の DB の結果（Data）

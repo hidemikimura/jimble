@@ -1,6 +1,6 @@
 ---
 name: jimble-db-write
-description: jimble の SQL ビルダーで入れる・直す・消すときに使う。insert（void）と insertKey・update・delete・execute の戻り値、valueRow / setRow と許す列（リクエストを渡すとき）、where / set / value に Data を渡す形、executeBatch / insertBatch、どちらの時計（Dsl.now()）、DuplicateKeyException をどこで catch するかの表を含む。
+description: 行の登録・更新・削除と、重複のエラーを扱うとき。何件もまとめて入れる（executeBatch / insertBatch）、insertKey、戻り値、setRow、Dsl.now()、DuplicateKeyException。
 ---
 
 # jimble の DB で書く

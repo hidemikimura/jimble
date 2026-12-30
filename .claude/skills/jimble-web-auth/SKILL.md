@@ -1,6 +1,6 @@
 ---
 name: jimble-web-auth
-description: jimble の Web でログインと認可を書くときに使う。フィルタの順（ApiToken.authenticate → Remember.restore → Auth::guard → session() に触るフィルタ）、Auth の属性（PUBLIC・ROLE・NO_SESSION・FULL_AUTH）と既定で閉じていること、Principal、remember-me、締め出し（revoke・revokeOthers）、ログインの種別（Auth.REALM）、ロックアウト（Lockout.attempt）、BasicAuth、パスワードのハッシュ（Argon2id・bcrypt・needsRehash・cipher.key）を含む。
+description: ログインと権限（ロール）、ロックアウトを書くとき。Auth::guard、PUBLIC・ROLE・FULL_AUTH、フィルタの順、Remember、revoke、Lockout、BasicAuth、パスワードのハッシュ。
 ---
 
 # jimble のログインと認可
@@ -53,7 +53,7 @@ post("/password", Password::change).attribute(Auth.FULL_AUTH, true);    // 要�
   複数台ではほかの台で効くまで最大 5 秒（`auth.revocation.cache_ttl`）。張りっぱなしの WebSocket は切れない
 - **同じブラウザで別々にログインさせたいなら、ブロックに `Auth.REALM` を付ける**（1.4.0。D-185）。
   ログイン・コード・ログアウトの口も同じブロックに置く。remember-me の種別も同じ名前にする（`issue` は違うと例外、`restore` は違うと何もしない。ブロックには同じ名前の `restore` と `Auth::guard` をブロックの中に置く。アプリ全体の guard はブロックの restore より先に走る）
-- **ログインを自分で書くなら、`Lockout.waitSeconds` → 確かめる → `Lockout.fail` の順にしない**（同時に送られると素通りする）。
+- **ロックアウト：ログインを自分で書くなら、`Lockout.waitSeconds` → 確かめる → `Lockout.fail` の順にしない**（同時に送られると素通りする）。
   **`Lockout.attempt(key)` で、試す前に数える**（0 なら試してよい。成功したら `Lockout.clear(key)`）。`Auth.attemptLogin` はこれを使っている
 - **`BasicAuth` は、成功したらセッション ID を作り直し、失敗を `Lockout` で数える**（2.2.3）
 - **セッションで入る人のテナントの照合は自分で書く**（Cookie もほかのテナントのホストへ送れる）。`Auth::guard` のあとに、ログイン中の人のテナントと Host を比べる before を置く（`jimble-web-api-token`）

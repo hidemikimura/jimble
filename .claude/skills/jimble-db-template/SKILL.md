@@ -1,6 +1,6 @@
 ---
 name: jimble-db-template
-description: jimble で形の決まった SELECT を、値だけ差し替えて使い回すときに使う。SQL.template と bind、値の印（Dsl.param・Dsl.params）を置ける場所、null と空の一覧を渡せないこと、渡したビルダーをそのあと使わないこと、ページング（limit / offset の印）、向かない文を含む。
+description: 同じ形の SELECT を値だけ替えて使い回すとき。SQL.template と bind、Dsl.param・Dsl.params を置ける場所、null と空の一覧、limit / offset、向かない文。
 ---
 
 # jimble の SELECT の template

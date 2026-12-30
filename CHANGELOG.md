@@ -51,6 +51,7 @@
 | **AI 向けの skill `jimble-db` に、アプリの決まりの宣言と、テナントの列の書き方を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-test` を足しました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill のうち、`jimbleCheck` で見つかるようになった注意書きを短くしました** | `jimble`・`jimble-batch-run`・`jimble-db-select`・`jimble-db-tx`・`jimble-web`・`jimble-web-server`・`jimble-web-session` です。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **AI 向けの skill の説明文（`description`）を、28 個とも書き直しました** | skill の多いプロジェクトでは、AI に渡る一覧の説明文が途中で切られ、「jimble の…」までしか見えず見分けがつかないことがありました。最初の 30 字までに「いつ読むか」を書き、全体を 120 字までにしました。skill の名前と本文の決まりは変わっていません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（手で直した skill は上書きしません） |
 | **文書の誤り：`after` は、レスポンスを送る前ではなく、送った後に走ります** | [ルーティング](docs/site/ja/routing.md) の表を直しました。動きは変わっていません |
 | **AI 向けの skill `jimble-db-migration`・`jimble-upgrade` に、型の決め方が変わったことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 

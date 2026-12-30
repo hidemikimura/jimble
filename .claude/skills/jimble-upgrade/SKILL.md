@@ -1,6 +1,6 @@
 ---
 name: jimble-upgrade
-description: jimble の版を上げるとき・古い版（1.x など）のコードを直すときに使う。手元の版と変更の見方、migrate-2 と jimbleCheck、非推奨（[removal]）の置き換え先、jimbleSkills で skill を揃える（分けた skill の追加・古い skill の片付け・手で直した skill の扱い）、版ごとに要る手当ての引き先を含む。
+description: 版を上げるとき・1.x の古いコードを直すとき。非推奨（[removal]・deprecated）の置き換え先、migrate-2、jimbleCheck、jimbleSkills で skill を揃える、版ごとに要る手当て。
 ---
 
 # jimble の版を上げる

@@ -1,6 +1,6 @@
 ---
 name: jimble-web-response
-description: jimble の Web で応答を返す・エラーを返す・静的ファイルを出すときに使う。text / json / view / redirect を組み立てて送るのは実行の終わり（send を書かない）、返し方を2種類積まない、outputStream と flush・tcp_no_delay、セキュリティヘッダ、error(...) の書き方（500 番台の中身を返さない・ValidationException の素通し）、例外とステータスコード、AssetHandler のキャッシュ、SpaRewriter と SpaHead（SPA の head に title・OGP を入れる）を含む。
+description: 応答・エラー画面・静的ファイル・SPA を返すとき。json / view / redirect、outputStream、error(...)、例外とステータスコード、AssetHandler、SpaRewriter、SpaHead。
 ---
 
 # jimble の Web で返す
@@ -21,7 +21,7 @@ context.response().code(201).send();
 `json()` は重ねて呼ぶと1つの JSON に足されていく。
 **`view()` のページは、`Accept: application/json` で来てもテンプレートを描く**（2.2.3。それまではテンプレートに渡したデータを丸ごと JSON で返していた）。
 JSON も返す口にしたいなら `json(...)` で別に返す（元に戻すなら `template.json_fallback = true`）。
-**既定で `X-Content-Type-Options: nosniff`・`X-Frame-Options: SAMEORIGIN`・`Referrer-Policy` を付ける**（`security_headers`。自分で決めたヘッダは上書きしない）。
+**セキュリティヘッダは、既定で `X-Content-Type-Options: nosniff`・`X-Frame-Options: SAMEORIGIN`・`Referrer-Policy` を付ける**（`security_headers`。自分で決めたヘッダは上書きしない）。
 別のサイトの iframe に入れるページは、そのルートで `setResponseHeader("X-Frame-Options", ...)` を決めるか `security_headers.frame_options = ""`。
 
 - **返し方を2種類積む（`json(...)` と `redirect(...)` など）と `IllegalStateException`。**どちらかに決めてから書く。同じ種類を重ねるのはよい

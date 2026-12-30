@@ -1,6 +1,6 @@
 ---
 name: jimble-json
-description: jimble で JSON を読み書きする・型を変換するときに使う。壊れた JSON は JsonParseException（読める書き方と上限）、JSON の小数は Double、書くときの日付と時差（keepOffset）と Bean の順、Bean / record / List への読み込み（Dson.decodes・Json.read・TypeRef）、Converter.convert と ConverterOptions（LENIENT・typeConverter）、deprecated の Convertor / IConvertor / PropertyUtil、Data.put が Data を返さないことを含む。
+description: JSON の読み書きと型の変換をするとき。Dson.decodes・Json.read・TypeRef（record や List へ）、JsonParseException、keepOffset、Converter.convert。
 ---
 
 # jimble の JSON と型変換

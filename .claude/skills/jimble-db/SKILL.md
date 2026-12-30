@@ -1,6 +1,6 @@
 ---
 name: jimble-db
-description: jimble で DB を扱うときに最初に使う。全体の決まり（JPA ではない・組み立てと実行が分かれている・select は Optional・失敗は非検査の例外で 0 件は失敗ではない・非推奨の API）と、引く（jimble-db-select）・形の決まった SELECT の使い回し（jimble-db-template）・結果の Data（jimble-db-data）・書く（jimble-db-write）・トランザクションとロック（jimble-db-tx）・マイグレーションとコード生成（jimble-db-migration）・設定と Redis（jimble-db-config）のどの skill を読むかの案内。
+description: DB を扱うとき最初に読む入口。JPA との違い、select は Optional、失敗は SqlExecuteException、0 件は失敗ではないなどの決まりと、引く・書く・確定・表の変更・設定のどの skill を読むかの案内。
 ---
 
 # jimble の DB
