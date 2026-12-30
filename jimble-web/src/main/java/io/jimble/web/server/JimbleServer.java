@@ -5,6 +5,7 @@ import io.helidon.common.socket.SocketOptions;
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.http.ServerRequest;
 import io.helidon.webserver.http.ServerResponse;
+import io.helidon.webserver.spi.ProtocolConfig;
 import io.jimble.core.lifecycle.Shutdown;
 import io.jimble.util.conf.Conf;
 import io.helidon.webserver.WebServerConfig;
@@ -183,6 +184,7 @@ public final class JimbleServer {
 		checkWriteQueue();
 
 		State state = new State();
+		List<ProtocolConfig> protocols = HttpProtocols.create(ServerConf.maxRequestSize(), ServerConf.maxHeaderSize());
 
 		// ルートツリーの構築は起動時に1回だけ（要件 F-R-10）
 		Dispatcher dispatcher = new Dispatcher(app);
@@ -228,7 +230,9 @@ public final class JimbleServer {
 			 * server.max_request_size にそろえる。3.0.3 は渡しておらず、JSON・フォームの本文が
 			 * 1 MiB を超えた所で 413 になっていた（HttpProtocols 参照）。
 			 */
-			.addProtocols(HttpProtocols.create(ServerConf.maxRequestSize(), ServerConf.maxHeaderSize()))
+			.addProtocols(protocols)
+			// 上限を超えた本文を断ったとき、閉じる前に残りを読み捨てる（413 が相手に届くように）
+			.addConnectionSelector(LingeringHttp1Selector.create(protocols))
 			.routing(routing -> routing.any((request, response) -> handle(dispatcher, state, request, response)));
 
 		/*
@@ -359,11 +363,12 @@ public final class JimbleServer {
 
 		state.inFlight.incrementAndGet();
 
-		try (WebContext context = new WebContext(new HelidonRequestSource(request), new HelidonResponseSink(response))) {
+		try (WebContext context = new WebContext(new HelidonRequestSource(request), new HelidonResponseSink(request, response))) {
 			// try-with-resources でクローズ漏れを構造的に防ぐ（要件 F-C-06）
 			dispatcher.dispatch(context);
 		} finally {
 			state.inFlight.decrementAndGet();
+			UnreadBody.routed(request);
 		}
 
 	}

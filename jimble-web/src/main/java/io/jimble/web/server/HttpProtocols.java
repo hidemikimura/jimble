@@ -59,6 +59,8 @@ final class HttpProtocols {
 		protocols.add(Http1Config.builder()
 			.maxHeadersSize(maxHeaderSize)
 			.maxBufferedEntitySize(maxBuffered)
+			// 本文を読み残して閉じるかを見る（LingeringHttp1Selector）
+			.addReceiveListener(UnreadBody.LISTENER)
 			.build());
 
 		http2(maxBuffered).ifPresent(protocols::add);
