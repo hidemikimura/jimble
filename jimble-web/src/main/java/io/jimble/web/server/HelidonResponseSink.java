@@ -4,6 +4,7 @@ import io.helidon.http.HeaderName;
 import io.helidon.http.HeaderNames;
 import io.helidon.http.HeaderValues;
 import io.helidon.http.Status;
+import io.helidon.webserver.http.ServerRequest;
 import io.helidon.webserver.http.ServerResponse;
 import io.jimble.web.http.ResponseSink;
 
@@ -22,6 +23,9 @@ import java.nio.file.Path;
  */
 final class HelidonResponseSink implements ResponseSink {
 
+	/* helidon リクエスト */
+	private final ServerRequest request;
+
 	/* helidon レスポンス */
 	private final ServerResponse response;
 
@@ -39,10 +43,12 @@ final class HelidonResponseSink implements ResponseSink {
 	/**
 	 * コンストラクタ
 	 *
+	 * @param request	helidon リクエスト
 	 * @param response	helidon レスポンス
 	 */
-	HelidonResponseSink (ServerResponse response) {
+	HelidonResponseSink (ServerRequest request, ServerResponse response) {
 
+		this.request = request;
 		this.response = response;
 
 	}
@@ -83,9 +89,27 @@ final class HelidonResponseSink implements ResponseSink {
 
 	}
 
+	/**
+	 * 大きさを名乗らない本文（chunked）を読み終えずに返すなら、{@code Connection: close} を付ける
+	 *
+	 * <p>
+	 * 残りが上限を超えていると、helidon は応答のあとで接続を閉じる（{@link LingeringHttp1Selector} が残りを読み捨てる）。
+	 * 閉じると言わないと、相手は接続を使い回し、<b>次のリクエストまで読み捨ててしまう</b>。
+	 * 残りの大きさは分からないので、chunked なら言う。
+	 * </p>
+	 */
+	private void closeIfUnread () {
+
+		if (request.headers().contains(HeaderNames.TRANSFER_ENCODING) && !request.content().consumed()) {
+			response.header(HeaderValues.CONNECTION_CLOSE);
+		}
+
+	}
+
 	@Override
 	public void send () {
 
+		closeIfUnread();
 		response.send();
 
 	}
@@ -93,6 +117,7 @@ final class HelidonResponseSink implements ResponseSink {
 	@Override
 	public void send (String text) {
 
+		closeIfUnread();
 		// 長さは文字数で見る（1KB の境目を決めるだけなので、バイト数でなくてよい）
 		ScopedValue.where(SelectiveContentEncoding.ENCODE, compressible(text == null ? 0 : text.length()))
 			.run(() -> response.send(text));
@@ -102,6 +127,7 @@ final class HelidonResponseSink implements ResponseSink {
 	@Override
 	public void send (byte[] body) {
 
+		closeIfUnread();
 		ScopedValue.where(SelectiveContentEncoding.ENCODE, compressible(body == null ? 0 : body.length))
 			.run(() -> response.send(body));
 
@@ -138,6 +164,7 @@ final class HelidonResponseSink implements ResponseSink {
 	 */
 	private OutputStream open (long length) {
 
+		closeIfUnread();
 		return ScopedValue.where(SelectiveContentEncoding.ENCODE, compressible(length))
 			.call(response::outputStream);
 

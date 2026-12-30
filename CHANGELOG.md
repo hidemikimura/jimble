@@ -28,6 +28,7 @@
 | | |
 |---|---|
 | **codegen が、名前に `int` や `date` を含む別の型を、`int` / `Date` にしていました** | 型の名前に含むかどうかで決めていたので、PostgreSQL の `interval`・`point`・`int4range`・`integer[]` と独自の型（`fingerprint` など）が `int` に、`daterange`・`date[]` が `Date` に、MySQL / MariaDB の `point`・`multipoint` が `int` になり、アクセサで読むと例外になっていました。桁数や `unsigned` などの飾りを除いた型名を正確に照らし、対応の無い型は `String` にします。壊れていたのを直したので、前の決め方に戻す設定はありません。PostgreSQL でこれらの列にアクセサで書くには、接続に `stringtype=unspecified` が要ります（[型の対応](docs/site/ja/codegen.md)） |
+| **本文が `server.max_request_size` を超えたときの 413 が、相手に届かないことがありました** | 413 を送ったあと、残りの本文を読まずに接続を閉じていたので、接続がリセットされ、クライアントには「接続が切れた」としか見えないことがありました。本文を送り終えてから応答を読むクライアントでは、ほとんど届いていませんでした。ルートが本文を読まずに返した応答（401 など）も、chunked の本文が上限を超えていると同じでした。閉じる前に残りを読み捨てるようにしました（2 秒のあいだ何も届かないか、全部で 30 秒が過ぎたら閉じます）。あわせて、chunked の本文を読み終えずに返す応答には `Connection: close` を付けます。HTTP/1.1 だけの話で、HTTP/2 は変わりません（[サーバー](docs/site/ja/server.md)） |
 
 ### 足したこと
 

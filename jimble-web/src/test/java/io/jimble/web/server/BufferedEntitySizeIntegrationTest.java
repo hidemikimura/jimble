@@ -253,12 +253,6 @@ class BufferedEntitySizeIntegrationTest {
 		try (HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
 			return client.send(
 				HttpRequest.newBuilder(URI.create("http://localhost:%d%s".formatted(server.port(), path)))
-					/*
-					 * 本文を送る前に断られるのを待つ。
-					 * 大きさを名乗って上限を超えると、helidon は本文を読まずに 413 を返して接続を閉じる。
-					 * 待たずに送ると、送り終える前に閉じられて応答を受け取れないことがある。
-					 */
-					.expectContinue(body.length > MAX_REQUEST_SIZE && !chunked)
 					.header("Content-Type", contentType)
 					.POST(publisher)
 					.build()
