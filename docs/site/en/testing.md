@@ -12,8 +12,8 @@ port, so you check routing, filters, error handling and `Content-Type` end to en
 There are no annotations, and it does not depend on JUnit.
 
 > [!NOTE]
-> **3.4.0 is not released yet. The dependency example below is for that release.**
-> `jimble-test` is not part of 3.3.0. To try main, publish the framework to your local Maven
+> **There is no `jimble-test` up to 3.3.0.** Use the same version as `jimble-web`.
+> To try main, publish the framework to your local Maven
 > repository and use the version in `gradle/libs.versions.toml` for both `jimble-web` and `jimble-test` (see [CLI](./cli)).
 
 ```kotlin
