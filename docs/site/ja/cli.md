@@ -88,6 +88,7 @@ my-blog/
 	.gitignore
 	README.md
 	src/main/java/myblog/App.java
+	src/test/java/myblog/AppTest.java
 	src/main/jte/myblog/index.jte
 	conf/application.conf
 	conf/logback.xml

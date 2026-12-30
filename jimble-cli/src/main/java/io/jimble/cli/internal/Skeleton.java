@@ -35,6 +35,7 @@ final class Skeleton {
 		, new Entry("gitignore.txt", ".gitignore")
 		, new Entry("README.md.txt", "README.md")
 		, new Entry("App.java.txt", "src/main/java/__PACKAGE_PATH__/App.java")
+		, new Entry("AppTest.java.txt", "src/test/java/__PACKAGE_PATH__/AppTest.java")
 		, new Entry("index.jte.txt", "src/main/jte/__PACKAGE_PATH__/index.jte")
 		, new Entry("application.conf.txt", "conf/application.conf")
 		/*
@@ -78,6 +79,7 @@ final class Skeleton {
 		, new Entry("skills/jimble-json/SKILL.md", ".claude/skills/jimble-json/SKILL.md")
 		, new Entry("skills/jimble-mq/SKILL.md", ".claude/skills/jimble-mq/SKILL.md")
 		, new Entry("skills/jimble-mq-worker/SKILL.md", ".claude/skills/jimble-mq-worker/SKILL.md")
+		, new Entry("skills/jimble-test/SKILL.md", ".claude/skills/jimble-test/SKILL.md")
 		, new Entry("skills/jimble-upgrade/SKILL.md", ".claude/skills/jimble-upgrade/SKILL.md")
 		, new Entry("skills/jimble-web/SKILL.md", ".claude/skills/jimble-web/SKILL.md")
 		, new Entry("skills/jimble-web-api-token/SKILL.md", ".claude/skills/jimble-web-api-token/SKILL.md")

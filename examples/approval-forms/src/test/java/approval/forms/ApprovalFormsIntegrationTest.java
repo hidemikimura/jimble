@@ -1,27 +1,16 @@
 package approval.forms;
 
 import io.jimble.db.DBUtil;
+import io.jimble.test.TestClient;
+import io.jimble.test.TestResponse;
+import io.jimble.test.TestServer;
 import io.jimble.util.conf.Conf;
-import io.jimble.web.server.JimbleServer;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,16 +29,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ApprovalFormsIntegrationTest {
 
 	/* サーバー */
-	private static JimbleServer server;
+	private static TestServer server;
 
+	// docs:begin testkit-db
 	@BeforeAll
 	static void startServer () {
 
 		Conf.reload();
 
+		// 本番の入口と同じものを呼ぶ（Migration.install と DBUtil.load が入っている）
 		Bootstrap.load();
 
-		server = JimbleServer.start(new FormsApp(), 0);
+		server = TestServer.start(new FormsApp());
 
 	}
 
@@ -57,29 +48,30 @@ class ApprovalFormsIntegrationTest {
 	static void stopServer () {
 
 		if (server != null) {
-			server.stop();
+			server.close();
 		}
 
 		DBUtil.stop();
 
 	}
+	// docs:end
 
 	// region 検証
 
 	@Test
 	@DisplayName("F-V-04 検証に落ちると 422 で、保存は走らない")
-	void validationStopsTheSave () throws Exception {
+	void validationStopsTheSave () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
-		HttpResponse<String> response = post(client, form(client
+		TestResponse response = client.csrfFrom("/requests/new").postForm("/requests"
 			, "kind", "travel"
 			, "amount", "0"
 			, "submit", "true"
 			, "items[0][name]", "新幹線"
-			, "items[0][amount]", "14000"));
+			, "items[0][amount]", "14000");
 
-		assertEquals(422, response.statusCode(), response.body());
+		assertEquals(422, response.status(), response.body());
 		assertTrue(response.body().contains("\"validation\""), response.body());
 		assertTrue(response.body().contains("amount"), response.body());
 
@@ -90,19 +82,19 @@ class ApprovalFormsIntegrationTest {
 
 	@Test
 	@DisplayName("F-W-09 検証に落ちても、送った値が返ってくる（入力し直さずに済む）")
-	void submittedValuesComeBack () throws Exception {
+	void submittedValuesComeBack () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
-		HttpResponse<String> response = post(client, form(client
+		TestResponse response = client.csrfFrom("/requests/new").postForm("/requests"
 			, "kind", "travel"
 			, "amount", "0"
 			, "note", "大阪出張のぶん"
 			, "submit", "true"
 			, "items[0][name]", "新幹線"
-			, "items[0][amount]", "14000"));
+			, "items[0][amount]", "14000");
 
-		assertEquals(422, response.statusCode());
+		assertEquals(422, response.status());
 
 		/*
 		 * <b>ここが無いと画面を組み直せない。</b>
@@ -115,14 +107,14 @@ class ApprovalFormsIntegrationTest {
 
 	@Test
 	@DisplayName("F-V-07 空は empty() でしか落ちない（型のバリデータは空を通す）")
-	void emptyIsOnlyCaughtByEmpty () throws Exception {
+	void emptyIsOnlyCaughtByEmpty () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
 		// 下書きなので必須にならない。金額が空でも通る
-		HttpResponse<String> draft = post(client, form(client, "kind", "travel"));
+		TestResponse draft = client.csrfFrom("/requests/new").postForm("/requests", "kind", "travel");
 
-		assertEquals(201, draft.statusCode(), draft.body());
+		assertEquals(201, draft.status(), draft.body());
 
 	}
 
@@ -132,32 +124,32 @@ class ApprovalFormsIntegrationTest {
 
 	@Test
 	@DisplayName("F-V-02 下書きなら金額が無くても保存できる")
-	void draftAllowsMissingAmount () throws Exception {
+	void draftAllowsMissingAmount () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
-		HttpResponse<String> response = post(client, form(client, "kind", "supply"));
+		TestResponse response = client.csrfFrom("/requests/new").postForm("/requests", "kind", "supply");
 
-		assertEquals(201, response.statusCode(), response.body());
+		assertEquals(201, response.status(), response.body());
 
-		long id = idOf(response.body());
+		long id = response.json().getLong("id");
 		assertTrue(id > 0, response.body());
 
-		assertTrue(get(client, "/requests/" + id).body().contains("draft"));
+		assertTrue(client.get("/requests/" + id).body().contains("draft"));
 
 	}
 
 	@Test
 	@DisplayName("F-V-02 提出なら金額も明細も要る（同じルールを使い回している）")
-	void submitRequiresAmountAndItems () throws Exception {
+	void submitRequiresAmountAndItems () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
-		HttpResponse<String> response = post(client, form(client
+		TestResponse response = client.csrfFrom("/requests/new").postForm("/requests"
 			, "kind", "supply"
-			, "submit", "true"));
+			, "submit", "true");
 
-		assertEquals(422, response.statusCode(), response.body());
+		assertEquals(422, response.status(), response.body());
 
 		/*
 		 * <b>「送られてこなかった項目」も落ちること。</b>
@@ -175,22 +167,22 @@ class ApprovalFormsIntegrationTest {
 
 	@Test
 	@DisplayName("F-W-03 明細が items[0][name] の形で読めて、並び順どおりに入る")
-	void nestedItems () throws Exception {
+	void nestedItems () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
-		HttpResponse<String> response = post(client, form(client
+		TestResponse response = client.csrfFrom("/requests/new").postForm("/requests"
 			, "kind", "travel"
 			, "amount", "30000"
 			, "submit", "true"
 			, "items[0][name]", "新幹線"
 			, "items[0][amount]", "14000"
 			, "items[1][name]", "宿"
-			, "items[1][amount]", "16000"));
+			, "items[1][amount]", "16000");
 
-		assertEquals(201, response.statusCode(), response.body());
+		assertEquals(201, response.status(), response.body());
 
-		String body = get(client, "/requests/" + idOf(response.body())).body();
+		String body = client.get("/requests/" + response.json().getLong("id")).body();
 
 		assertTrue(body.contains("新幹線"), body);
 		assertTrue(body.contains("宿"), body);
@@ -202,20 +194,20 @@ class ApprovalFormsIntegrationTest {
 
 	@Test
 	@DisplayName("F-V-03 明細のエラーは「何行目の何」で返る")
-	void itemErrorsSayWhichRow () throws Exception {
+	void itemErrorsSayWhichRow () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
-		HttpResponse<String> response = post(client, form(client
+		TestResponse response = client.csrfFrom("/requests/new").postForm("/requests"
 			, "kind", "travel"
 			, "amount", "30000"
 			, "submit", "true"
 			, "items[0][name]", "新幹線"
 			, "items[0][amount]", "14000"
 			, "items[1][name]", ""
-			, "items[1][amount]", "16000"));
+			, "items[1][amount]", "16000");
 
-		assertEquals(422, response.statusCode(), response.body());
+		assertEquals(422, response.status(), response.body());
 
 		/*
 		 * <b>「品目を入れてください」だけでは足りない。</b>
@@ -235,21 +227,21 @@ class ApprovalFormsIntegrationTest {
 
 	@Test
 	@DisplayName("F-G-02 生成した型付きアクセサで読み書きできる")
-	void generatedAccessors () throws Exception {
+	void generatedAccessors () {
 
-		HttpClient client = newClient();
+		TestClient client = server.client();
 
-		HttpResponse<String> created = post(client, form(client
+		TestResponse created = client.csrfFrom("/requests/new").postForm("/requests"
 			, "kind", "book"
 			, "amount", "3200"
 			, "needed_on", "2026-10-01"
 			, "submit", "true"
 			, "items[0][name]", "技術書"
-			, "items[0][amount]", "3200"));
+			, "items[0][amount]", "3200");
 
-		assertEquals(201, created.statusCode(), created.body());
+		assertEquals(201, created.status(), created.body());
 
-		String body = get(client, "/requests/" + idOf(created.body())).body();
+		String body = client.get("/requests/" + created.json().getLong("id")).body();
 
 		assertTrue(body.contains("book"), body);
 		assertTrue(body.contains("3200"), body);
@@ -270,129 +262,5 @@ class ApprovalFormsIntegrationTest {
 	 */
 
 	// endregion
-
-	/**
-	 * Cookie を持ち回るクライアントを1つ作る
-	 *
-	 * @return	クライアント
-	 */
-	private static HttpClient newClient () {
-
-		return HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(5))
-			.cookieHandler(new CookieManager())
-			.followRedirects(HttpClient.Redirect.NEVER)
-			.build();
-
-	}
-
-	/**
-	 * CSRF トークン込みのフォーム本文を組む
-	 *
-	 * @param client	クライアント
-	 * @param pairs		名前・値の並び
-	 * @return	本文
-	 * @throws Exception	失敗した場合
-	 */
-	private static String form (HttpClient client, String...pairs) throws Exception {
-
-		List<String> parts = new ArrayList<>();
-		parts.add("csrf_token=" + enc(csrfToken(client)));
-
-		for (int index = 0; index + 1 < pairs.length; index += 2) {
-			parts.add(enc(pairs[index]) + "=" + enc(pairs[index + 1]));
-		}
-
-		return String.join("&", parts);
-
-	}
-
-	/**
-	 * 入力画面を開いて CSRF トークンを取る
-	 *
-	 * @param client	クライアント
-	 * @return	トークン
-	 * @throws Exception	失敗した場合
-	 */
-	private static String csrfToken (HttpClient client) throws Exception {
-
-		String html = get(client, "/requests/new").body();
-
-		Matcher matcher = Pattern
-			.compile("name=\"csrf_token\" value=\"([^\"]+)\"")
-			.matcher(html);
-
-		if (!matcher.find()) {
-			throw new AssertionError("CSRF トークンがフォームに出ていません: " + html);
-		}
-
-		return matcher.group(1);
-
-	}
-
-	/**
-	 * 応答から id を取る
-	 *
-	 * @param body	本文
-	 * @return	id
-	 */
-	private static long idOf (String body) {
-
-		Matcher matcher = Pattern.compile("\"id\"\\s*:\\s*(\\d+)").matcher(body);
-
-		if (!matcher.find()) {
-			throw new AssertionError("id が返っていません: " + body);
-		}
-
-		return Long.parseLong(matcher.group(1));
-
-	}
-
-	/**
-	 * URL エンコードする
-	 *
-	 * @param value	値
-	 * @return	エンコードしたもの
-	 */
-	private static String enc (String value) {
-
-		return URLEncoder.encode(value, StandardCharsets.UTF_8);
-
-	}
-
-	/**
-	 * GET する
-	 *
-	 * @param client	クライアント
-	 * @param path		パス
-	 * @return	応答
-	 * @throws Exception	失敗した場合
-	 */
-	private static HttpResponse<String> get (HttpClient client, String path) throws Exception {
-
-		return client.send(
-			HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + path)).GET().build()
-			, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-	}
-
-	/**
-	 * 申請を送る
-	 *
-	 * @param client	クライアント
-	 * @param body		本文
-	 * @return	応答
-	 * @throws Exception	失敗した場合
-	 */
-	private static HttpResponse<String> post (HttpClient client, String body) throws Exception {
-
-		return client.send(
-			HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + "/requests"))
-				.header("Content-Type", "application/x-www-form-urlencoded")
-				.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-				.build()
-			, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-	}
 
 }

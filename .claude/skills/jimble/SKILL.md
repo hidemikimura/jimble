@@ -69,6 +69,7 @@ Web・DB・バッチは、まず入口の skill を読み、その案内から�
 | バッチ・cron のスケジューラ・MQ（DB のテーブルがキュー）・メール送信 | `jimble-batch`（→ `jimble-batch-*` / `jimble-mq*`） |
 | `application.conf`（HOCON）・秘密を環境変数から読む・単位・環境の切り替え | `jimble-config` |
 | JSON（`Dson` / `Json`）・型変換（`Converter`）・`Data` の基本 | `jimble-json` |
+| テスト（サーバーを立てて叩く・ログイン済み・SQL の本数） | `jimble-test` |
 | jimble の版を上げる・1.x のコードを直す・非推奨を書き換える・skill を揃える | `jimble-upgrade` |
 
 ## モジュール
@@ -81,6 +82,7 @@ Web・DB・バッチは、まず入口の skill を読み、その案内から�
 | `jimble-core` | `Context` / `Executor` |
 | `jimble-batch` `jimble-mq` | バッチとキュー（**MQ は DB のテーブル**） |
 | `jimble-mcp` `jimble-otel` `jimble-batch-manager` | MCP サーバー・分散トレーシング・バッチ管理画面 |
+| `jimble-test` | テストの部品（`testImplementation` だけ） |
 | `jimble-cli` | `jimble new`（雛形）・`jimble version`・migrate・codegen |
 
 Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jimble.run`（ホットリロード）/

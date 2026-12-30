@@ -55,6 +55,7 @@ dependencyResolutionManagement {
 | `io.jimble:jimble-mq` | MQ（DB キュー） |
 | `io.jimble:jimble-batch-manager` | バッチ管理画面 |
 | `io.jimble:jimble-mcp` | MCP サーバー |
+| `io.jimble:jimble-test` | テストの部品（`testImplementation` で使う） |
 | `io.jimble:jimble-cli` | `jimble new` / migrate / codegen |
 
 `jimble-web` を入れれば `jimble-db` / `jimble-util` / `jimble-core` は付いてくる。
@@ -592,6 +593,7 @@ public class ChatHandler implements WsHandler {
 | `jimble-batch-manager` | バッチ管理画面（Basic 認証つき） | **完了** |
 | `jimble-cli` | プロジェクト雛形生成（`jimble new`）と migrate / codegen の入口 | **完了** |
 | `jimble-mcp` | MCP サーバー（Streamable HTTP / 仕様 2026-07-28） | **完了** |
+| `jimble-test` | アプリのテストの部品（起動・クライアント・ログイン済み・SQL の本数・DB の後始末。preview） | **完了** |
 | `jimble-docs` | ドキュメントサイトの生成（jte + commonmark） | **完了** |
 
 依存は一方向：`web → db → util → core`。`core` は HTTP も `Data` もログも設定も知らない。
@@ -752,7 +754,7 @@ https://jimble.io/ja/<名前>.md          個別
 .claude/skills/jimble-db/SKILL.md       DB の入口（→ jimble-db-select / -template / -data / -write / -tx / -migration / -config）
 .claude/skills/jimble-web/SKILL.md      Web の入口・ルーティング（→ jimble-web-input / -validation / -response / -session / -auth / …）
 .claude/skills/jimble-batch/SKILL.md    バッチと MQ の入口（→ jimble-batch-write / -chunk / -run・jimble-mq / -mq-worker）
-.claude/skills/jimble-config/SKILL.md   設定・jimble-json（JSON と型変換）・jimble-upgrade（版を上げる）
+.claude/skills/jimble-config/SKILL.md   設定・jimble-json（JSON と型変換）・jimble-upgrade（版を上げる）・jimble-test（テスト）
 ```
 
 **1つの skill は 8 KB まで**（`SkillsInstallerTest` が見る）。大きいと AI が読むのに手間がかかり、要るところが埋もれる。

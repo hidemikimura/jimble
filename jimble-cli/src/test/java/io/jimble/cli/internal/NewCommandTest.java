@@ -46,6 +46,7 @@ class NewCommandTest {
 			, "README.md"
 			, "src/main/java/myblog/App.java"
 			, "src/main/jte/myblog/index.jte"
+			, "src/test/java/myblog/AppTest.java"
 			, "conf/application.conf"
 			, "conf/application.local.conf"
 			, "conf/logback.xml"
@@ -119,6 +120,17 @@ class NewCommandTest {
 		 * 解決できない依存を持つことになる。
 		 */
 		assertTrue(build.contains("io.jimble:jimble-web:" + Version.current()), build);
+
+	}
+
+	@Test
+	@DisplayName("D-310 テストの部品は testImplementation にだけ入る（本番の成果物に入れない）")
+	void testKitIsTestOnly (@TempDir Path dir) throws IOException {
+
+		String build = Files.readString(NewCommand.run("my-blog", dir).resolve("build.gradle.kts"));
+
+		assertEquals(1, build.split("jimble-test:", -1).length - 1, build);
+		assertTrue(build.contains("testImplementation(\"io.jimble:jimble-test:" + Version.current() + "\")"), build);
 
 	}
 

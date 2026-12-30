@@ -29,6 +29,12 @@
 |---|---|
 | **codegen が、名前に `int` や `date` を含む別の型を、`int` / `Date` にしていました** | 型の名前に含むかどうかで決めていたので、PostgreSQL の `interval`・`point`・`int4range`・`integer[]` と独自の型（`fingerprint` など）が `int` に、`daterange`・`date[]` が `Date` に、MySQL / MariaDB の `point`・`multipoint` が `int` になり、アクセサで読むと例外になっていました。桁数や `unsigned` などの飾りを除いた型名を正確に照らし、対応の無い型は `String` にします。壊れていたのを直したので、前の決め方に戻す設定はありません。PostgreSQL でこれらの列にアクセサで書くには、接続に `stringtype=unspecified` が要ります（[型の対応](docs/site/ja/codegen.md)） |
 
+### 足したこと
+
+| | |
+|---|---|
+| **`jimble-test`（テストの部品。preview）** | `JimbleServer.start(app, 0)` と `HttpClient` の準備・Cookie・CSRF のトークン読みを、アプリごとに書いていました。`testImplementation("io.jimble:jimble-test:...")` で次が使えます。`TestServer`（空いたポートで立てる。止め忘れたまま次を立てると例外）・`TestClient`（フォームと JSON・CSRF・リダイレクトを追わない・`loginAs` でログイン済みにする）・`SqlCount.atMost`（上限を超えると、流れた SQL を出して落ちる）・`TestDb`（表を空にする。DB の名前が違うとき、本番とステージングでは断る）・`TestConf`（設定を差し替えて戻す）。**JUnit には依存していません。**本体に「テスト用の入口」は足しておらず、jimble のほかのモジュールはこのモジュールに依存していません。**`implementation` には書かないでください**（パスワード無しでログイン済みにする部品が入っています）。使われ方を見て形を直すので、[互換の約束](docs/site/ja/versioning.md)の対象外です（[テスト](docs/site/ja/testing.md)） |
+
 ### 変えたこと
 
 | | |
@@ -37,6 +43,8 @@
 | **型が分からなかった所を必ず出します** | コンパイルが通らないソースでも動き、分からない所は名前だけで見て「確かめられなかったこと」に件数と場所を出します。これだけでは落ちません |
 | **結果を JSON でも書きます** | `build/reports/jimble/jimbleCheck.json` に、規則・重さ・ファイル・行・文・直し方・引き先と、確かめられなかったことを書きます |
 | **AI 向けの skill `jimble-db-select`・`jimble-db-template`・`jimble-upgrade` に、列の型と合わない値のことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **`jimble new` が、テストを1つ付けて作ります** | `src/test/java/<パッケージ>/AppTest.java` と、JUnit・`jimble-test` の依存です。作ってすぐ `./gradlew test` が通ります。前に作ったプロジェクトは変わりません |
+| **AI 向けの skill `jimble-test` を足しました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-db-migration`・`jimble-upgrade` に、型の決め方が変わったことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
 ---

@@ -76,6 +76,7 @@ class ConfigKeysTest {
 		, "jimble-mq"
 		, "jimble-mcp"
 		, "jimble-otel"
+		, "jimble-test"
 		, "jimble-cli"
 	);
 

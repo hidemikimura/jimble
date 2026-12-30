@@ -69,6 +69,13 @@ include("jimble-docs")
 include("jimble-otel")
 
 /*
+ * アプリのテストの部品（D-310）。testImplementation で使う。
+ *
+ * <b>ほかのモジュールからは依存しない。</b>ログイン済みにする部品が入っているので、本番の成果物に入れない。
+ */
+include("jimble-test")
+
+/*
  * 負荷試験（要件 NF-P-08）。
  *
  * <b>公開しない。</b>秒あたり何本さばけるかを手元で測るためだけのもので、

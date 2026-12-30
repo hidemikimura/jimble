@@ -134,6 +134,7 @@ jimbleRun {
 | `io.jimble:jimble-mcp` | MCP サーバー | `jimble-web` |
 | `io.jimble:jimble-json` | JSON の読み書きだけ（jimble のほかを使わないとき） | なし |
 | `io.jimble:jimble-converter` | 型変換だけ（Map・Bean・record・日時のあいだ。jimble のほかを使わないとき） | なし |
+| `io.jimble:jimble-test` | テストの部品（起動・クライアント・ログイン済み・SQL の本数）。**`testImplementation` に書きます**（[テスト](./testing)） | `jimble-web` |
 | `io.jimble:jimble-otel` | OpenTelemetry へトレースを出す（**足したときだけ 0.9MB 増えます**） | `jimble-core` |
 
 **DB のドライバは要りません**（MySQL / MariaDB と PostgreSQL は `jimble-db` が持っています）。

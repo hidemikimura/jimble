@@ -48,7 +48,7 @@ class ApiSurfaceTest {
 	private static final String LIST = "docs/api-packages.txt";
 
 	/**
-	 * 外部の仕様に追随するので、1.0 の約束の対象外にするパッケージの頭（要件 D-158）
+	 * 1.0 の約束の対象外にするパッケージの頭（要件 D-158 / D-310）
 	 *
 	 * <p>
 	 * <b>MCP は2年で5版が出ており、毎回破壊的な変更が入っている。</b>
@@ -56,8 +56,12 @@ class ApiSurfaceTest {
 	 * 「公開 API を壊す」か「仕様に追随しない」かの二択になる——
 	 * <b>「壊す前に非推奨期間を1マイナー置く」と同居できない。</b>
 	 * </p>
+	 *
+	 * <p>
+	 * {@code io.jimble.test}（テストの部品）は、使われ方を見て形を直すあいだだけここに置く（D-310）。
+	 * </p>
 	 */
-	private static final List<String> PREVIEW_PREFIXES = List.of("io.jimble.mcp");
+	private static final List<String> PREVIEW_PREFIXES = List.of("io.jimble.mcp", "io.jimble.test");
 
 	/** 見に行くモジュール（公開しているものだけ。ツールと examples は見ない） */
 	private static final List<String> MODULES = List.of(
@@ -72,6 +76,7 @@ class ApiSurfaceTest {
 		, "jimble-mq"
 		, "jimble-mcp"
 		, "jimble-otel"
+		, "jimble-test"
 		, "jimble-cli"
 	);
 

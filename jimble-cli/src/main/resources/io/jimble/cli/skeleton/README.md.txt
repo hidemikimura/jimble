@@ -27,6 +27,15 @@ open http://localhost:9000/
 `http://localhost:9000` を開く。ソースやテンプレートを直してリロードすれば、
 作り直してから応える。ビルドに失敗したらブラウザにその内容が出る。
 
+## テストする
+
+```bash
+./gradlew test
+```
+
+`src/test/java/__PACKAGE_PATH__/AppTest.java` が、本物のサーバーを空いたポートで立てて叩く。
+書き方は <https://jimble.io/ja/testing.md>。
+
 ## どこに何があるか
 
 ```

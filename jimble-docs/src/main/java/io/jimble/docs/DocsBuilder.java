@@ -91,6 +91,7 @@ public final class DocsBuilder {
 			, root.resolve("jimble-db/src/test")
 			, root.resolve("jimble-util/src/test")
 			, root.resolve("jimble-mcp/src/test")
+			, root.resolve("jimble-test/src/test")
 			, root.resolve("docs/site/snippets")
 		));
 
