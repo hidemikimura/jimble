@@ -36,6 +36,15 @@ password = ${?DB_PASSWORD}      # 環境変数があれば上書き、無けれ�
 `db.<名前>` は **snake_case**（`maximum_pool_size` / `idle_timeout` / `schema`）。
 **表に無いキーを書くと起動時に落ちる**（camelCase の古い綴りは警告つきで読む。`jimble-db-config`）。
 
+## 書き間違いは起動時に出る（3.6.0〜）
+
+- `jimble.conf_check = "error"`（雛形の既定）なら、**知らないキー・型違い・単位なしで起動が止まる**。書かなければ WARN のログだけ。
+  出た文のとおりに直す。**`off` にして黙らせない**
+- バッチ・MQ・MCP のキーは、定義を渡したときだけ確かめる。`Bootstrap` のいちばん上（DB に繋ぐ前）に書く：
+  `ConfCheck.enforce(WebConfSchema.schema(), BatchConfSchema.schema(), MqConfSchema.schema());`
+  （`io.jimble.util.conf.ConfCheck`・`io.jimble.web.server.WebConfSchema`・`io.jimble.batch.BatchConfSchema`・`io.jimble.mq.MqConfSchema`）
+- **アプリのキーは最上位に自分の名前で置く**（`shop { ... }`）。`jimble.app_keys = ["shop"]` があるアプリでは、足したらそこにも書く
+
 ## 環境とファイル
 
 - **環境は `-Djimble.env` で決める。**バッチの引数の `env=` では変わらない（違えば `IllegalArgumentException`。`jimble-batch-run`）

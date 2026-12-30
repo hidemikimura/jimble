@@ -22,6 +22,16 @@ dependencies {
 	 */
 	implementation(libs.commonmark)
 	implementation(libs.commonmark.tables)
+
+	/*
+	 * 設定の定義（*ConfSchema）と文書・コードを突き合わせるテストのため（D-320）。
+	 * サイトを作る側（main）は、これまでどおり jimble-util だけに依存する。
+	 */
+	testImplementation(project(":jimble-web"))
+	testImplementation(project(":jimble-batch"))
+	testImplementation(project(":jimble-mq"))
+	testImplementation(project(":jimble-batch-manager"))
+	testImplementation(project(":jimble-mcp"))
 }
 
 application {
