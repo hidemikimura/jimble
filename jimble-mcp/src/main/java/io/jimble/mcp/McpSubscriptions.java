@@ -94,11 +94,11 @@ public final class McpSubscriptions {
 	 */
 	public static Subscription open (Object owner, Object id, Data params, Sink sink) {
 
-		Data wanted = params.getDataOptional("notifications");
+		Data wanted = params.findData("notifications").orElseGet(Data::new);
 
 		Subscription subscription = new Subscription(id, sink
 			, wanted.getBoolean("resourcesListChanged")
-			, Set.copyOf(wanted.getStringListOptional("resourceSubscriptions")));
+			, Set.copyOf(wanted.findList("resourceSubscriptions", String.class).orElse(List.of())));
 
 		OPEN.put(new Key(owner, key(id)), subscription);
 
@@ -388,9 +388,8 @@ public final class McpSubscriptions {
 				return;
 			}
 
-			Data meta = params.getDataOptional("_meta");
+			Data meta = params.getOrCreateData("_meta");
 			meta.put(McpProtocol.META_SUBSCRIPTION_ID, id);
-			params.put("_meta", meta);
 
 			Data message = new Data();
 			message.put("jsonrpc", McpProtocol.JSONRPC_VERSION);

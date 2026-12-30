@@ -235,7 +235,7 @@ public class Table implements ITable, IFrom {
 
 		Data row = new Data();
 
-		Data data = row.getDataOptional(name());
+		Data data = row.getOrCreateData(name());
 		for (Column column : getColumnList()) {
 
 			if (column.isNullable()) {

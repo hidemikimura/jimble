@@ -110,7 +110,7 @@ public class Validator {
 	 * @param into	重ねる先
 	 * @param from	重ねるもの
 	 */
-	private static void merge (Data into, Data from) {
+	static void merge (Data into, Data from) {
 
 		for (String key : from.keySet()) {
 

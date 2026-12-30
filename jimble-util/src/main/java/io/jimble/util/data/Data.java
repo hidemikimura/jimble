@@ -18,6 +18,7 @@ import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * データ
@@ -66,7 +67,8 @@ public class Data extends LinkedHashMap<String, Object> {
 	 */
 	public boolean containsKey (IColumn column) {
 
-		return getTableData(column).containsKey(column.name());
+		Data table = findTable(column);
+		return table != null && table.containsKey(column.name());
 
 	}
 
@@ -321,13 +323,26 @@ public class Data extends LinkedHashMap<String, Object> {
 		 * 1.x は書き戻していたので、読んだだけで JSON の出力が「文字」から「オブジェクト」に変わっていた。
 		 */
 		if (object instanceof Map<?, ?> map) {
-			Data res = new Data();
-			for (Map.Entry<?, ?> entry : map.entrySet()) {
-				res.put(String.valueOf(entry.getKey()), entry.getValue());
-			}
-			put(key, res);
-			return res;
+			return keepConverted(key, copyOf(map));
 		}
+
+		return convertToData(key, object);
+
+	}
+
+	/* Map の写し（キーは文字にする） */
+	private static Data copyOf (Map<?, ?> map) {
+
+		Data res = new Data();
+		for (Map.Entry<?, ?> entry : map.entrySet()) {
+			res.put(String.valueOf(entry.getKey()), entry.getValue());
+		}
+		return res;
+
+	}
+
+	/* Data でも Map でもない値を Data として読む（写しを返す。元には書かない） */
+	private static Data convertToData (String key, Object object) {
 
 		// 文字は JSON のオブジェクトとしてだけ読む（Convertor は読めない文字も空の Data にしてしまう）
 		if (object instanceof CharSequence text) {
@@ -365,6 +380,11 @@ public class Data extends LinkedHashMap<String, Object> {
 	 * 読めない値（文字の {@code "abc"} など）は例外（2.0。1.x は空の Data で<b>元の値を上書き</b>していた）。
 	 * </p>
 	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateData(String)}、読むだけなら {@link #findData(String)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 * @throws DataConversionException	あるのに Data として読めない
@@ -396,6 +416,11 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * Data型で値を取得する
 	 * 値がない場合は生成して返す
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateData(IColumn)}、読むだけなら {@link #findData(IColumn)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -526,6 +551,11 @@ public class Data extends LinkedHashMap<String, Object> {
 	 * Data型で値を取得する
 	 * 値がない場合は生成して返す
 	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateData(ITable)}、読むだけなら {@link #findData(ITable)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param table    テーブル
 	 * @return	値
 	 */
@@ -565,11 +595,7 @@ public class Data extends LinkedHashMap<String, Object> {
 					res.add(d);
 				} else {
 					same = false;
-					Data d = new Data();
-					for (Map.Entry<?, ?> entry : ((Map<?, ?>) o).entrySet()) {
-						d.put(String.valueOf(entry.getKey()), entry.getValue());
-					}
-					res.add(d);
+					res.add(copyOf((Map<?, ?>) o));
 				}
 			}
 			if (same) {
@@ -577,9 +603,15 @@ public class Data extends LinkedHashMap<String, Object> {
 				List<Data> original = (List<Data>) list;
 				return original;
 			}
-			put(key, res);
-			return res;
+			return keepConverted(key, res);
 		}
+
+		return convertToDataList(key, object);
+
+	}
+
+	/* 要素が Data か Map だけの一覧ではない値を、Data の一覧として読む（写しを返す。元には書かない） */
+	private static List<Data> convertToDataList (String key, Object object) {
 
 		// 一覧でも配列でも文字（JSON の配列）でもないものは読めない（Convertor は 5 も [5] のように包んでしまう）
 		if (!(object instanceof List<?>) && !object.getClass().isArray() && !(object instanceof CharSequence)) {
@@ -605,6 +637,11 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<Data>}型で値を取得する
 	 * 値がない場合は生成して返す
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateDataList(String)}、読むだけなら {@link #findDataList(String)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param key	キー
 	 * @return	値
@@ -637,12 +674,650 @@ public class Data extends LinkedHashMap<String, Object> {
 	 * {@code List<Data>}型で値を取得する
 	 * 値がない場合は生成して返す
 	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateDataList(IColumn)}、読むだけなら {@link #findDataList(IColumn)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param column	列
 	 * @return	値
 	 */
 	public List<Data> getDataListOptional (IColumn column) {
 
 		return getTableData(column).getDataListOptional(column.name());
+
+	}
+
+	// endregion
+
+	// region 読むだけで探す（3.6.0。要件 D-323）
+
+	/*
+	 * getDataOptional などの「Optional」は、無ければ作って入れる（1.x からの動き）。
+	 * java.util.Optional を返して<b>何も書かない</b>口を、別の名前で持つ。
+	 *
+	 * - 既にある Data / List<Data> は<b>そのもの</b>を返す（書けば元に届く。遅延読み込みも起こさない）
+	 * - 変換が要ったもの（Map・JSON の文字など）は<b>書き換えられない写し</b>を返す。
+	 *   書ける写しを返すと、書いた値が黙って消える
+	 */
+
+	/**
+	 * Data を探す（<b>読むだけ。キーを増やさず、元の値も置き換えない</b>）
+	 *
+	 * <pre>
+	 * String name = row.findData("profile").map(p -&gt; p.getString("name")).orElse("");
+	 * </pre>
+	 *
+	 * <p>
+	 * 入っているのが {@code Data} ならそのものを返す（書けば元に届く）。{@code Map} や JSON の文字だったときは
+	 * <b>書き換えられない写し</b>を返す（書くと {@code UnsupportedOperationException}）。
+	 * {@link #readOnlyCopy()} の中を探したときは、入っているのが {@code Data} でも書き換えられない写しになる。
+	 * </p>
+	 *
+	 * <p>
+	 * <b>キーが無いのと null は、どちらも空。</b>分けるなら {@code containsKey(key)} を併せて見る。
+	 * 作って入れるなら {@link #getOrCreateData(String)}。
+	 * </p>
+	 *
+	 * @param key	キー
+	 * @return	値（キーが無い・null なら空）
+	 * @throws DataConversionException	あるのに Data として読めない
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public Optional<Data> findData (String key) {
+
+		Object object = get(key);
+
+		if (object == null) {
+			return Optional.empty();
+		}
+		if (object instanceof Data data) {
+			return Optional.of(found(data));
+		}
+		if (object instanceof Map<?, ?> map) {
+			return Optional.of(copyOf(map).readOnlyCopy());
+		}
+
+		return Optional.of(convertToData(key, object).readOnlyCopy());
+
+	}
+
+	/**
+	 * Data を探す（読むだけ。{@link #findData(String)}）
+	 *
+	 * @param column	列
+	 * @return	値（無い・null なら空）
+	 * @throws DataConversionException	あるのに Data として読めない
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public Optional<Data> findData (IColumn column) {
+
+		Data table = findTable(column);
+		return table == null ? Optional.empty() : table.findData(column.name()).map(this::found);
+
+	}
+
+	/**
+	 * テーブル1つぶんの Data を探す（読むだけ。{@link #findData(String)}）
+	 *
+	 * @param table	テーブル
+	 * @return	値（無い・null なら空）
+	 * @throws DataConversionException	あるのに Data として読めない
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public Optional<Data> findData (ITable table) {
+
+		return findData(table.name());
+
+	}
+
+	/**
+	 * {@code List<Data>} を探す（<b>読むだけ。キーを増やさず、元の値も置き換えない</b>）
+	 *
+	 * <p>
+	 * 要素が全部 {@code Data} ならその一覧そのものを返す（足せば元に届く）。変換が要ったときは
+	 * <b>書き換えられない写し</b>を返す。キーが無いのと null の分け方は {@link #findData(String)} と同じ。
+	 * </p>
+	 *
+	 * @param key	キー
+	 * @return	値（キーが無い・null なら空。空の一覧はそのまま返る）
+	 * @throws DataConversionException	あるのに一覧として読めない
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public Optional<List<Data>> findDataList (String key) {
+
+		Object object = get(key);
+
+		if (object == null) {
+			return Optional.empty();
+		}
+
+		if (object instanceof List<?> list && isAll(list, Map.class)) {
+			if (isAll(list, Data.class)) {
+				@SuppressWarnings("unchecked")
+				List<Data> original = (List<Data>) list;
+				return Optional.of(found(original));
+			}
+			List<Data> res = new ArrayList<>(list.size());
+			for (Object o : list) {
+				res.add(o instanceof Data data ? found(data) : copyOf((Map<?, ?>) o).readOnlyCopy());
+			}
+			return Optional.of(Collections.unmodifiableList(res));
+		}
+
+		return Optional.of(Collections.unmodifiableList(convertToDataList(key, object)));
+
+	}
+
+	/**
+	 * {@code List<Data>} を探す（読むだけ。{@link #findDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	値（無い・null なら空）
+	 * @throws DataConversionException	あるのに一覧として読めない
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public Optional<List<Data>> findDataList (IColumn column) {
+
+		Data table = findTable(column);
+		return table == null ? Optional.empty() : table.findDataList(column.name()).map(this::found);
+
+	}
+
+	/**
+	 * 要素の型を指定して一覧を探す（<b>読むだけ。キーを増やさず、元の値も置き換えない</b>）
+	 *
+	 * <pre>
+	 * List&lt;String&gt; tags = row.findList("tags", String.class).orElse(List.of());
+	 * </pre>
+	 *
+	 * <p>返すのはいつも<b>書き換えられない写し</b>。{@code Data} の一覧は {@link #findDataList(String)}。</p>
+	 *
+	 * @param key	キー
+	 * @param type	要素の型
+	 * @param <T>	要素の型
+	 * @return	値（キーが無い・null なら空。空の一覧はそのまま返る）
+	 * @throws DataConversionException	あるのに一覧として読めない
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public <T> Optional<List<T>> findList (String key, Class<T> type) {
+
+		List<T> res = listOf(key, type);
+		return res == null ? Optional.empty() : Optional.of(Collections.unmodifiableList(new ArrayList<>(res)));
+
+	}
+
+	/**
+	 * 要素の型を指定して一覧を探す（読むだけ。{@link #findList(String, Class)}）
+	 *
+	 * @param column	列
+	 * @param type		要素の型
+	 * @param <T>		要素の型
+	 * @return	値（無い・null なら空）
+	 * @throws DataConversionException	あるのに一覧として読めない
+	 * @since 3.6.0
+	 */
+	@CheckReturnValue
+	public <T> Optional<List<T>> findList (IColumn column, Class<T> type) {
+
+		Data table = findTable(column);
+		return table == null ? Optional.empty() : table.findList(column.name(), type);
+
+	}
+
+	/* 列の入っている Data（テーブルのキーが無ければ自分、テーブルのキーがあって null なら null）。書かない */
+	private Data findTable (IColumn column) {
+
+		String table = column.table().name();
+
+		if (get(table) instanceof Data data) {
+			return data;
+		}
+
+		return containsKey(table) ? findData(table).orElse(null) : this;
+
+	}
+
+	private static boolean isAll (List<?> list, Class<?> type) {
+
+		for (Object o : list) {
+			if (!type.isInstance(o)) {
+				return false;
+			}
+		}
+		return true;
+
+	}
+
+	/* 入っていた Data をどう見せるか（読み取り専用の写しは、中も書き換えられないものにする） */
+	Data found (Data data) {
+
+		return data;
+
+	}
+
+	/* 入っていた Data の一覧をどう見せるか */
+	List<Data> found (List<Data> list) {
+
+		return list;
+
+	}
+
+	/* getData が Map を Data に替えたとき、替えたものを元に入れる（読み取り専用の写しは入れない） */
+	Data keepConverted (String key, Data converted) {
+
+		put(key, converted);
+		return converted;
+
+	}
+
+	/* getDataList が Data の一覧に替えたとき、替えたものを元に入れる（読み取り専用の写しは入れない） */
+	List<Data> keepConverted (String key, List<Data> converted) {
+
+		put(key, converted);
+		return converted;
+
+	}
+
+	// endregion
+
+	// region 無ければ作って入れる（3.6.0。要件 D-323）
+
+	/*
+	 * <b>返したものは、いつも元に入っているものである。</b>足した値は必ず残る。
+	 * getXxxOptional は、あった値の変換が要ったとき写しを返す（足しても残らない）——そこが違う。
+	 * 読み取り専用の写しでは、あってもなくても例外にする（書くための口なので）。
+	 */
+
+	/**
+	 * Data を取り出す。<b>無ければ空の Data を作って入れる</b>
+	 *
+	 * <pre>
+	 * data.getOrCreateData("settings").put("theme", "dark");   // data に残る
+	 * </pre>
+	 *
+	 * <p>
+	 * <b>返した Data は、いつも元に入っている</b>——書いた値は必ず残る。そのため、{@code Map} や JSON の文字が
+	 * 入っていたら {@code Data} に<b>置き換える</b>。読むだけなら {@link #findData(String)}。
+	 * </p>
+	 *
+	 * @param key	キー
+	 * @return	入っている Data
+	 * @throws DataConversionException			あるのに Data として読めない（元の値は残る）
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public Data getOrCreateData (String key) {
+
+		beforeWrite();
+
+		Data res = getData(key);
+		if (res == null) {
+			res = new Data();
+		}
+		if (get(key) != res) {
+			put(key, res);
+		}
+		return res;
+
+	}
+
+	/**
+	 * Data を取り出す。無ければ空の Data を作って入れる（{@link #getOrCreateData(String)}）
+	 *
+	 * <p>テーブルのキーがあればその中、無ければ自分に直接入れる（{@link #putDataTakeCare} と同じ）。</p>
+	 *
+	 * @param column	列
+	 * @return	入っている Data
+	 * @throws DataConversionException			あるのに Data として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public Data getOrCreateData (IColumn column) {
+
+		return tableToWrite(column).getOrCreateData(column.name());
+
+	}
+
+	/**
+	 * テーブル1つぶんの Data を取り出す。無ければ空の Data を作って入れる（{@link #getOrCreateData(String)}）
+	 *
+	 * @param table	テーブル
+	 * @return	入っている Data
+	 * @throws DataConversionException			あるのに Data として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public Data getOrCreateData (ITable table) {
+
+		return getOrCreateData(table.name());
+
+	}
+
+	/**
+	 * {@code List<Data>} を取り出す。<b>無ければ空の一覧を作って入れる</b>
+	 *
+	 * <p>
+	 * <b>返した一覧は、いつも元に入っている</b>——足した要素は必ず残る。そのため、変換が要る値（{@code Map} の一覧・
+	 * JSON の文字など）が入っていたら、変換した一覧に<b>置き換える</b>。読むだけなら {@link #findDataList(String)}。
+	 * </p>
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧
+	 * @throws DataConversionException			あるのに一覧として読めない（元の値は残る）
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Data> getOrCreateDataList (String key) {
+
+		beforeWrite();
+
+		List<Data> res = getDataList(key);
+		if (res == null) {
+			res = new ArrayList<>();
+		}
+		if (get(key) != res) {
+			put(key, res);
+		}
+		return res;
+
+	}
+
+	/**
+	 * {@code List<Data>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Data> getOrCreateDataList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateDataList(column.name());
+
+	}
+
+	/**
+	 * {@code List<T>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @param types	要素の型（省くと、入っている一覧の要素は変換しない）
+	 * @param <T>	要素の型
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	@SafeVarargs
+	@SuppressWarnings("varargs")  // 受け取った配列をそのまま次（@SafeVarargs、読むだけ）へ渡す
+	public final <T> List<T> getOrCreateObjectList (String key, Class<T>...types) {
+
+		// 型を2つ以上渡したとき（入れ子の一覧）は、外側だけ見ても合っているか分からないので、いつも変換する
+		Class<?> element = types == null || types.length == 0 ? Object.class : types.length == 1 ? types[0] : null;
+		return listToWrite(key, element, () -> getObjectList(key, types));
+
+	}
+
+	/**
+	 * {@code List<T>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @param types		要素の型（省くと、入っている一覧の要素は変換しない）
+	 * @param <T>		要素の型
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	@SafeVarargs
+	@SuppressWarnings("varargs")  // 受け取った配列をそのまま次（@SafeVarargs、読むだけ）へ渡す
+	public final <T> List<T> getOrCreateObjectList (IColumn column, Class<T>...types) {
+
+		return tableToWrite(column).getOrCreateObjectList(column.name(), types);
+
+	}
+
+	/**
+	 * {@code List<String>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<String> getOrCreateStringList (String key) {
+
+		return listToWrite(key, String.class, () -> getStringList(key));
+
+	}
+
+	/**
+	 * {@code List<String>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<String> getOrCreateStringList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateStringList(column.name());
+
+	}
+
+	/**
+	 * {@code List<Byte>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Byte> getOrCreateByteList (String key) {
+
+		return listToWrite(key, Byte.class, () -> getByteList(key));
+
+	}
+
+	/**
+	 * {@code List<Byte>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Byte> getOrCreateByteList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateByteList(column.name());
+
+	}
+
+	/**
+	 * {@code List<Short>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Short> getOrCreateShortList (String key) {
+
+		return listToWrite(key, Short.class, () -> getShortList(key));
+
+	}
+
+	/**
+	 * {@code List<Short>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Short> getOrCreateShortList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateShortList(column.name());
+
+	}
+
+	/**
+	 * {@code List<Integer>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Integer> getOrCreateIntList (String key) {
+
+		return listToWrite(key, Integer.class, () -> getIntList(key));
+
+	}
+
+	/**
+	 * {@code List<Integer>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Integer> getOrCreateIntList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateIntList(column.name());
+
+	}
+
+	/**
+	 * {@code List<Long>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Long> getOrCreateLongList (String key) {
+
+		return listToWrite(key, Long.class, () -> getLongList(key));
+
+	}
+
+	/**
+	 * {@code List<Long>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Long> getOrCreateLongList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateLongList(column.name());
+
+	}
+
+	/**
+	 * {@code List<Float>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Float> getOrCreateFloatList (String key) {
+
+		return listToWrite(key, Float.class, () -> getFloatList(key));
+
+	}
+
+	/**
+	 * {@code List<Float>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Float> getOrCreateFloatList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateFloatList(column.name());
+
+	}
+
+	/**
+	 * {@code List<Double>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param key	キー
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Double> getOrCreateDoubleList (String key) {
+
+		return listToWrite(key, Double.class, () -> getDoubleList(key));
+
+	}
+
+	/**
+	 * {@code List<Double>} を取り出す。無ければ空の一覧を作って入れる（{@link #getOrCreateDataList(String)}）
+	 *
+	 * @param column	列
+	 * @return	入っている一覧（要素の型が違えば、変換した一覧に置き換える）
+	 * @throws DataConversionException			あるのに一覧として読めない
+	 * @throws UnsupportedOperationException	{@link #readOnlyCopy()} の写し
+	 * @since 3.6.0
+	 */
+	public List<Double> getOrCreateDoubleList (IColumn column) {
+
+		return tableToWrite(column).getOrCreateDoubleList(column.name());
+
+	}
+
+	/* 列を書く先の Data（テーブルのキーが無ければ自分。あって null なら作る） */
+	private Data tableToWrite (IColumn column) {
+
+		String table = column.table().name();
+		return containsKey(table) ? getOrCreateData(table) : this;
+
+	}
+
+	/* 型の合う一覧が入っていればそのもの。無ければ作り、型が違えば変換して、入れてから返す */
+	private <T> List<T> listToWrite (String key, Class<?> element, Supplier<List<T>> converted) {
+
+		beforeWrite();
+
+		if (get(key) instanceof List<?> list && element != null
+			&& (element == Object.class || list.stream().allMatch(o -> o == null || element.isInstance(o)))) {
+			@SuppressWarnings("unchecked")
+			List<T> original = (List<T>) list;
+			return original;
+		}
+
+		List<T> read = converted.get();
+		List<T> res = read == null ? new ArrayList<>() : new ArrayList<>(read);
+		put(key, res);
+		return res;
 
 	}
 
@@ -1649,6 +2324,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<String>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateStringList(String)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -1672,6 +2354,13 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/**
 	 * {@code List<String>}型で取得する
+	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateStringList(IColumn)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -1736,6 +2425,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<T>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateObjectList(String, Class...)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -1788,6 +2484,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<T>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateObjectList(IColumn, Class...)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param column    列
 	 * @return	値
 	 */
@@ -1831,6 +2534,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<Byte>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateByteList(String)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -1854,6 +2564,13 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/**
 	 * {@code List<Byte>}型で取得する
+	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateByteList(IColumn)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -1883,6 +2600,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<Short>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateShortList(String)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -1906,6 +2630,13 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/**
 	 * {@code List<Short>}型で取得する
+	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateShortList(IColumn)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -1935,6 +2666,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<Integer>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateIntList(String)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -1958,6 +2696,13 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/**
 	 * {@code List<Integer>}型で取得する
+	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateIntList(IColumn)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -1987,6 +2732,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<Long>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateLongList(String)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -2010,6 +2762,13 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/**
 	 * {@code List<Long>}型で取得する
+	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateLongList(IColumn)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -2039,6 +2798,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<Long>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateFloatList(String)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -2062,6 +2828,13 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/**
 	 * {@code List<Long>}型で取得する
+	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateFloatList(IColumn)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -2091,6 +2864,13 @@ public class Data extends LinkedHashMap<String, Object> {
 	/**
 	 * {@code List<Double>}型で取得する
 	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateDoubleList(String)}、読むだけなら {@link #findList(String, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
+	 *
 	 * @param key	キー
 	 * @return	値
 	 */
@@ -2114,6 +2894,13 @@ public class Data extends LinkedHashMap<String, Object> {
 
 	/**
 	 * {@code List<Double>}型で取得する
+	 *
+	 * <p><b>無ければ空の一覧を作って入れる</b>（読むだけでもキーが増える）。</p>
+	 *
+	 * <p>
+	 * 名前から分かる形で書くなら、作って入れるのは {@link #getOrCreateDoubleList(IColumn)}、読むだけなら {@link #findList(IColumn, Class)}（3.6.0）。
+	 * こちらの動きは変えない。
+	 * </p>
 	 *
 	 * @param column    列
 	 * @return	値
@@ -2876,6 +3663,37 @@ public class Data extends LinkedHashMap<String, Object> {
 					"この Data は読み取り専用の写しです（書き換えても元に届きません）。"
 						+ "セッションなら context.session().put(...) で変えてください");
 			}
+
+		}
+
+		/* 中の Data も書き換えられないものを見せる（遅延読み込みは、写すと読み込んでしまうのでそのまま） */
+		@Override
+		Data found (Data data) {
+
+			return data instanceof Async || data instanceof ReadOnlyData ? data : data.readOnlyCopy();
+
+		}
+
+		@Override
+		List<Data> found (List<Data> list) {
+
+			return list instanceof Async ? list
+				: java.util.Collections.unmodifiableList(new ArrayList<>(list.stream().map(this::found).toList()));
+
+		}
+
+		/* Map の入ったキーを getData で読んだとき。3.5 までは書き戻そうとして、読むだけで例外だった */
+		@Override
+		Data keepConverted (String key, Data converted) {
+
+			return converted.readOnlyCopy();
+
+		}
+
+		@Override
+		List<Data> keepConverted (String key, List<Data> converted) {
+
+			return java.util.Collections.unmodifiableList(converted);
 
 		}
 

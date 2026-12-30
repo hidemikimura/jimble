@@ -56,19 +56,14 @@ public class EnumValidator implements IValidator {
 			return true;
 		}
 
-		try {
-			Class<? extends Enum<?>> enumType = this.settings.getObject("enum_type");
-			for (Object e : enumType.getEnumConstants()) {
-				if (e instanceof Enum<?> eo) {
-					if (eo.name().equals(str)) {
-						return true;
-					}
-				}
+		Class<? extends Enum<?>> enumType = this.settings.getObject("enum_type");
+		for (Enum<?> e : enumType.getEnumConstants()) {
+			if (e.name().equals(str)) {
+				return true;
 			}
-			return false;
-		} catch (Exception ex) {
-			return false;
 		}
+
+		return false;
 
 	}
 

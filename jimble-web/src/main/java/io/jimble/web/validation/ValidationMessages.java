@@ -39,6 +39,13 @@ public final class ValidationMessages {
 	/** エラー情報のキー：入力値 */
 	public static final String KEY_INPUT = "input";
 
+	/** 設定値のキー：{@link InvalidInputException} の文言（種別は {@code Custom}。3.6.0） */
+	public static final String KEY_MESSAGE = "message";
+
+	/* 複数行の検証（ValidationRules#validate(DB, List)）の一覧と、行番号のキー */
+	static final String KEY_ROWS = "rows";
+	static final String KEY_INDEX = "index";
+
 	/* 種別 → 文言を作る関数（種別, 設定値） */
 	private static final Map<ValidationErrorType, BiFunction<ValidationErrorType, Data, String>> MESSAGES =
 		new LinkedHashMap<>();
@@ -80,9 +87,12 @@ public final class ValidationMessages {
 		MESSAGES.put(ValidationErrorType.CharacterType, (type, s) -> "使用できない文字が含まれています");
 		MESSAGES.put(ValidationErrorType.Integer, (type, s) -> range(s, "整数"));
 		MESSAGES.put(ValidationErrorType.Number, (type, s) -> range(s, "数値"));
+		MESSAGES.put(ValidationErrorType.Decimal, (type, s) -> decimal(s));
+		MESSAGES.put(ValidationErrorType.Count, (type, s) -> count(s));
+		MESSAGES.put(ValidationErrorType.Structure, (type, s) -> "項目のまとまり（オブジェクト）で指定してください");
 		MESSAGES.put(ValidationErrorType.TextLength, (type, s) -> length(s, "文字"));
 		MESSAGES.put(ValidationErrorType.TextByteLength, (type, s) -> length(s, "バイト"));
-		MESSAGES.put(ValidationErrorType.Custom, (type, s) -> "入力内容を確認してください");
+		MESSAGES.put(ValidationErrorType.Custom, (type, s) -> custom(s));
 		MESSAGES.put(ValidationErrorType.Error, (type, s) -> "検証できませんでした");
 		MESSAGES.put(ValidationErrorType.Unknown, (type, s) -> "入力内容を確認してください");
 
@@ -105,6 +115,12 @@ public final class ValidationMessages {
 		for (String key : errors.keySet()) {
 
 			Object value = errors.get(key);
+
+			if (KEY_ROWS.equals(key) && value instanceof List<?> rows) {
+				messages.put(key, rows(rows));
+				continue;
+			}
+
 			if (!(value instanceof Data error)) {
 				continue;
 			}
@@ -128,6 +144,28 @@ public final class ValidationMessages {
 	}
 
 	/**
+	 * 複数行のエラーを、行ごとの文言に変える（{@code index} は 1 始まりのまま）
+	 *
+	 * @param rows	行ごとのエラー情報
+	 * @return	行ごとの文言
+	 */
+	private static List<Data> rows (List<?> rows) {
+
+		List<Data> result = new ArrayList<>();
+
+		for (Object row : rows) {
+			if (row instanceof Data errors) {
+				Data messages = new Data().putData(KEY_INDEX, errors.get(KEY_INDEX));
+				messages.putAll(toMessages(errors));
+				result.add(messages);
+			}
+		}
+
+		return result;
+
+	}
+
+	/**
 	 * 1件分の文言
 	 *
 	 * @param error	エラー情報
@@ -136,7 +174,7 @@ public final class ValidationMessages {
 	public static String message (Data error) {
 
 		ValidationErrorType type = type(error);
-		Data settings = error.getDataOptional(KEY_SETTING);
+		Data settings = error.findData(KEY_SETTING).orElseGet(Data::new);
 
 		BiFunction<ValidationErrorType, Data, String> message = MESSAGES.get(type);
 
@@ -170,6 +208,49 @@ public final class ValidationMessages {
 		}
 
 		return "%sで入力してください".formatted(unit);
+
+	}
+
+	/**
+	 * 検証器が決めた文言（無ければ既定）
+	 *
+	 * @param settings	設定値
+	 * @return	文言
+	 */
+	private static String custom (Data settings) {
+
+		String message = settings.getString(KEY_MESSAGE);
+
+		return message == null || message.isEmpty() ? "入力内容を確認してください" : message;
+
+	}
+
+	/**
+	 * 小数（範囲と桁）
+	 *
+	 * @param settings	設定値
+	 * @return	文言
+	 */
+	private static String decimal (Data settings) {
+
+		String message = range(settings, "数値");
+
+		return settings.containsKey("integer_digits")
+			? "%s（整数部 %d 桁、小数部 %d 桁まで）".formatted(message
+				, settings.getInt("integer_digits"), settings.getInt("fraction_digits"))
+			: message;
+
+	}
+
+	/**
+	 * 件数
+	 *
+	 * @param settings	設定値
+	 * @return	文言
+	 */
+	private static String count (Data settings) {
+
+		return "%d 件以上 %d 件以下で指定してください".formatted(settings.getInt("min"), settings.getInt("max"));
 
 	}
 

@@ -239,11 +239,17 @@ public final class Route {
 	/**
 	 * このルートに付いている属性のキー（要件 D-157）
 	 *
-	 * @return	キー
+	 * <p>
+	 * 書いてあるものだけ（既定値のままのキーは入らない）。
+	 * ルーターを確定したあとは、ブロックから引き継いだものも入る。
+	 * </p>
+	 *
+	 * @return	キー（変更できない）
+	 * @since 3.6.0
 	 */
-	java.util.Collection<AttributeKey<?>> attributeKeys () {
+	public java.util.Collection<AttributeKey<?>> attributeKeys () {
 
-		return attributes.keySet();
+		return java.util.Collections.unmodifiableSet(attributes.keySet());
 
 	}
 
@@ -330,6 +336,20 @@ public final class Route {
 			attributes.put(key, scope.resolveAttribute(key));
 
 		}
+
+	}
+
+	/**
+	 * このルートで動くフィルタの宣言（要件 D-324）
+	 *
+	 * <p>ルーターを確定する前は空。</p>
+	 *
+	 * @return	フィルタ
+	 * @since 3.6.0
+	 */
+	public RouteHooks hooks () {
+
+		return RouteHooks.of(beforeHooks, afterHooks, errorHooks);
 
 	}
 

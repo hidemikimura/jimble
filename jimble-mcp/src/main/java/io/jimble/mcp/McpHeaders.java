@@ -83,7 +83,7 @@ public final class McpHeaders {
 	 */
 	private static String validateParams (WebContext context, Data body) {
 
-		Data arguments = body.getDataOptional("params").getDataOptional("arguments");
+		Data arguments = body.findData("params").flatMap(params -> params.findData("arguments")).orElseGet(Data::new);
 
 		for (Map.Entry<String, String> entry : context.request().source().headers().entrySet()) {
 
@@ -171,7 +171,7 @@ public final class McpHeaders {
 	 */
 	public static String nameOf (Data body) {
 
-		Data params = body.getDataOptional("params");
+		Data params = body.findData("params").orElseGet(Data::new);
 
 		String name = params.getStringOptional("name");
 

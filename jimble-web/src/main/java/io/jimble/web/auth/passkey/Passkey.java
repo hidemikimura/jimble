@@ -1185,7 +1185,7 @@ public final class Passkey {
 			throw new IllegalArgumentException("type が public-key ではありません");
 		}
 
-		Data response = credential.getDataOptional("response");
+		Data response = credential.findData("response").orElseGet(Data::new);
 
 		if (response == null || response.isEmpty()) {
 			throw new IllegalArgumentException("response がありません");

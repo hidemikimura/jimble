@@ -13,10 +13,16 @@ import io.jimble.mq.MqQueue;
 import io.jimble.mq.status.MqStatus;
 import io.jimble.util.data.Data;
 import io.jimble.util.log.Log;
+import io.jimble.util.thread.VirtualThreadManager;
 import io.jimble.web.context.WebContext;
 import io.jimble.web.http.HttpException;
+import io.jimble.web.input.Input;
+import io.jimble.web.input.InputField;
+import io.jimble.web.input.InputValues;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Future;
 
 /**
  * 手で触るための口
@@ -33,6 +39,14 @@ import java.util.List;
  */
 public final class JobsController {
 
+	/** キューの様子を数えるのを待つ上限 */
+	private static final Duration STATUS_TIMEOUT = Duration.ofSeconds(10);
+
+	/* 申請の入力 */
+	private static final InputField<Long> STAFF_ID = InputField.int64("staff_id").required().min(1L);
+	private static final InputField<Long> AMOUNT = InputField.int64("amount").required().min(1L);
+	private static final InputField<Integer> IN_DAYS = InputField.int32("in_days").range(-3650, 3650);
+
 	private JobsController () {
 	}
 
@@ -47,15 +61,12 @@ public final class JobsController {
 	 */
 	static void createRequest (WebContext context) {
 
-		Data body = context.request().bodyAll();
+		// 型・範囲・必須は項目の定義にある。通らなければ 422（どの項目が、なぜかも返る）
+		InputValues body = Input.of(context.request()).form(STAFF_ID, AMOUNT, IN_DAYS).validate();
 
-		long staffId = body.getLong("staff_id");
-		long amount = body.getLong("amount");
-		int inDays = body.getInt("in_days");
-
-		if (staffId <= 0 || amount <= 0) {
-			throw new HttpException(400, "staff_id と amount を入れてください");
-		}
+		long staffId = body.get(STAFF_ID);
+		long amount = body.get(AMOUNT);
+		int inDays = body.get(IN_DAYS, 0);
 
 		DB db = DBUtil.getMainDB();
 
@@ -141,15 +152,28 @@ public final class JobsController {
 	 * {@code Metrics.gauge("mq.notice.pending", () -> queue.pendingCount())} と書く。
 	 * </p>
 	 *
+	 * <p>
+	 * 2本の数えは並べて投げる。<b>{@code joinOrThrow} が正常に戻ったときだけ返す</b>——
+	 * 片方が落ちたのに「0件」と見せない。
+	 * </p>
+	 *
 	 * @param context	コンテキスト
 	 */
 	static void queueStatus (WebContext context) {
 
-		MqQueue queue = new MqQueue(JobsQueue.NOTICE);
+		try (VirtualThreadManager threads = new VirtualThreadManager()) {
 
-		context.response()
-			.json("pending", queue.pendingCount())
-			.json("dead", deadCount());
+			// context は渡さない（リクエストの Context は、別のスレッドへ引き継がない）
+			Future<Long> pending = threads.submit(() -> new MqQueue(JobsQueue.NOTICE).pendingCount());
+			Future<Long> dead = threads.submit(JobsController::deadCount);
+
+			threads.joinOrThrow(STATUS_TIMEOUT);
+
+			context.response()
+				.json("pending", pending.resultNow())
+				.json("dead", dead.resultNow());
+
+		}
 
 	}
 

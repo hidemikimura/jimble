@@ -125,7 +125,7 @@ Key '/' may not be followed by token: '*'
 ## 設定キー
 
 **ここに出ているのが、jimble が読むキーの全部です。**
-出ていないキーは読みません（打ち間違いは黙って無視されます）。
+出ていないキーは読みません（書き間違いは[起動時に知らせます](#書き間違いを起動時に見つける)）。
 値は**既定値**なので、変えないものは書かなくて構いません。
 
 > [!NOTE]
@@ -149,6 +149,8 @@ server {
 	idle_timeout         = 60s      # 何もしない接続を閉じるまで
 	compression          = true     # 文字の応答（1KB 以上）を gzip で返すか
 	trust_proxy          = false    # ロードバランサの後ろに置くまで false（下を参照）
+	trusted_proxies      = []       # 信じる中継の範囲（IP / CIDR）。中継が2段以上なら書く
+	client_ip_header     = ""       # 送り元の IP が入るヘッダ（例: CF-Connecting-IP）
 	access_log           = true     # 切ると速くなるが、何が起きたか残らない
 	bot_access_log       = true     # ボットのアクセスログを分けるか
 	access_log_mask      = []       # アクセスログのクエリで値を伏せる名前（token などは書かなくても伏せる）
@@ -163,6 +165,10 @@ server {
 
 metrics {
 	enabled = true                  # メトリクスを数えるか
+}
+
+validation {
+	internal_error = "throw"        # 検証器そのものの失敗。throw = 500 / invalid = 422（3.5 までの返し方）
 }
 
 router {
@@ -213,7 +219,7 @@ assets {
 
 template {
 	package      = "gg.jte.generated.precompiled"   # 事前コンパイルの出力先
-	content_type = "text/html; charset=utf-8"
+	content_type = "Html"                           # Html | Plain（jte のエスケープの種別。応答の Content-Type ではない）
 	json_fallback = false   # view() のページに Accept: application/json で来たら、テンプレートに渡したデータを JSON で返すか
 }
 
@@ -325,7 +331,7 @@ hash {
 
 rate_limit {
 	enabled = true
-	store   = "db"     # db | memory | redis
+	store   = "memory" # memory | redis | db
 }
 
 altcha {
@@ -454,7 +460,7 @@ db {
 }
 
 db_sticky {
-	use = false   # 書いたあと、同じリクエストの読みを書き側に寄せるか
+	use = true    # 書いたあと、同じリクエストの読みを書き側に寄せるか
 }
 
 log {
@@ -527,7 +533,7 @@ batch {
 
 batch_manager {
 	enabled  = false                    # 利用者名かパスワードが空だと画面が生えない
-	path     = "/batch-manager"
+	path     = "/jimble/batch/manager"
 	realm    = "jimble batch manager"
 	username = ${?BATCH_MANAGER_USER}
 	password = ${?BATCH_MANAGER_PASSWORD}
@@ -552,14 +558,68 @@ mcp {
 	instructions    = ""          # モデルへの手引き（server/discover で返す）
 	page_size       = 100         # 一覧の1ページの件数
 	allowed_origins = []          # 許すオリジン
+	validate_input  = true        # ツールの前に、引数を inputSchema で確かめる
+	validate_output = warn        # 結果を outputSchema と照らす（off / warn / error。書かなければ、ローカルは warn、それ以外は off）
+	strict_schema   = false       # 書いてあるのに効かない条件のある宣言を、登録で止める（false は WARN だけ）
 }
 
 jimble {
+	conf_check           = "warn"   # 設定の書き間違いを見つけたとき。warn | error（起動を止める）| off（3.6.0 から）
+	app_keys             = []       # アプリのキー（["shop"] など）。書くと、宣言していない最上位のキーも間違いにする。書かなければ、綴りが近いものだけ知らせる（3.6.0 から）
 	io.buffer_size       = 64KiB    # ファイル・ストリームを送るときに1回に写す大きさ／JSON を溜める上限
 	read_only_container  = false    # 書き込めないコンテナで動かすか
 
 	# server.port は -Djimble.server.port=8080 でも指定できる（システムプロパティが優先）
 }
+```
+
+## 書き間違いを起動時に見つける
+
+**知らないキー・型違い・単位の書き忘れを、起動時に場所と直し方つきで言います**（3.6.0 から）。
+以前は `server.prt = 12345` と書いても、何も言わずに既定の 9000 で動いていました。
+
+```
+設定を確かめてください（1 件）:
+  - server.prt: 知らないキーです（書いても効きません）。port ではありませんか（application.conf:3）。綴りを直すか、使っていなければ消してください
+```
+
+| `jimble.conf_check` | |
+| --- | --- |
+| `warn`（既定） | WARN のログを出して続けます。上げただけのアプリが止まることはありません |
+| `error` | 間違いが1つでもあれば、全部まとめて例外にして止めます。**新しいアプリの雛形はこちらです** |
+| `off` | 確かめません |
+
+`JimbleServer.start` は、Web・DB・共通のキーを自動で確かめます。**バッチ・MQ・MCP を使うなら、その定義を自分で渡します**
+（クラスパスは走査しません）。DB に繋ぐ前に見られるよう、`Bootstrap` のいちばん上に書きます。
+
+```java
+ConfCheck.enforce(WebConfSchema.schema(), BatchConfSchema.schema(), MqConfSchema.schema());
+```
+
+| 定義 | キー |
+| --- | --- |
+| `UtilConfSchema`（いつも入る） | `jimble` `metrics` `paging` `cipher` `hash` `mail` `async` |
+| `DbConfSchema` | `db` `redis` `migration` `codegen` `cache` `sql` `sql_cache` `log` `db_sticky` |
+| `WebConfSchema`（DB の定義も入る） | `server` `cookie` `session` `auth` など |
+| `BatchConfSchema` / `MqConfSchema` | `batch` `scheduler` / `mq` |
+| `BatchManagerConfSchema` / `McpConfSchema` | `batch_manager` / `mcp` |
+
+渡していないモジュールのキー（`mq { ... }` など）が書いてあれば、「確かめていません」と出します。
+
+**アプリのキーは断りません。**`shop { ... }` のような最上位の名前は自由に使えます。`sever` のように jimble の名前に近いときだけ知らせます。
+`jimble.app_keys = ["shop"]` と宣言すると、宣言していない最上位のキーも間違いになり、`sever { ... }` も `error` で止まります。
+`server.my_option` のように jimble の名前の中へ足しているなら、それもここに書きます。
+
+**値は出しません。**報告するのはキー・ファイル名・行だけです。
+
+### 一覧を機械で読む
+
+キー・型・既定値・秘密かどうかを、同じ定義から取り出せます。
+
+```java
+WebConfSchema.schema().toData()         // キーの一覧
+WebConfSchema.schema().toJsonSchema()   // エディタ向けの JSON Schema
+ConfCheck.inspect(Conf.conf(), WebConfSchema.schema()).toData()   // 検査の結果（例外もログも出さない）
 ```
 
 ## Redis クラスターに繋ぐ

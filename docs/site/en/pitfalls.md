@@ -206,6 +206,21 @@ The HTTP headers are visible at `onUpgrade` and nowhere else.
 
 **Fix**: write it so that running it again changes nothing. [MQ](./mq) has the details.
 
+## A batch failed, but cron sees success
+
+**Cause**: the exit code is decided with `result.isExecuted()`. It means "it ran", so it is `true` even when the batch threw or was canceled.
+
+**Fix**: use `System.exit(result.exitCode(ExitCodePolicy.completed_only))` ([Batch](./batch)).
+
+## An MCP tool does not run and says the arguments are wrong
+
+**Cause**: since 3.6.0 a tool does not run when the arguments do not match its `inputSchema`.
+The usual three: a number sent as a string (`"page":"2"`), `null` sent to mean "not given",
+and an array of strings whose items are declared as `JsonSchema.object()`.
+
+**Fix**: the response names each position and how to fix it. If the declaration is what is wrong, use `nullable()` or
+`JsonSchema.ofString()` ([MCP](./mcp)).
+
 ## A HOCON comment breaks the config
 
 ```

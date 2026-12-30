@@ -180,7 +180,7 @@ final class TableShape {
 				continue;
 			}
 
-			result.getDataOptional(table).put(key, value);
+			result.getOrCreateData(table).put(key, value);
 
 		}
 

@@ -466,6 +466,7 @@ MySQL の `JSON`、PostgreSQL の `json` / `jsonb` の列は、**読んだ時点
 ```java
 row.getStringList("tags");      // ["a", "b"]  配列の列
 row.getData("options");         // オブジェクトの列
+row.findData("options");        // 同じものを Optional で（NULL なら空。行は変わらない。3.6.0 から）
 row.getString("tags");          // "a"  ← 配列の先頭の要素だけ。JSON の文字ではない
 ```
 

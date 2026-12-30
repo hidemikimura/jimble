@@ -100,6 +100,22 @@ public final class NestedParameterParser {
 	}
 
 	/**
+	 * 1つの口（クエリかフォーム）だけを入れ子に組む
+	 *
+	 * @param flat	{@link Request#bodyQuery()} か {@link Request#bodyForm()}
+	 * @return	入れ子に組んだもの（ほかの口は混ざらない）
+	 * @throws HttpException	段・添字が上限を超えるとき（400）
+	 * @since 3.6.0
+	 */
+	public static Data nest (Data flat) {
+
+		Data data = new Data();
+		putAll(data, flat, new int[]{0});
+		return data;
+
+	}
+
+	/**
 	 * まとめて入れる
 	 *
 	 * @param data	入れ先

@@ -2,6 +2,8 @@ package io.jimble.mcp;
 
 import io.jimble.mcp.prompt.McpPrompt;
 import io.jimble.mcp.resource.McpResource;
+import io.jimble.mcp.schema.JsonSchema;
+import io.jimble.mcp.schema.SchemaViolation;
 import io.jimble.mcp.tool.McpTool;
 import io.jimble.mcp.tool.ToolResult;
 import io.jimble.util.data.Data;
@@ -31,6 +33,9 @@ import java.util.function.Supplier;
  */
 public final class McpDispatch {
 
+	/* 1度に知らせる違反の上限 */
+	private static final int MAX_VIOLATIONS = 20;
+
 	/** 登録簿 */
 	private final McpRegistry registry;
 
@@ -56,6 +61,9 @@ public final class McpDispatch {
 		this.registry = registry;
 		this.stdio = stdio;
 
+		// 設定の書き間違いは、ツールが動いたあとではなく起動時に知らせる
+		McpConf.validateOutput();
+
 	}
 
 	/* stdio で受けるか */
@@ -79,7 +87,7 @@ public final class McpDispatch {
 
 		Object id = body.get("id");
 		String method = body.getString("method");
-		Data params = body.getDataOptional("params");
+		Data params = body.findData("params").orElseGet(Data::new);
 
 		/*
 		 * 通知（id が無い）は受け取るだけ。本文は付けない（仕様 MUST）。
@@ -96,7 +104,7 @@ public final class McpDispatch {
 		 * HTTP はヘッダを運んでくるので突き合わせる（要件 F-MCP-05）。
 		 * stdio にはヘッダの層が無いので、_meta だけを見る。
 		 */
-		String metaVersion = params.getDataOptional("_meta")
+		String metaVersion = params.findData("_meta").orElseGet(Data::new)
 			.getStringOptional(McpProtocol.META_PROTOCOL_VERSION);
 
 		if (headerVersion != null && !metaVersion.isEmpty() && !metaVersion.equals(headerVersion)) {
@@ -327,21 +335,35 @@ public final class McpDispatch {
 		// 呼ばれるたびに1つ作る（原則3）
 		McpTool tool = supplier.get();
 
-		Data arguments = params.getDataOptional("arguments");
+		boolean validates = McpConf.validateInput() && tool.validatesInput();
 
-		String missing = missingRequired(tool, arguments);
+		Object given = params.get("arguments");
 
-		if (missing != null) {
+		if (validates && given != null && !(given instanceof Map<?, ?>)) {
+			// 要求の形そのものが仕様に合わない（引数の中身の間違いではない）
+			return McpResponse.of(McpErrors.of(id, McpErrors.INVALID_PARAMS
+				, "arguments は JSON のオブジェクトにしてください"), 200);
+		}
+
+		Data arguments = params.findData("arguments").orElseGet(Data::new);
+
+		String invalid = validates
+			? inputViolations(tool.inputSchema(), arguments)
+			: missingRequired(tool, arguments);
+
+		if (invalid != null) {
 			/*
-			 * 引数が足りないのは「モデルが直せる」種類なので、
-			 * プロトコルのエラーではなく isError で返す。
+			 * 引数の間違いは「モデルが直せる」種類なので、
+			 * プロトコルのエラーではなく isError で返す。ツールは呼ばない。
 			 */
-			return McpResponse.of(result(id, ToolResult.error(missing).toData()), 200);
+			return McpResponse.of(result(id, ToolResult.error(invalid).toData()), 200);
 		}
 
 		try {
 
-			return McpResponse.of(result(id, tool.call(context, arguments).toData()), 200);
+			Data called = tool.call(context, arguments).toData();
+
+			return McpResponse.of(result(id, checkOutput(name, tool.outputSchema(), called)), 200);
 
 		} catch (Exception ex) {
 
@@ -360,7 +382,98 @@ public final class McpDispatch {
 	}
 
 	/**
-	 * 足りない必須の引数
+	 * 引数の、宣言に合わないところ
+	 *
+	 * @param schema	宣言
+	 * @param arguments	引数
+	 * @return	モデルに返す文。合っていれば null
+	 */
+	private static String inputViolations (JsonSchema schema, Data arguments) {
+
+		// 1つ多く集めて、上限を超えたかどうかを知る
+		List<SchemaViolation> violations = schema.validate(arguments, MAX_VIOLATIONS + 1);
+
+		return violations.isEmpty() ? null
+			: "引数が正しくないので、ツールは実行していません。次を直して呼び直してください:\n" + lines(violations);
+
+	}
+
+	private static String lines (List<SchemaViolation> violations) {
+
+		StringBuilder text = new StringBuilder();
+
+		for (SchemaViolation violation : violations.subList(0, Math.min(violations.size(), MAX_VIOLATIONS))) {
+			text.append("- ").append(violation).append('\n');
+		}
+
+		if (violations.size() > MAX_VIOLATIONS) {
+			text.append("- ほかにもあります（先頭の %d 件だけ出しています）\n".formatted(MAX_VIOLATIONS));
+		}
+
+		return text.toString().stripTrailing();
+
+	}
+
+	/**
+	 * 成功した結果を {@code outputSchema} と照らす
+	 *
+	 * @param name		ツールの名前
+	 * @param schema	宣言。無ければ null
+	 * @param called	ツールの結果
+	 * @return	返す結果
+	 */
+	private static Data checkOutput (String name, JsonSchema schema, Data called) {
+
+		McpConf.OutputCheck check = McpConf.validateOutput();
+
+		// 失敗（isError）は宣言の対象ではない
+		if (schema == null || check == McpConf.OutputCheck.off || called.getBoolean("isError")) {
+			return called;
+		}
+
+		String mismatch = outputViolations(schema, called.get("structuredContent"));
+
+		if (mismatch == null) {
+			return called;
+		}
+
+		String message = "ツール %s の結果が outputSchema と違います:\n%s".formatted(name, mismatch);
+
+		if (check == McpConf.OutputCheck.warn) {
+			Log.warn(message);
+			return called;
+		}
+
+		Log.error(message);
+
+		// もう動いたあとなので、「直して呼び直す」と読ませない（副作用が2度起きる）
+		return ToolResult.error("ツール %s は実行されましたが、結果の形がサーバーの宣言と違うため返せません。サーバー側の間違いなので、呼び直しても直りません"
+			.formatted(name)).toData();
+
+	}
+
+	private static String outputViolations (JsonSchema schema, Object structured) {
+
+		if (structured == null) {
+			return "- structuredContent がありません。ToolResult の structured(...) で付けてください";
+		}
+
+		List<SchemaViolation> violations;
+
+		try {
+			// 日付や列挙も入りうるので、相手に届く JSON にしてから見る
+			Data sent = McpJson.read(new Data().putData("value", structured).getJsonString());
+			violations = schema.validate(sent.get("value"), MAX_VIOLATIONS + 1);
+		} catch (RuntimeException ex) {
+			return "- 結果を JSON にして確かめられませんでした: " + ex;
+		}
+
+		return violations.isEmpty() ? null : lines(violations);
+
+	}
+
+	/**
+	 * 足りない必須の引数（引数を確かめないときの、3.5 までと同じ見方）
 	 *
 	 * @param tool		ツール
 	 * @param arguments	引数
@@ -503,7 +616,7 @@ public final class McpDispatch {
 		}
 
 		McpPrompt prompt = supplier.get();
-		Data arguments = params.getDataOptional("arguments");
+		Data arguments = params.findData("arguments").orElseGet(Data::new);
 
 		return McpResponse.of(result(id
 			, McpPrompt.toResult(prompt.description(), prompt.get(context, arguments))), 200);

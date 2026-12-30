@@ -98,10 +98,21 @@ public abstract class JimbleRunTask extends DefaultTask {
 	/* 作り直し */
 	private GradleBuild gradleBuild;
 
+	/* いまの様子（jimbleInfo が読む） */
+	private RunState state;
+
 	/* アプリが起きるのを待つ上限 */
 	private Duration startTimeout;
 
 	// region 設定
+
+	/**
+	 * {@code build/}（様子を書く所）
+	 *
+	 * @return	置き場
+	 */
+	@Internal
+	public abstract DirectoryProperty getBuildDir ();
 
 	/**
 	 * 起動クラス
@@ -336,6 +347,11 @@ public abstract class JimbleRunTask extends DefaultTask {
 			, getProjectDir().get().getAsFile()
 		);
 
+		this.state = new RunState(getBuildDir().get().getAsFile().toPath(), log);
+
+		// 起動したアプリが、組み立て終わったルートをここへ書く（要件 D-324）
+		System.setProperty("jimble.info_file", state.appFile().toString());
+
 		this.gradleBuild = new GradleBuild(
 			getRootDir().get().getAsFile()
 			, List.copyOf(getBuildTasks().get())
@@ -380,6 +396,13 @@ public abstract class JimbleRunTask extends DefaultTask {
 	 * アプリを起動する
 	 */
 	private void startApp () {
+
+		launch();
+		state.write(lastOutcome.success() ? RunState.Phase.running : RunState.Phase.start_failed, appSpec.port());
+
+	}
+
+	private void launch () {
 
 		if (AppRunner.isPortTaken(appSpec.port())) {
 
@@ -587,7 +610,14 @@ public abstract class JimbleRunTask extends DefaultTask {
 	 */
 	private BuildOutcome build () {
 
-		return gradleBuild.run();
+		state.write(RunState.Phase.building, appSpec.port());
+		BuildOutcome outcome = gradleBuild.run();
+
+		if (!outcome.success()) {
+			state.write(RunState.Phase.build_failed, appSpec.port());
+		}
+
+		return outcome;
 
 	}
 
@@ -611,6 +641,11 @@ public abstract class JimbleRunTask extends DefaultTask {
 		}
 
 		stopApp();
+
+		if (state != null) {
+			state.write(RunState.Phase.stopped, appSpec.port());
+			System.clearProperty("jimble.info_file");
+		}
 
 	}
 

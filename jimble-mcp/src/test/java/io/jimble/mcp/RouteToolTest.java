@@ -109,7 +109,7 @@ class RouteToolTest {
 				.description("条件で探す")
 				.input(JsonSchema.object()
 					.object("filter", "絞り込み", JsonSchema.object().string("status", "状態"))
-					.array("tag", "タグ", JsonSchema.object())));
+					.array("tag", "タグ", JsonSchema.ofString())));
 
 			// 説明を書かない（メソッドとパスが説明になる）
 			tool("no_description", RouteTool.of("GET", "/api/health"));

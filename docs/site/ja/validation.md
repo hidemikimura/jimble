@@ -33,11 +33,18 @@ ValidationRule rule = new ValidationRule()
 | 文字数 | `textLength(min, max)` / `textLengthMin(min)` / `textLengthMax(max)` |
 | バイト数 | `textByteLength(min, max[, charset])` / `textByteLengthMin` / `textByteLengthMax`（既定 UTF-8） |
 | 数値 | `integer()` / `integer(min, max)` / `integerMin` / `integerMax` / `number()` / `number(min, max)` / `numberMin` / `numberMax` |
+| 型を決めた数（3.6.0） | `int32()` / `int32(min, max)` / `int64()` / `int64(min, max)` / `decimal()` / `decimal(precision, scale[, min, max])` |
 | 形式 | `bool()` / `email()` / `url()` / `domain()` / `date()` / `date(format)` / `regex(regex)` / `enumType(Class)` |
 | 文字種 | `characterType(CharacterType[])` / `characterType(Character[])` / 両方 |
 | 自作 | `custom(IValidator)` |
 | 分岐 | `insertRequired()` |
-| 値の数 | `single()`（3.2.0） |
+| 値の数 | `single()`（3.2.0） / `multiple()`（3.6.0） |
+
+> [!NOTE]
+> **`integer()` は long の範囲まで通します。**`"2147483648"` は検査を通り、そのあとの `getInt` が落ちます（500）。
+> `getInt` で読む項目には **`int32()`**、`getLong` には `int64()`、`getBigDecimal` には `decimal()` を積んでください（3.6.0）。
+> 通った値は、対応する getter で必ず読めます。この3つは `single()` も兼ねるので、一覧で受けるなら続けて `multiple()` を積みます。
+> 読む場所まで決めるなら、下の「型付きの入力」を使います。
 
 > [!NOTE]
 > **`empty()` 以外は、空を通します。**
@@ -87,7 +94,36 @@ ValidationRule rule = new ValidationRule()
 - **送られてこなかった項目は、`empty()`（`required()`）を積んだルールだけ落とします。**ほかのルールは見ません
 - `insertRequired()` を付けたルールは「登録のときだけ必須、更新は送られたときだけ見る」です（下の「登録のときだけ必須」）
 - 1つの列に配列が来たら、要素ごとに回します
-- `put(rule)`（列なし）で、項目に紐づかない相関チェックも書けます
+- `put(rule)`（列なし）で、項目に紐づかない相関チェックも書けます。どの列の誤りかは `InvalidInputException` で決めます（下の「検証器を自作する」）。決めなければ項目名は `unknown` です
+
+### 検証器を自作する
+
+`custom(...)` は、**入力の誤りなら `false`** を返します。理由や列を添えたいときは `InvalidInputException` を投げます（3.6.0）。文言は 422 の本文にそのまま載ります。
+
+```java
+rules.put(new ValidationRule().custom((db, req, insert, value) -> {
+	if (req.getInt("start") >= req.getInt("end")) {
+		throw new InvalidInputException(Event.end, "終わりは始まりより後にしてください");
+	}
+	return true;
+}));
+```
+
+**ほかの例外は、入力の誤りとして扱いません**（3.6.0）。
+
+| 検証器が出したもの | 結果 |
+| --- | --- |
+| `false` / `InvalidInputException` | 422 |
+| `DataConversionException`（**リクエストの値**を `req.getInt(...)` などで読めなかった） | 422（その項目の誤り） |
+| `ValidationException`（中で別の `rules.validate(...)` を回した） | 422（中のエラーを重ねる） |
+| ほかの `HttpException`（403 など） | そのまま |
+| そのほか（検証器のバグ、DB の失敗、DB の行を読めなかった `DataConversionException`） | **500**。`ValidatorFailedException` に項目・検証器・元の例外が入り、実行 ID つきでログに出る |
+
+> [!WARN]
+> 3.5 までは、検証器のバグも DB の失敗も 422（「検証できませんでした」）になり、原因がどこにも残りませんでした。
+> **`Integer.parseInt(...)` の `NumberFormatException` などを 422 の代わりに使っていた検証器は、`false` を返すように直してください。**
+> 直すまでのあいだは `validation.internal_error = "invalid"` で 3.5 までの 422 に戻せます（原因は ERROR でログに出ます）。
+> 対象列の無い `put(rule)` が `false` を返しても素通りしていたのも直しました。こちらは設定では戻りません。
 
 ### 生のエラーの形
 
@@ -116,6 +152,51 @@ ValidationRule rule = new ValidationRule()
 > `ValidationMessages` は **static でグローバル**です。テストで差し替えたら
 > `finally` で `ValidationMessages.reset()` してください。
 > 忘れると、**あとから走ったテストだけが落ちます。**
+
+## 型付きの入力（Input）
+
+**検査と取り出しに同じ定義を使う**読み方です（3.6.0）。項目を `InputField` で決め、**どこから読むか**を書きます。
+
+```java snippet=typed-input
+```
+
+- **口を混ぜません。**`bodyAll()` は path → query → form → json の順に上書きするので、`/items/1` に `{"id": 9}` を送ると id は 9 です。`path(ID)` はパスだけを見ます
+- 違反は全部まとめて 422 です。項目名は位置つき（`items[2].count`）で、本文の形は `ValidationRules` と同じです
+- 項目は変えられない値なので、`static final` で持って使い回します。`in.get(...)` には読むときに渡したものを渡します
+
+| 作る | 取り出す型 |
+| --- | --- |
+| `InputField.string(名前)` | `String` |
+| `InputField.int32(名前)` / `int64(名前)` | `Integer` / `Long` |
+| `InputField.decimal(名前)` / `decimal(名前, precision, scale)` | `BigDecimal`（JSON の小数も double を通さず、書かれた桁のまま） |
+| `InputField.bool(名前)` | `Boolean` |
+| `InputField.object(名前, 項目...)` | `InputValues`（入れ子） |
+
+| 条件 | 意味 |
+| --- | --- |
+| `required()` | 必須 |
+| `range(min, max)` / `min` / `max` | 範囲（両端を含む。整数と小数） |
+| `rule(ValidationRule)` | 文字数・メール・enum など、既存の規則を当てる（`db` は渡らない） |
+| `multiple()` / `count(min, max)` | 一覧にする / 件数。範囲と規則は `multiple()` の前に書く |
+
+無い値は、こう分かれます。
+
+| 送ったもの | `state(field)` | 任意の `get(field)` | `required()` |
+| --- | --- | --- | --- |
+| キーが無い | `MISSING` | `null` | 422 |
+| `null`（JSON） | `NULL` | `null` | 422 |
+| `""` | `BLANK` | `null` | 422 |
+| `0` / `false` | `VALUE` | `0` / `false` | 通る |
+| `[]`（`multiple()`） | `VALUE` | 空の一覧 | 422 |
+| 同じ名前が2つ | — | 422（`multiple()` なら一覧） | 422 |
+
+任意の項目は `in.get(PAGE, 1)` と既定値つきで取ります（`int page = in.get(PAGE)` は、送られてこないと落ちます）。
+部分更新では `in.isSent(TITLE)` で「送られてきたか」を見ます。
+明細は `InputField.object("items", NAME, COUNT).multiple().count(1, 100)` です。
+
+> [!NOTE]
+> `ValidationRules` の `decimal()` も同じ変換ですが、**`bodyAll()` に入った JSON の小数は、もう `Double` です**（17 桁ほど）。
+> 桁を落とせない金額などは `Input` の `json(...)` で読んでください。
 
 ## 止めるか、一覧を受け取るか
 
@@ -153,6 +234,7 @@ db.insert(...);
 **エラーのある行だけ**返り、各行に `index` が入ります（**1 始まり**）。
 
 `validate(db, list)` は、通らない行が1つでもあれば `ValidationException` です（例外の `errors()` は `{"rows": [...]}`）。
+422 の本文は `{"validation": {"rows": [{"index": 2, "name": ["入力してください"]}]}}` です（3.5 までは `{"validation": {}}` と空でした）。
 
 ## ルートにかける
 

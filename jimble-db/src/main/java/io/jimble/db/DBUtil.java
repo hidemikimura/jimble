@@ -19,6 +19,7 @@ import io.agroal.api.exceptionsorter.PostgreSQLExceptionSorter;
 import io.agroal.api.security.NamePrincipal;
 import io.agroal.api.security.SimplePassword;
 import io.jimble.util.conf.Conf;
+import io.jimble.util.conf.ConfKey;
 import io.jimble.util.metrics.Metrics;
 import io.jimble.util.io.IOUtil;
 import io.jimble.util.data.Data;
@@ -54,6 +55,8 @@ import java.util.TreeSet;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class DBUtil {
 
@@ -1464,29 +1467,16 @@ public class DBUtil {
 	 * 正しく {@code schema} と書いた人の設定は、<b>黙って無視されていた</b>。
 	 * </p>
 	 */
-	private static final Map<String, String> OLD_SPELLINGS = Map.of(
-		"maximum_pool_size", "maximumPoolSize"
-		, "minimum_idle", "minimumIdle"
-		, "idle_timeout", "idleTimeout"
-		, "max_lifetime", "maxLifetime"
-		, "connection_timeout", "connectionTimeout"
-		, "connection_init_sql", "connectionInitSql"
-		, "connection_test_query", "connectionTestQuery"
-		, "keepalive_time", "keepaliveTime"
-		, "fetch_size", "fetchSize"
-		, "schema", "scheme");
+	private static final Map<String, String> OLD_SPELLINGS = DbConfSchema.DATA_SOURCE.stream()
+		.filter(key -> !key.oldNames().isEmpty())
+		.collect(Collectors.toUnmodifiableMap(ConfKey::path, key -> key.oldNames().getFirst()));
 
-	/** 書ける名前（昔の綴りは含まない） */
-	private static final Set<String> KNOWN_KEYS = Set.of(
-		"driver", "url", "username", "password"
-		, "maximum_pool_size", "minimum_idle", "fetch_size"
-		, "idle_timeout", "max_lifetime", "connection_timeout", "keepalive_time", "leak_timeout"
-		, "validate_on_borrow"
-		, "connection_init_sql", "connection_test_query"
-		, "schema", "migration_dir", "migrate_on_startup", "codegen_name", "codegen", "mq", "required", "framework_tables", "product", "create_database_sql", "connection_pool_type"
-		, "transaction_isolation", "long_connection_log", "long_connection_time"
-		// 入れ子（値ではなく、中にまた db の設定が入るもの）
-		, "main", "read", "subs");
+	/** 書ける名前（昔の綴りは含まない）。表は {@link DbConfSchema} にある */
+	private static final Set<String> KNOWN_KEYS = Stream.concat(
+			DbConfSchema.DATA_SOURCE.stream().map(ConfKey::path)
+			// 入れ子（値ではなく、中にまた db の設定が入るもの）
+			, Stream.of("read", "subs"))
+		.collect(Collectors.toUnmodifiableSet());
 
 	/* 昔の綴りの警告を出したキー（1回だけ出す） */
 	private static final Set<String> WARNED_SPELLINGS = ConcurrentHashMap.newKeySet();

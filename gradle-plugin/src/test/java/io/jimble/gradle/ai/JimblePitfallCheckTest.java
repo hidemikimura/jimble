@@ -165,6 +165,28 @@ class JimblePitfallCheckTest {
 
 	}
 
+	@Test
+	@DisplayName("J305 exitCode(...) と isSuccess() で決めているものは見つけない。ログに出しているだけなら、isExecuted() で決めているのを見つける")
+	void exitCodePolicy () throws IOException {
+
+		assertEquals(List.of("J305:10", "J305:11", "J305:12"), check("""
+			class A {
+				static void a (BatchResult r) { System.exit(r.exitCode(ExitCodePolicy.completed_only)); }
+				static void b (BatchResult r) { System.out.println(r.isExecuted()); int code = r.exitCode(ExitCodePolicy.allow_skipped); System.exit(code); }
+				static void c (BatchResult r) { System.exit(r.isSuccess() ? 0 : 1); }
+				static void d (BatchResult r) { System.exit(r.isExecuted() ? r.exitCode(ExitCodePolicy.completed_only) : 0); }
+				static void e (BatchResult r) { if (!r.isSuccess()) { System.exit(1); } System.exit(r.isExecuted() ? 0 : 2); }
+				static void f (BatchResult r) { boolean ok = r.isSuccess(); System.exit(ok ? 0 : r.isExecuted() ? 1 : 2); }
+				static void g (BatchResult r) { int code = r.isExecuted() ? 0 : 2; if (r.isExecuted() && !r.isSuccess()) { code = 1; } System.exit(code); }
+
+				static void x (BatchResult r) { System.out.println(r.isSuccess()); System.exit(r.isExecuted() ? 0 : 1); }
+				static void y (BatchResult r) { System.out.println(r.isSuccess() ? "ok" : "ng"); System.exit(r.isExecuted() ? 0 : 1); }
+				static void z (BatchResult r) { if (!r.isSuccess()) { System.out.println("ng"); } if (r.isExecuted()) { System.exit(0); } System.exit(1); }
+			}
+			"""));
+
+	}
+
 	// endregion
 
 	// region J404

@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 public class TextByteLengthValidator implements IValidator {
 
 	/* 設定 */
-	private final Data settings = new Data();
+	private final Data settings = new Data().putData("charset", StandardCharsets.UTF_8);
 
 	/**
 	 * 最小値設定
@@ -68,10 +68,6 @@ public class TextByteLengthValidator implements IValidator {
 		String str = String.valueOf(value);
 		if (str.isEmpty()) {
 			return true;
-		}
-
-		if (!this.settings.containsKey("charset")) {
-			this.settings.put("charset", StandardCharsets.UTF_8);
 		}
 
 		Charset charset = this.settings.getObject("charset");

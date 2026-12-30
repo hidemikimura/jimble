@@ -101,6 +101,9 @@ public final class RouteTool implements Supplier<McpTool> {
 	/* 出力の形 */
 	private JsonSchema output;
 
+	/* 引数を確かめるか */
+	private boolean validatesInput = true;
+
 	/**
 	 * コンストラクタ
 	 *
@@ -205,6 +208,26 @@ public final class RouteTool implements Supplier<McpTool> {
 
 	}
 
+	/**
+	 * API を呼ぶ前に、引数を {@link #input(JsonSchema)} で確かめるか
+	 *
+	 * <p>
+	 * {@code false} にすると 3.5 までと同じ（必須の有無だけを見る）になる。
+	 * <b>宣言を直すまでのあいだの逃げ道</b>で、API 側の検査だけが残る。
+	 * </p>
+	 *
+	 * @param validates	確かめる場合 = true（既定）
+	 * @return	自分
+	 * @since 3.6.0
+	 */
+	public RouteTool validatesInput (boolean validates) {
+
+		this.validatesInput = validates;
+
+		return this;
+
+	}
+
 	// endregion
 
 	/**
@@ -216,6 +239,25 @@ public final class RouteTool implements Supplier<McpTool> {
 	public McpTool get () {
 
 		return new Invocation(this);
+
+	}
+
+	/**
+	 * パスにあるのに {@link #input(JsonSchema)} に書いていない変数
+	 *
+	 * <p>
+	 * モデルは何を渡せばいいか分からず、{@code input} を書いていなければ渡しても「宣言に無い」と断られる。
+	 * 登録したときに WARN で出る。
+	 * </p>
+	 *
+	 * @return	名前。無ければ空
+	 * @since 3.6.0
+	 */
+	public List<String> undeclaredPathVariables () {
+
+		List<String> declared = input.propertyNames();
+
+		return pathVariables.stream().filter(name -> !declared.contains(name)).toList();
 
 	}
 
@@ -285,6 +327,13 @@ public final class RouteTool implements Supplier<McpTool> {
 		public JsonSchema outputSchema () {
 
 			return source.output;
+
+		}
+
+		@Override
+		public boolean validatesInput () {
+
+			return source.validatesInput;
 
 		}
 

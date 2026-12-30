@@ -76,7 +76,7 @@ Claude Code 向けには `CLAUDE.md`、Codex 向けには `.agents/skills/jimble
 アプリ固有の決まりは `AGENTS.md` に書いてください。
 
 ```bash
-./gradlew test jimbleCheck   # テストと既知の落とし穴を確認する
+./gradlew check              # テストと既知の落とし穴を確認する（何を確かめたかは build/reports/jimble/verification.json）
 ./gradlew jimbleSkills       # jimble の版を上げたら skill を更新する
 ```
 

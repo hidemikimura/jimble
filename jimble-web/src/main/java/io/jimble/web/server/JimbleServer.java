@@ -8,6 +8,7 @@ import io.helidon.webserver.http.ServerResponse;
 import io.helidon.webserver.spi.ProtocolConfig;
 import io.jimble.core.lifecycle.Shutdown;
 import io.jimble.util.conf.Conf;
+import io.jimble.util.conf.ConfCheck;
 import io.helidon.webserver.WebServerConfig;
 import io.helidon.webserver.websocket.WsRouting;
 import io.jimble.util.log.Log;
@@ -161,6 +162,9 @@ public final class JimbleServer {
 		Objects.requireNonNull(app, "app");
 
 		checkStandardOutputEncoding();
+
+		// 設定の書き間違いを、読む前に言う（D-320。jimble.conf_check = "error" なら例外）
+		ConfCheck.enforce(WebConfSchema.schema());
 
 		// 今どの実装が有効かを出す（要件 F-U-11）
 		StartupReport.log();
@@ -320,6 +324,9 @@ public final class JimbleServer {
 				: "%d（%s）".formatted(effective.writeQueueLength()
 					, effective.smartAsyncWrites() ? "空いていればその場で書く" : "いつも列に積む")
 			, effective.connectionOptions().tcpNoDelay()));
+
+		// jimbleRun が「どのルートで動いているか」を jimbleInfo に渡す（D-324。言われたときだけ）
+		AppInfo.publish(app, server.port());
 
 		warnSecureCookieInLocal();
 		warnInsecureCookieOutsideLocal();

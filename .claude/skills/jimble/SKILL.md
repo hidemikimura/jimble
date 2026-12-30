@@ -92,9 +92,11 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 
 ```bash
 ./gradlew test jimbleCheck # テストと既知の落とし穴を確かめる（直し方と引き先つき）
+./gradlew jimbleInfo      # 版・設定・確かめ方・ルートを JSON で見る（アプリは動かさない）
 ./gradlew jimbleSkills    # jimble の版を上げたら、skill をその版に揃える（jimble-upgrade）
 ```
 
+- 確かめた範囲は `build/reports/jimble/verification.json`。`not_run` / `incomplete` は合格ではない。
 - **`jimbleCheck` が `ERROR` を出したら直す。**出力にある「直し方」と「詳しく」の URL を見る（推測で直さない）。
   誤検知なら、その行か前の行に `// jimble-check:ignore J101` と書く（`app:` は直す）
 - **`WARN` も1件ずつ見る**（ループの中の SELECT など、動いてから困るもの）
@@ -114,4 +116,4 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 - 個別：`https://jimble.io/ja/<名前>.md`（分野ごとの引き先は、それぞれの skill の終わりにある）
 
 skill に無いもの：テンプレート（jte）は `view.md`、ログは `log.md`、HTTP クライアント・CSV・XML は `util.md`、
-よくある落とし穴は `pitfalls.md`、考え方の理由は `principles.md`。
+落とし穴は `pitfalls.md`、考え方は `principles.md`、並列実行は `execution.md`。

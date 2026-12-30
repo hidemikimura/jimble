@@ -58,6 +58,21 @@ public record CheckResult(List<Finding> findings, List<Unverified> unverified, L
 	}
 
 	/**
+	 * 終わり方。<b>確かめられなかった所が残っていれば、合格にしない</b>（要件 D-321）
+	 *
+	 * @return	終わり方
+	 */
+	public Outcome outcome () {
+
+		if (!declarationErrors.isEmpty() || count(Level.ERROR) > 0 || !undecidedErrors().isEmpty()) {
+			return Outcome.failed;
+		}
+
+		return unverified.isEmpty() ? Outcome.passed : Outcome.incomplete;
+
+	}
+
+	/**
 	 * 型の分からない呼び出しの数
 	 *
 	 * @return	数
@@ -96,12 +111,14 @@ public record CheckResult(List<Finding> findings, List<Unverified> unverified, L
 			  "format": %d,
 			  "project": %s,
 			  "jimble": %s,
+			  "result": %s,
+			  "notChecked": ["compile", "test", "database"],
 			  "summary": { "error": %d, "warn": %d, "files": %d, "calls": %d, "unresolvedCalls": %d },
 			  "findings": %s,
 			  "unverified": %s,
 			  "declarationErrors": %s
 			}
-			""".formatted(JSON_FORMAT, quote(project), quote(version), count(Level.ERROR), count(Level.WARN), files, calls, unresolvedCalls()
+			""".formatted(JSON_FORMAT, quote(project), quote(version), quote(outcome().name()), count(Level.ERROR), count(Level.WARN), files, calls, unresolvedCalls()
 			, array(found), array(unknown), array(declarationErrors.stream().map(CheckResult::quote).toList()));
 
 	}

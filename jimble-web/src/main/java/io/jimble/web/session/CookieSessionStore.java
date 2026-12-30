@@ -261,7 +261,7 @@ public final class CookieSessionStore implements SessionStore {
 			return null;
 		}
 
-		Data data = envelope.getDataOptional("data");
+		Data data = envelope.getOrCreateData("data");
 
 		return new Envelope(data == null ? new Data() : data, issuedAt, seen);
 

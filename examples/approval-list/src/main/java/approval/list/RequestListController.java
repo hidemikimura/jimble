@@ -120,7 +120,7 @@ public final class RequestListController {
 
 		List<IWhere> conditions = new ArrayList<>();
 
-		List<Object> statuses = request.getObjectListOptional("status", Object.class);
+		List<Object> statuses = request.findList("status", Object.class).orElse(List.of());
 
 		if (!statuses.isEmpty()) {
 			conditions.add(Request.status.in(statuses));

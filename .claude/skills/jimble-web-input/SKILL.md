@@ -7,6 +7,25 @@ description: リクエストの値とアップロードを読むとき。bodyAll
 
 全体の決まりと、ほかの skill への案内は `jimble-web`。
 
+## 型を決めて読む（3.6.0。利用者の入力はまずこれ）
+
+検査と取り出しに同じ定義を使い、書いた口からしか読まない。違反は全部まとめて 422（`{"validation": {"items[2].count": [...]}}`）。
+
+```java
+import io.jimble.web.input.*;   // Input / InputField / InputValues
+
+static final InputField<Long> ID = InputField.int64("id").required().min(1L);
+static final InputField<BigDecimal> PRICE = InputField.decimal("price", 10, 2).required();
+static final InputField<String> TITLE = InputField.string("title").rule(new ValidationRule().textLengthMax(100));
+
+InputValues in = Input.of(context.request()).path(ID).json(TITLE, PRICE).validate();   // query(...) / form(...) もある
+long id = in.get(ID);           // 本文に {"id": 9} があってもパスの値（bodyAll() だと 9 になる）
+```
+
+- 任意の項目は、無い・`null`・空欄なら `get` が `null`。`in.get(PAGE, 1)` で取る。`0` は値。PATCH は `in.isSent(TITLE)`、区別は `state(...)`
+- 一覧は `.multiple()`（範囲・規則はその前、`.count(1, 100)` はその後）、入れ子は `InputField.object("items", NAME, COUNT).multiple()`。名前に `.` や `[` は書けない
+- **JSON の小数を桁のまま受けるのはこれだけ**（`bodyAll()` では `Double`）。DB を引く検査は、読んだあとに `ValidationRules`
+
 ## 入力を読む
 
 | | 中身 |

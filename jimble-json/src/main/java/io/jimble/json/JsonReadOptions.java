@@ -82,6 +82,9 @@ public final class JsonReadOptions {
 	/* Bean / record に読むとき、user_name を userName にしても探すか */
 	private final boolean snakeCaseKeys;
 
+	/* 小数を Double にせず BigDecimal で返すか */
+	private final boolean exactDecimals;
+
 	private JsonReadOptions (Builder builder) {
 
 		this.strict = builder.strict;
@@ -93,6 +96,7 @@ public final class JsonReadOptions {
 		this.listFactory = builder.listFactory;
 		this.stringValueHook = builder.stringValueHook;
 		this.snakeCaseKeys = builder.snakeCaseKeys;
+		this.exactDecimals = builder.exactDecimals;
 
 	}
 
@@ -124,6 +128,7 @@ public final class JsonReadOptions {
 		builder.listFactory = listFactory;
 		builder.stringValueHook = stringValueHook;
 		builder.snakeCaseKeys = snakeCaseKeys;
+		builder.exactDecimals = exactDecimals;
 		return builder;
 
 	}
@@ -228,6 +233,18 @@ public final class JsonReadOptions {
 	}
 
 	/**
+	 * 小数を Double にせず BigDecimal で返すか
+	 *
+	 * @return	BigDecimal で返す場合 = true
+	 * @since 3.6.0
+	 */
+	public boolean exactDecimals () {
+
+		return exactDecimals;
+
+	}
+
+	/**
 	 * 読み方の組み立て役
 	 */
 	public static final class Builder {
@@ -241,6 +258,7 @@ public final class JsonReadOptions {
 		private Supplier<? extends List<Object>> listFactory = ArrayList::new;
 		private Function<String, Object> stringValueHook = null;
 		private boolean snakeCaseKeys = false;
+		private boolean exactDecimals = false;
 
 		private Builder () {
 		}
@@ -379,6 +397,26 @@ public final class JsonReadOptions {
 		public Builder snakeCaseKeys (boolean snakeCaseKeys) {
 
 			this.snakeCaseKeys = snakeCaseKeys;
+			return this;
+
+		}
+
+		/**
+		 * 小数を Double にせず BigDecimal で返すか（既定 false）
+		 *
+		 * <p>
+		 * 既定の Double は 17 桁ほどしか持てないので、{@code 12345678901234567.89} は近い値に丸まり、
+		 * {@code 1.50} の終わりの 0 も残らない。true にすると、木で読むとき（型を渡さないとき）の小数が
+		 * <b>書かれた桁のまま</b>の BigDecimal になる。整数の型の決め方は変わらない。
+		 * </p>
+		 *
+		 * @param exactDecimals	BigDecimal で返す場合 = true
+		 * @return	自身
+		 * @since 3.6.0
+		 */
+		public Builder exactDecimals (boolean exactDecimals) {
+
+			this.exactDecimals = exactDecimals;
 			return this;
 
 		}

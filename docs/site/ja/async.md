@@ -56,6 +56,9 @@ list.loadedSize()     // すでに持っている件数
 `toString()` も読み込みを起こしません。**ログに1行出しただけで枝という枝に
 SQL が飛ぶ**、ということが起きないようにしてあります。
 
+親から `findData(キー)` や `getData(キー)` で `AsyncData` を取り出しただけでも読み込みません（中身に触ったときに読みます）。
+`AsyncList` を `findDataList` / `getDataList` で取り出すと、要素を確かめるために読み込みます。
+
 `hashCode()` / `equals()` も `hashKey()` しか見ません。**比較しただけで
 SQL が飛びません。**
 

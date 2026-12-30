@@ -558,4 +558,27 @@ class JsonReadTest {
 
 	}
 
+	@Test
+	@DisplayName("D-316 exactDecimals：小数を書かれた桁のままの BigDecimal で返す。整数の型は変わらない")
+	void exactDecimals () {
+
+		JsonReadOptions exact = JsonReadOptions.builder().exactDecimals(true).build();
+
+		assertEquals(new java.math.BigDecimal("12345678901234567.89"), Json.read("12345678901234567.89", exact));
+		assertEquals(new java.math.BigDecimal("1.50"), Json.read("1.50", exact.toBuilder().build()));
+		assertEquals(new java.math.BigDecimal("1e-3"), Json.read("1e-3", exact));
+		assertEquals(1000, Json.read("1e3", exact));
+		assertEquals(5, Json.read("5", exact));
+		assertEquals(1.5d, Json.read("1.50"));
+
+	}
+
+	@Test
+	@DisplayName("D-316 指数が大きすぎる数は JsonException（NumberFormatException を漏らさない）")
+	void hugeExponent () {
+
+		assertThrows(JsonException.class, () -> Json.read("1e99999999999"));
+
+	}
+
 }

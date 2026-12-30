@@ -55,7 +55,7 @@ public class NoticeExecutor extends MqExecutor {
 	@Override
 	public MqStatus execute (DB db, Data row) {
 
-		Data data = row.getDataOptional("data");
+		Data data = row.findData("data").orElseGet(Data::new);
 
 		Log.info("記事のお知らせ: id=%d / %s"
 			.formatted(data.getLong("post_id"), data.getString("title")));
