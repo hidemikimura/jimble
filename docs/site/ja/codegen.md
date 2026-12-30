@@ -322,23 +322,38 @@ db {
 | DB の型 | Java |
 | --- | --- |
 | `bigint` | `long` |
-| `tinyint` / `bool` | **`boolean`** |
+| `tinyint`（`bool` も同じ） | **`boolean`** |
 | `int` / `smallint` / `mediumint` | `int` |
 | `decimal` / `float` / `double` | `double` |
 | `datetime` / `date` / `timestamp` | `java.util.Date` |
 | `varchar` / `text` など | `String` |
 | `json` | `Data` |
-| そのほか（`blob` / `enum` など） | `String` |
+| そのほか（`blob` / `enum` / `time` / `year` / `point` など） | `String` |
 
-PostgreSQL では次も同じ扱いになります。
+PostgreSQL では次のとおりです。
 
 | DB の型 | Java |
 | --- | --- |
-| `bigserial` | `long` |
-| `serial` / `smallserial` | `int` |
+| `bigint` / `bigserial` | `long` |
+| `integer` / `smallint` / `serial` / `smallserial` | `int` |
 | `numeric` / `real` / `double precision` | `double` |
 | `boolean` | `boolean` |
-| `jsonb` | `Data` |
+| `date` / `timestamp` / `timestamp with time zone` | `java.util.Date` |
+| `json` / `jsonb` | `Data` |
+| ドメイン（`CREATE DOMAIN`） | **元の型と同じ**（`CREATE DOMAIN user_id AS bigint` なら `long`） |
+| そのほか（`text` / `uuid` / `time` / `interval` / `point` / 範囲型 / 配列 / 独自の `enum` など） | `String` |
+
+桁数や `unsigned` などの飾りは見ません（`bigint(20) unsigned` も `bigint` と同じです）。
+
+> [!NOTE]
+> **3.3.0 までは、型の名前に `int` や `date` を含むかで決めていました。**
+> そのため `interval`・`point`・`int4range`・`integer[]` や、`fingerprint` のような独自の型が `int` に、`daterange` が `Date` になり、
+> 生成されたアクセサは読むと例外になっていました。`int` などを含まない名前のドメインは、元の型に関係なく `String` でした。
+
+> [!TRAP]
+> **PostgreSQL の `interval`・`point`・範囲型・配列・独自の `enum` の列は、文字のまま書き込めません。**
+> 読むのは `String`（`1 days`・`[1,5)`・`{1,2}` など）で読めますが、書くと「型が違う」という DB のエラーになります。
+> アクセサで書くなら、接続の URL に `stringtype=unspecified` を付けてください（文字の型を DB に決めさせる、PostgreSQL のドライバの設定です。その接続のすべての文字に効きます）。
 
 > [!TRAP]
 > **`tinyint` は桁数に関係なく `boolean`** です。`tinyint(4)` に 0/1 以外を入れているなら

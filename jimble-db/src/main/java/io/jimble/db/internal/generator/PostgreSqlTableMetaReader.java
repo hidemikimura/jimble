@@ -27,6 +27,9 @@ import java.util.Set;
  *       「{@code bigint} ＋ {@code nextval(...)} の既定値」でしかない。
  *       そのまま出すと<b>既定値が {@code nextval('x_id_seq')} の bigint 列</b>に見えるので、
  *       型を {@code bigserial} に戻して既定値を落とす</li>
+ *   <li><b>ドメイン（{@code CREATE DOMAIN}）。</b>型の名前には独自の名前が返るので、
+ *       {@code pg_type.typbasetype} を元の型まで辿り、{@code base_type} に入れる
+ *       （ドメインを重ねていることもある）。{@code type} は DDL に書くので、独自の名前のまま</li>
  *   <li><b>既定値の書き方。</b>{@code 'abc'::character varying} のように型が付く。
  *       MySQL は {@code abc} なので、キャストと引用符を落として揃える</li>
  *   <li><b>部分インデックス（{@code WHERE} 付き）は一意キーとして扱わない。</b>
@@ -74,6 +77,15 @@ final class PostgreSqlTableMetaReader implements TableMetaReader {
 			SELECT
 				a.attname                                  AS name
 				, format_type(a.atttypid, a.atttypmod)     AS type
+				, (
+					WITH RECURSIVE base (oid, typtype, typbasetype) AS (
+						SELECT t.oid, t.typtype, t.typbasetype FROM pg_type t WHERE t.oid = a.atttypid
+						UNION ALL
+						SELECT t.oid, t.typtype, t.typbasetype FROM base b JOIN pg_type t ON t.oid = b.typbasetype
+						WHERE b.typtype = 'd'
+					)
+					SELECT format_type(base.oid, NULL) FROM base WHERE base.typtype <> 'd'
+				)                                          AS base_type
 				, NOT a.attnotnull                         AS nullable
 				, COALESCE(col_description(a.attrelid, a.attnum), '') AS comment
 				, pg_get_expr(d.adbin, d.adrelid)          AS default_value
@@ -118,6 +130,7 @@ final class PostgreSqlTableMetaReader implements TableMetaReader {
 			res.add(new Data()
 				.putData("name", row.getString("name"))
 				.putData("type", type)
+				.putData("base_type", row.getString("base_type"))
 				.putData("extra", extra)
 				.putData("nullable", row.getBoolean("nullable"))
 				.putData("primary_key", row.getBoolean("primary_key"))
@@ -127,6 +140,13 @@ final class PostgreSqlTableMetaReader implements TableMetaReader {
 		}
 
 		return res;
+
+	}
+
+	@Override
+	public Class<?> typeClass (String baseType) {
+
+		return ColumnTypes.postgreSql(baseType);
 
 	}
 

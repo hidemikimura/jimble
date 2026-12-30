@@ -4,13 +4,30 @@
 
 ---
 
-## 3.4.0（未リリース）
+## 3.4.0（未公開）
 
 ### 上げる前に見るところ
 
 | | |
 |---|---|
 | **`jimbleCheck` が、これまで通っていたソースで落ちることがあります** | 正規表現で見落としていたものを見つけるようになりました。`ERROR` の規則で増えうるのは、J101（変数に入れた `Request`）・J301 / J303（メソッド越し・改行を挟んだ呼び出し）・J302（static import）・J401（`before(context -> Auth.guard(context))`）です。誤検知なら、その行か前の行に `// jimble-check:ignore J301` と書いてください |
+| **列の型と合わない値との比較は、組み立てで `SqlBuildException` になります** | 数の列に `"abc"`・`"12abc"`・空文字・日時・enum、`boolean` の列に `"true"` / `"false"`、`Date` の列に日時の形でない文字・エポックの秒やミリ秒を渡しているところです。MySQL / MariaDB は `'abc'` を 0、`'12abc'` を 12 と読むので、**これまでは黙って違う行に当たっていました**（`boolean` の列の `"true"` は false の行に当たります。MariaDB では `UPDATE` / `DELETE` も、違う行を書き換え・消していました）。**リクエストの文字をそのまま `eq` / `in` などに渡しているところを探し**、検査を通すか `getLong` / `getBoolean` で直してください。`id = ''` のように、たまたま 0 件で済んでいた検索も例外になるので、空なら条件ごと外してください。`"12"` や `"2026-12-01"` はこれまでどおり通ります。すぐに直せないときは `sql.value_check = warn` で WARN のログだけにできます（4.0 でなくします）。通す値と断る値の表は [SQL DSL](docs/site/ja/sql.md) にあります |
+| **PostgreSQL で `stringtype=unspecified` を付けて繋いでいるなら** | `boolean` の列の `"true"`、`timestamp` の列の `"infinity"` や `"now()"` は、これまで DB が読んでいましたが、断るようになります。付けていない接続では、もともと DB のエラーでした |
+| **PostgreSQL で、`interval`・範囲型・配列と、名前に `int` / `date` を含む独自の型（`CREATE DOMAIN fingerprint AS text` など）の列があるなら** | 3.3.0 までの codegen はこれらを `int` / `Date` の列として出していたので、**生成物が古いままだと、正しい文字との比較も断ります**。下の行のとおり `codegen` を流し直すと、`String`（ドメインは元の型）の列になり、正しい値は通ります |
+| **上げたら `./gradlew codegen` を流し直してください（PostgreSQL でドメイン・`interval`・範囲型・配列・`point`・独自の型を使っているところと、MySQL / MariaDB で `point` / `multipoint` を使っているところ）** | 列の Java の型の決め方を直したので、生成物が変わり、流し直すまで `codegenCheck` が差分を出します。ほかの型だけなら生成物は変わりません。**アクセサの引数と戻り値の型が変わる列は、使っているところがコンパイルエラーになります**。`int` / `Date` だった `interval` などの列は、値のある行を読むと必ず例外だったので、動いていたコードはありません。**`String` で読めていたドメインの列も変わります**（`CREATE DOMAIN user_id AS bigint` は `long`、`numeric` のドメインは `double`）。`double` では桁の多い小数が丸まるので、金額なら `data.getBigDecimal(列)` で読んでください |
+
+### 変わったこと（挙動）
+
+| | |
+|---|---|
+| **比べる値を列の型と照らします** | `eq` `not` `gt` `lt` `ge` `le` `between` `in` `not_in` を、`WHERE`・`ON`・`HAVING` のどこでも見ます。`SQL.template` の値の印は `bind` のときに見ます。値は変えないので、通した値の SQL・パラメータ・結果は同じです。例外の文に値は出しません。`like` などの文字の照合、`apply(Data)`、`UPDATE` の `SET` と `INSERT` の値、`TemporaryColumn`、`Column` を継承した列は見ません |
+| **codegen が、ドメイン（`CREATE DOMAIN`）の列を元の型で生成します（PostgreSQL）** | これまではドメインの名前だけを見ていたので、同じ `bigint` のドメインでも、名前が `user_id` なら `String`、`point_id` なら `int` になっていました。ドメインを重ねていても、元の型まで辿ります。`SchemaSQL` に書く型は、ドメインの名前のままです |
+
+### 直したこと
+
+| | |
+|---|---|
+| **codegen が、名前に `int` や `date` を含む別の型を、`int` / `Date` にしていました** | 型の名前に含むかどうかで決めていたので、PostgreSQL の `interval`・`point`・`int4range`・`integer[]` と独自の型（`fingerprint` など）が `int` に、`daterange`・`date[]` が `Date` に、MySQL / MariaDB の `point`・`multipoint` が `int` になり、アクセサで読むと例外になっていました。桁数や `unsigned` などの飾りを除いた型名を正確に照らし、対応の無い型は `String` にします。壊れていたのを直したので、前の決め方に戻す設定はありません。PostgreSQL でこれらの列にアクセサで書くには、接続に `stringtype=unspecified` が要ります（[型の対応](docs/site/ja/codegen.md)） |
 
 ### 変えたこと
 
@@ -19,6 +36,8 @@
 | **`jimbleCheck` が Java を構文木と型で見ます（J1xx・J3xx・J4xx・J6xx・J7xx）** | 別のクラスの同じ名前のメソッド、トランザクションと関係のない空の `catch`、下に書いてある登録のメソッドなどの誤検知が消え、定数で書いたキューの名前や、詰め替えたリクエストの値も見つけます。JDK 付属のコンパイラを使い、依存は増えていません。アプリの toolchain の JDK で別プロセスを立てます。規則の番号・抑止の印・`ERROR` だけで落ちることは変わりません。J2xx・J501・J8xx・J9xx の見方も変わりません |
 | **型が分からなかった所を必ず出します** | コンパイルが通らないソースでも動き、分からない所は名前だけで見て「確かめられなかったこと」に件数と場所を出します。これだけでは落ちません |
 | **結果を JSON でも書きます** | `build/reports/jimble/jimbleCheck.json` に、規則・重さ・ファイル・行・文・直し方・引き先と、確かめられなかったことを書きます |
+| **AI 向けの skill `jimble-db-select`・`jimble-db-template`・`jimble-upgrade` に、列の型と合わない値のことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **AI 向けの skill `jimble-db-migration`・`jimble-upgrade` に、型の決め方が変わったことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
 ---
 

@@ -381,23 +381,38 @@ db {
 | DB type | Java |
 | --- | --- |
 | `bigint` | `long` |
-| `tinyint` / `bool` | **`boolean`** |
+| `tinyint` (same for `bool`) | **`boolean`** |
 | `int` / `smallint` / `mediumint` | `int` |
 | `decimal` / `float` / `double` | `double` |
 | `datetime` / `date` / `timestamp` | `java.util.Date` |
 | `varchar` / `text` and so on | `String` |
 | `json` | `Data` |
-| Everything else (`blob` / `enum` and so on) | `String` |
+| Everything else (`blob` / `enum` / `time` / `year` / `point` and so on) | `String` |
 
-On PostgreSQL these are treated the same way.
+On PostgreSQL it goes like this.
 
 | DB type | Java |
 | --- | --- |
-| `bigserial` | `long` |
-| `serial` / `smallserial` | `int` |
+| `bigint` / `bigserial` | `long` |
+| `integer` / `smallint` / `serial` / `smallserial` | `int` |
 | `numeric` / `real` / `double precision` | `double` |
 | `boolean` | `boolean` |
-| `jsonb` | `Data` |
+| `date` / `timestamp` / `timestamp with time zone` | `java.util.Date` |
+| `json` / `jsonb` | `Data` |
+| Domains (`CREATE DOMAIN`) | **Same as the underlying type** (`CREATE DOMAIN user_id AS bigint` gives `long`) |
+| Everything else (`text` / `uuid` / `time` / `interval` / `point` / ranges / arrays / your own `enum` and so on) | `String` |
+
+Width and decorations such as `unsigned` are ignored (`bigint(20) unsigned` is the same as `bigint`).
+
+> [!NOTE]
+> **Up to 3.3.0, the type was decided by whether its name contained `int` or `date`.**
+> So `interval`, `point`, `int4range`, `integer[]`, and custom types such as `fingerprint` became `int`, `daterange` became `Date`,
+> and the generated accessors threw when you read them. Domains whose names contained no such word were `String`, whatever the underlying type.
+
+> [!TRAP]
+> **On PostgreSQL, you cannot write a plain string into an `interval`, `point`, range, array or custom `enum` column.**
+> Reading works as a `String` (`1 days`, `[1,5)`, `{1,2}` and so on), but writing fails with a type mismatch error from the DB.
+> To write through the accessor, add `stringtype=unspecified` to the connection URL (a PostgreSQL driver setting that lets the DB decide the type of strings. It applies to every string on that connection).
 
 > [!TRAP]
 > **`tinyint` is `boolean` no matter what width you gave it.** If you are storing
