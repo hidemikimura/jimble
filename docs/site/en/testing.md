@@ -18,7 +18,7 @@ There are no annotations, and it does not depend on JUnit.
 
 ```kotlin
 dependencies {
-	testImplementation("io.jimble:jimble-test:3.6.0")   // same version as jimble-web
+	testImplementation("io.jimble:jimble-test:3.6.1")   // same version as jimble-web
 
 	testImplementation(platform("org.junit:junit-bom:6.1.3"))
 	testImplementation("org.junit.jupiter:junit-jupiter")
