@@ -142,20 +142,26 @@ or a new environment.
 ```java
 public final class Bootstrap {
 
+	public static final Startup STARTUP = Startup.named("app")
+		.step("conf", () -> ConfCheck.enforce(WebConfSchema.schema(), MqConfSchema.schema(), BatchConfSchema.schema()))
+		.step("migration", Migration::install)
+		.step("DB", () -> DBUtil.load(Conf.conf().config(), Bootstrap.class), DBUtil::stop).after("migration")
+		.step("batch tables", () -> BatchTables.install(DBUtil.getMainDB())).after("DB")
+		.step("queue table", () -> new MqQueue(NoticeExecutor.QUEUE_NAME).install()).after("DB")
+		.build();
+
 	public static void load () {
 
-		Migration.install();                                  // before DBUtil.load
-
-		// if it cannot connect, SqlExecuteException (DB_007) stops the startup
-		DBUtil.load(Conf.conf().config(), Bootstrap.class);
-
-		BatchTables.install(DBUtil.getMainDB());
-		new MqQueue(NoticeExecutor.QUEUE_NAME).install();
+		STARTUP.run();
 
 	}
 
 }
 ```
+
+`Startup` **only runs what you wrote, in the order you wrote it**: it neither reorders nor discovers steps.
+Write ordering rules with `after`; break one and it throws before running anything
+([Execution model](./execution)).
 
 **Call the same thing from your tests.** Set the tests up separately and you get the state
 where **only the tests pass** once an entry point changes.

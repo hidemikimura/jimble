@@ -140,6 +140,36 @@ Send a finite amount, close, and let the client reconnect ([SSE](./sse)).
 | **Guard shared mutable state** | A `static` `HashMap` breaks under concurrent access. Virtual threads leave far less room for it to happen to work, so it **actually breaks** |
 | **Do not lean on `ThreadLocal`** | jimble passes the request around with `ScopedValue` (`Context.current()`) |
 
+## Starting up
+
+Write what startup needs in a `Startup`, **in the order it should run**, and call the same one from every
+entry point: web, batch, scheduler and tests.
+
+```java
+public static final Startup STARTUP = Startup.named("app")
+	.step("migration", Migration::install)
+	.step("DB", () -> DBUtil.load(Conf.conf().config(), App.class), DBUtil::stop).after("migration")
+	.step("queue table", () -> new MqQueue("notice").install()).after("DB")
+	.build();
+
+public static void main (String[] args) {
+	STARTUP.run();
+	JimbleServer.start(new App());
+}
+```
+
+| | |
+| --- | --- |
+| Order | **Steps run in the order you wrote them.** `after` does not reorder; it states what must come earlier |
+| Checking first | `preflight()` returns every wrong order, missing step and duplicate name, and runs nothing. `run()` checks too, and throws before starting |
+| Checking it is done | `require("DB")` throws unless that step is done. `states()` gives the state of each step |
+| Running twice | Throws. Where it was first run is in the cause (Caused by) |
+| Failing halfway | The cleanups (third argument of `step`) of finished steps run in reverse, then the original exception is thrown. Cleanup failures are attached as suppressed |
+
+Closing what `run()` returns runs the cleanups in reverse. Leave it open if the app keeps running.
+**The cleanups do not run by themselves when the process ends** (the DB pool and the server register
+themselves with `Shutdown`, below).
+
 ## Shutting down
 
 You hand your shutdown to one place (`Shutdown`).

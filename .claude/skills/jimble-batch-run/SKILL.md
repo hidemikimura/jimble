@@ -90,7 +90,7 @@ cron で回すなら、`DbScheduler` を入口にした**常駐プロセスを�
 new DbScheduler().start(noticeQueue);      // アプリの MQ も一緒に回る
 ```
 
-Web・バッチ・スケジューラの**3つの入口が同じ `Bootstrap.load()` を呼ぶ**形にする。
+Web・バッチ・スケジューラの**3つの入口が同じ `Bootstrap.load()` を呼ぶ**形にする（中身は `Startup.named("app").step(...)` に走らせる順で書く。`execution.md`）。
 
 **二重起動は `allowConcurrentExecutionCount()`（既定1本。0 以下は上限なし）。**
 サーバーが複数台でも DB のテーブルで排他するので、**cron の1回で走るのは同時実行数まで**

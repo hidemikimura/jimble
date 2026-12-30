@@ -24,10 +24,7 @@ row.getData("comment");                       // 結合した側
 
 **`post` と `comment` の両方に `id` があっても衝突しない**のがネストの理由。
 
-> **`extractTableData` で平らにはならない。**
-> あれは<b>ネストしたまま</b> `{post: {...}}` を返すもので、JSON にして返すと
-> <b>入れ子が1段残る</b>。平らにしたいなら `getData(テーブル)` か `flattenTable(テーブル)`
-> （これは実際に踏んだ）。
+> **`extractTableData` で平らにはならない**（`{post: {...}}` のまま）。平らにするなら `getData(テーブル)` か `flattenTable(テーブル)`。
 
 **取り出しは「あるのに読めない値」で `DataConversionException`**（`"abc"` を `getInt`、int に `"1.5"`、桁あふれ、
 真偽に `"yes"`、`getEnum` で一致しない）。**無いキー（キーが無い・null・空文字）は 0 / false / null のまま。**
@@ -89,9 +86,8 @@ row.getStringList("tags");                 // ["a", "b"]  ← 配列はこちら
 row.getData("options");                    // オブジェクトの列は Data で取る
 ```
 
-- **中の小数は `Double`**（2.5.6。それまでは `Float` で、`1234567.89` が `1234567.9` になっていた）。
-  `get(...)` を `Float` にキャストしない。`getDouble` / `getBigDecimal` で取る
-- 配列の列を `getString` すると、**1度だけ WARN**（「JSON の配列の列 〜 を getString しています」）が出る。見たらここを直す
+- **中の小数は `Double`**。`get(...)` を `Float` にキャストせず、`getDouble` / `getBigDecimal` で取る
+- 配列の列を `getString` すると、**1度だけ WARN** が出る。見たら直す
 - **`getString` で JSON の文字を取ろうとしない。**オブジェクトの列は JSON の文字になるが
   （キーの間の空白などは元のとおりではない）、**配列の列は先頭の要素しか返らない**。
   それを `Dson.decodes(..., List.class)` に渡すと、JSON ではないので **`JsonParseException`**

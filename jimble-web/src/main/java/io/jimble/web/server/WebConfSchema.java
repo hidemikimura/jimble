@@ -21,6 +21,7 @@ import io.jimble.web.session.SessionConf;
 import io.jimble.web.sse.SseConf;
 import io.jimble.web.template.TemplateConf;
 import io.jimble.web.upload.UploadConf;
+import io.jimble.web.validation.ValidationConf;
 
 import java.util.List;
 
@@ -148,6 +149,7 @@ public final class WebConfSchema {
 
 		, ConfKey.string(AltchaConf.KEY_SECRET, "").asSecret()
 		, ConfKey.integer(AltchaConf.KEY_COST, "5000")
+		, ConfKey.string(ValidationConf.KEY_INTERNAL_ERROR, ValidationConf.THROW).oneOf(ValidationConf.THROW, ValidationConf.INVALID)
 		, ConfKey.integer(AltchaConf.KEY_COUNTER_MAX, "10000")
 		, ConfKey.duration(AltchaConf.KEY_EXPIRES, "10m")
 

@@ -132,6 +132,34 @@ SSE で無限ループを書かないのはこのためです。
 | **共有可変状態を守る** | `static` な `HashMap` は同時アクセスで壊れます。「たまたま動いていた」が起きにくいぶん、仮想スレッドでは**実際に壊れます** |
 | **`ThreadLocal` に頼らない** | jimble はリクエストの受け渡しに `ScopedValue` を使っています（`Context.current()`） |
 
+## 起動するとき
+
+起動時に用意するものは、`Startup` に**走らせる順に**書いて、どの入口（Web・バッチ・スケジューラ・テスト）からも同じものを呼びます。
+
+```java
+public static final Startup STARTUP = Startup.named("app")
+	.step("マイグレーション", Migration::install)
+	.step("DB", () -> DBUtil.load(Conf.conf().config(), App.class), DBUtil::stop).after("マイグレーション")
+	.step("キューの表", () -> new MqQueue("notice").install()).after("DB")
+	.build();
+
+public static void main (String[] args) {
+	STARTUP.run();
+	JimbleServer.start(new App());
+}
+```
+
+| | |
+| --- | --- |
+| 順番 | **書いた順に走ります。**`after` は並べ替えではなく、「これより前に要る」という決まりです |
+| 走らせる前の確認 | `preflight()` が、順番違い・無い段階・同じ名前を全部返します（何も走らせません）。`run()` も始める前に見て、間違いがあれば例外にします |
+| 済んだかの確認 | `require("DB")` は、済んでいなければ例外にします。`states()` で段階ごとの様子が取れます |
+| 2度走らせたら | 例外にします。最初に走らせた場所が原因（Caused by）に出ます |
+| 途中で失敗したら | 済んだ段階の片付け（`step` の3つ目）を逆の順に走らせてから、元の例外を投げます。片付けの失敗は suppressed に入ります |
+
+`run()` が返すものを閉じると、片付けが逆の順に走ります。動かし続けるなら閉じなくてかまいません。
+**片付けはそのプロセスの終わりには自動で走りません**（DB プールやサーバーは、下の `Shutdown` に自分で預けています）。
+
 ## 止めるとき
 
 止め方は1か所（`Shutdown`）に預けます。

@@ -100,6 +100,7 @@ public final class DbConfSchema {
 
 			, ConfKey.string(GeneratorConf.KEY_PACKAGE, "db")
 			, ConfKey.list(GeneratorConf.KEY_EXCLUDE_TABLES)
+			, ConfKey.bool(GeneratorConf.KEY_EXACT_TYPES, "false")
 
 			, ConfKey.bool("sql.select_alias", "false")
 			, ConfKey.string("sql.value_check", "error").oneOf("error", "warn")

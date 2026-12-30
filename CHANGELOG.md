@@ -4,6 +4,87 @@
 
 ---
 
+## 未公開（3.6.0 の予定）
+
+### 上げる前に見るところ
+
+| | |
+|---|---|
+| **検証器の例外が 422 でなくなる** | `custom(...)` などの検証器が投げた例外は、入力の誤りではなく**原因つきの 500**（`ValidatorFailedException`）になります。3.5 までは検証器のバグも DB の失敗も 422（「検証できませんでした」）で、原因が残りませんでした。`Integer.parseInt(...)` の例外などを誤りの代わりに使っていた検証器は、`false` を返すか `InvalidInputException` を投げる形に直してください。直すまでは `validation.internal_error = "invalid"` で元の 422 に戻せます（原因は ERROR でログに出ます。D-315） |
+| **列なしの `put(rule)` が `false` を返すと 422 になる** | 対象列を決めていない規則は、落ちてもエラーが1件も入らず**素通り**していました。`unknown` のエラーとして返します。設定では戻りません（D-315） |
+| **`MqQueue.start` / `MqQueue.startAll` が、回らなかったキューがあると例外を投げます** | キューが起動に失敗した（`data_sources` の名前違いなど）、取り出し役が想定外の例外で終わった、というときも正常に戻り、プロセスが終了コード 0 で終わっていました。中断されて全部終わったあとに `TaskFailedException` を投げます（ほかのキューは中断されるまで回します）。`main` で受けていなければ、そのまま失敗として終わります |
+| **`waitThread()` / `awaitTermination(...)` が、割り込みの印を消さなくなりました** | `waitThread()` はこれまでどおり待ち切りますが、戻ったあと `Thread.currentThread().isInterrupted()` が true になります。`awaitTermination(...)` は割り込まれると残りを取り消し、`true` ではなく `false` を返します。割り込みを使っていなければ関係ありません |
+| **MCP のツールは、宣言（`inputSchema`）に合わない引数では動かなくなります** | 3.5 までは `required` の有無しか見ていませんでした。断られるようになるのは、数や真偽を文字列で送る（`"page":"2"`）、省略のつもりの `null`、範囲や候補の外、文字列の配列の中身を `JsonSchema.object()` と宣言したもの（`JsonSchema.ofString()` にする）、`input(...)` を書いていない `RouteTool` への引数です。ツールは動かず、`isError` で位置と直し方が返ります。すぐに直せないなら、ツールごとに `validatesInput`、全体は `mcp.validate_input = false` で前の見方に戻せます。文字列の `"true"` / `"false"` は、真偽に変えずに文字列のままツールへ渡ります（[MCP](docs/site/ja/mcp.md)） |
+| **設定に書き間違いがあると、起動時に WARN が出るようになります** | 知らないキー・型違い・単位の書き忘れです。いままで黙って無視されていたもので、動きは変わりません。出たら直してください。直し終えたら `jimble { conf_check = "error" }` を書くと、次からは起動が止まります。**jimble の名前（`server` など）の中にアプリのキーを足しているなら**、`jimble.app_keys = ["server.my_option"]` と宣言してください |
+| **`migrateCheck` は、データベースが無ければ作らずに失敗する**（D-322） | 「DB には書かない」はずが、つなぐときに `create_database_sql` でデータベースを、さらに管理の表（`db_lock` など）を作っていた。空の環境で `migrateCheck` に作らせていたなら、先に `migrate` を流す |
+| **検証器が投げた `HttpException` は、その状態コードで返ります** | 3.5 までは、どんな例外も入力の誤り（422）にしていました。`new HttpException(409, ...)` を投げる検証器は 409 になります |
+
+### 足したこと
+
+| | |
+|---|---|
+| **`InvalidInputException`** | 検証器から、文言と列を添えて入力の誤りを伝えます（422。D-315） |
+| **`ValidatorFailedException` / `validation.internal_error`** | 検証器そのものの失敗です。`item()`・`validator()`・元の例外を持ち、入力値は載せません（D-315） |
+| **`DataConversionException` の `value()` / `type()`** | 読めなかった値と、求めた型を取れます（D-315） |
+| **`Input` / `InputField` / `InputValues`** | 項目の型・必須・範囲・一覧と読む場所（パス・クエリ・フォーム・JSON）を1つの定義で決め、検査と取り出しに使います。違反は位置つき（`items[2].count`）でまとめて 422 です。無い・`null`・空欄・`0` は `state(...)` で区別できます。雛形にも例を足しました（D-316） |
+| **`ValidationRule` の `int32` / `int64` / `decimal` / `multiple`** | 通った値を `getInt` / `getLong` / `getBigDecimal` で必ず読める規則です。`integer()` は long の範囲のままです（D-316） |
+| **`JsonReadOptions` の `exactDecimals`** | JSON の小数を Double にせず、書かれた桁のままの `BigDecimal` で読みます（既定は false。D-316） |
+| **`ValidationErrorType` の `Decimal` / `Count` / `Structure`** | 小数の桁と範囲、一覧の件数、オブジェクトでない値です（D-316） |
+| **並列実行の失敗を、呼び出し側で受け取れます**（D-317） | `ThreadManager` / `VirtualThreadManager` に `submit(...)`（`Future` を返す）・`joinOrThrow(Duration)`・`cancelAll()`・`close()` を足しました。`joinOrThrow` が正常に戻れば全部成功、そうでなければ `TaskFailedException`（失敗。投入した順に全部入る）・`TaskTimeoutException`（時間切れ）・`TaskInterruptedException`（割り込み）です。`execute(...)` の失敗も集めます。移し方は `threads.waitThread();` を `threads.joinOrThrow(Duration.ofMinutes(1));` に替えるだけです。[実行モデル](https://jimble.io/ja/execution.md) |
+| **正確な型で生成する `codegen.exact_types`**（D-318） | `true` で、`decimal` / `numeric` を `BigDecimal`（桁とスケールのまま）、NULL 可の数値と真偽を `Integer` / `Long` / `Double` / `Boolean`（SQL の NULL は `null`）で生成する。NULL と「引いていない」は `contains〜()` で見分ける。既定は `false` で、生成物は変わらない。`jimble new` の雛形では `true`。移り方は [マイグレーションとコード生成](docs/site/ja/codegen.md) |
+| **`Data.getBigDecimalObject(キー / 列)`** | 無い・null・空文字なら `null` を返す。`getBigDecimal` は 0 なので、本当の 0 と見分けられなかった |
+| **MCP の引数を、ツールの前に宣言どおりに確かめます** | 型（読み替えない）・必須・`null`・範囲・候補・入れ子・配列・余分なキーを見て、違反を 20 件までまとめて返します。引数の値は載せません。宣言には `nullable()`・`additionalProperties(false)`・`ofString()` / `ofInteger()` / `ofNumber()` / `ofBool()` を足しました |
+| **書いてあるのに効かない MCP の宣言が、登録したときに分かります** | 文字列に付けた `max`（長さの上限ではない）、整数に付けた `options`、`input` に無いパスの `{name}` などを WARN で出します。`registry().schemaProblems()` で一覧が取れ、`mcp.strict_schema = true` なら登録で止まります |
+| **MCP の結果を `outputSchema` と照らせます** | `mcp.validate_output` は `off` / `warn` / `error`。書かなければ、ローカル環境は `warn`、それ以外は `off` です |
+| **設定の書き間違いを、起動時に見つけます（`ConfCheck`）** | `server.prt = 12345` と書いても、何も言わずに既定の 9000 で動いていました。キー・型・単位・既定値・秘密かどうか・昔の名前を1か所の定義（`WebConfSchema` など）に集め、照らして、場所と直し方を言います。`jimble.conf_check` は `warn`（既定）・`error`（止める。雛形はこちら）・`off`。バッチ・MQ・MCP のキーは `ConfCheck.enforce(..., MqConfSchema.schema())` と渡したものだけ確かめます。同じ定義から、キーの一覧（`toData()`）とエディタ向けの JSON Schema（`toJsonSchema()`）を作れます（[設定](docs/site/ja/config.md)） |
+| `jimbleCheck { runOnCheck = true }`（D-321） | `./gradlew check`（と `build`）でも `jimbleCheck` を流す。**既定は `false`** で既存のビルドは変わらない。`jimble new` の雛形は `true` |
+| `build/reports/jimble/verification.json`（D-321） | その実行でコンパイル・テスト・静的解析・DB の確認のどれを確かめたかを書く。流していないものは `not_run`、一部を確かめられなければ `incomplete` で、`passed` にしない |
+| `jimbleCheck.json` の `result` と `notChecked`（D-321） | `unverified` が残っていれば、タスクが通っても `incomplete` |
+| **DB に書かない生成物の確認 `./gradlew codegenCheckReadOnly`**（D-322） | コミットした生成物を、いまの DB と比べる。データベースも管理の表も作らず、接続も読取り専用にする。未適用のマイグレーションは件数と名前を警告する。DB へ書き込むタスクが一緒に走るなら、始める前に失敗する |
+| **`./gradlew migrateAndCodegenCheck`** | `migrate` してから比べる。CI の使い捨ての DB 用。`codegenCheck` も同じ動きのまま残る |
+| **CLI の `codegenReadOnly <ソースルート>`** | いまの DB から、DB に書かずに生成する |
+| **`DBUtil.loadReadOnly(Config, Class)`** | 読取り専用で DB 設定を読み込む。スキーマを見るだけの道具のため。あわせて `DBConf.readOnly()`・`Dialect.readOnlySessionSql()` |
+| **`CodegenCheckTask` の `hint`** | ずれていたときのメッセージの終わりに足す案内 |
+| **`Data` に、読むだけの `findData` / `findDataList` / `findList(key, 型)` を足しました**（D-323） | `java.util.Optional` を返し、キーを増やさず、入っていた `Map` も置き換えません。キーが無いのと `null` はどちらも空です（分けるなら `containsKey`）。`Map` や JSON の文字を変換したときは、書き換えられない写しを返します。[ユーティリティ](https://jimble.io/ja/util.md) |
+| **`Data` に、無ければ作って入れる `getOrCreateData` / `getOrCreateDataList` / `getOrCreateStringList` などを足しました**（D-323） | 返したものはいつも元に入っているので、足した値が必ず残ります（変換が要る値なら置き換えます）。`readOnlyCopy()` では必ず例外です。`getDataOptional` などの動きは変えていません（非推奨にもしていません） |
+| **開発しているアプリの情報を、JSON で出せます（`./gradlew jimbleInfo`）** | 版・依存・設定の読込み元と検査・生成物の有無・前に確かめた結果（直したあとなら `stale`）・確かめ方と DB への書込みの有無・起動の様子を `build/reports/jimble/jimbleInfo.json` に書きます。**アプリは動かさず、DB にも繋ぎません。**ルートは `jimbleRun` で動いているあいだだけ入ります。分からないものは分からないと書き、設定の文字列の値と、知らない属性の値は出しません（D-324） |
+| `AppInfo.of(app)`・`Route.hooks()`・`Route.attributeKeys()` | 自分で組み立てたアプリから、ルート・属性・フィルタの宣言を取り出します。HTTP では出しません（D-324） |
+| **起動の手順を、走らせる順に1か所へ書けます** | `Startup.named("app").step("マイグレーション", Migration::install).step("DB", ..., DBUtil::stop).after("マイグレーション").build()`（`io.jimble.core.lifecycle`）。書いた順に走るだけで、並べ替えも自動の登録もしません。順番違い・段階の書き忘れ・同じ名前は `preflight()` で分かり、`run()` は1つも走らせずに例外にします。2度走らせても例外です。途中で失敗したら、済んだ段階を逆の順に片付けます（[実行モデル](docs/site/ja/execution.md)） |
+| **テストで用意したものを、まとめて片付けられます** | `TestFixture.open(it -> { it.startup(...); it.conf(...); server = it.server(...); it.mail(); })`（`jimble-test`。preview）。用意した順の逆に片付け、差し替える前のものへ戻します。用意・本体・片付けのどこで失敗しても残りを片付け、失敗はどれも残します。同時に開けるのは1つで、入れ子や並列は例外にします（[テスト](docs/site/ja/testing.md)） |
+| **差し替えて、前のものを受け取れます** | `Tracing.replace(...)` と `Mailer.replace(...)`。`use(...)` は変えていません |
+| **バッチの成功と終了コードを、そのまま決められます** | `result.isSuccess()` は `completed` だけ true です。終了コードは `System.exit(result.exitCode(ExitCodePolicy.completed_only))` で決めます。`allow_skipped` にすると、無効・同時実行数の上限・全バッチ停止のスキップも 0 になります。失敗・中断・引数の誤り・登録漏れ・マスタに無いは、どちらでも 1 です。`isExecuted()` / `isSkipped()` の意味は変えていません（[バッチ](docs/site/ja/batch.md)） |
+
+### 直したこと
+
+| | |
+|---|---|
+| **検証器の中の読み取りの失敗** | `req.getInt(...)` がリクエストの値を読めなければ、その項目の 422 になります（位置と直し方つき）。DB の行を読めなかったときは 500 です（D-315） |
+| **`date(format)` の書式の書き間違い** | 正しい入力まで「日時の形式ではない」と 422 になっていました。書き間違いは 500 で知らせます（D-315） |
+| **検証器の使い回し** | `regex` / `characterType` / `textByteLength` の規則を複数のスレッドで使い回したときの競合を直しました（D-315） |
+| **複数行の検証の 422** | `validate(db, list)` が落ちたときの本文が `{"validation": {}}` と空でした。`{"validation": {"rows": [{"index": 2, "name": [...]}]}}` と、行番号と項目ごとのメッセージを返します（D-315） |
+| **指数が大きすぎる JSON の数** | `1e99999999999` のような数を含む本文が、400 ではなく 500 になっていました（D-316） |
+| **雛形の `error(...)`** | `ValidationException` に本文を組んでいて、422 の項目ごとのメッセージが消えていました（D-316） |
+| **`VirtualThreadManager(n)` を時間切れで畳んだあとに、順番待ちの処理が走り出していました** | 割り込みを見ずに順番を待っていたためです。取り消します |
+| **`ThreadManager` を閉じ忘れると、JVM が終わりませんでした** | 仕事の無いスレッドは 5 秒で終わらせます。投入すればまた作ります |
+| **MQ のワーカーが、処理の失敗を DB に書けなかったときに1本ずつ減っていました** | ログに出して続けます。行は `mq.stale` のあとに戻ります |
+| **スキーマクラスを書き出せなかった `codegen` が、成功で終わっていた** | ログに出すだけで続けていたのを、例外で止める（終了コードが 0 以外になる） |
+| **設定の一覧の既定値が、コードと違っていました（文書）** | `db_sticky.use` は `true`、`rate_limit.store` は `memory`、`batch_manager.path` は `/jimble/batch/manager`、`template.content_type` は `Html` です（`text/html; ...` と書くと起動に失敗しました）。`server.trusted_proxies`・`server.client_ip_header` も一覧に足しました。コード・定義・文書の食い違いは、テストで落ちるようにしました |
+| **読み取り専用の写し（`context.session().data()` など）に `Map` が入っていると、`getData(...)` で読むだけで `UnsupportedOperationException` でした** | 書き換えられない `Data` にして返します。`Map` の一覧を `getDataList(...)` で読むときも同じです |
+| **`containsKey(列)` が、テーブルのキーに入った `Map` を `Data` に置き換えていました** | 見るだけにしました。テーブルのキーが `null` のときも、`NullPointerException` ではなく `false` を返します |
+| **`jimbleCheck` の J301 が、メソッド参照も見ます** | `Migration::install` を `DBUtil.load(...)` のあとの段階に書いても見つけます |
+
+### 変えたこと
+
+| | |
+|---|---|
+| **`waitThread()` / `awaitTermination(...)` が、誰も受け取っていない `submit` の失敗をログに出します** | 終わったことしか見ない、という意味は変えていません（失敗していても正常に戻ります） |
+| **スケジューラが裏で走らせた処理の例外を、ログにも出します** | 標準エラーに出るだけだったので、ログを集めているところからは見えませんでした |
+| **DB のタスクの説明とログに「DB: 書込みあり／読取りのみ」を出す** | `./gradlew tasks` と実行時のログ、CLI の使い方で分かる |
+| **`codegen` は、書き込みの接続からスキーマを読む** | `read`（レプリカ）を書いていると、当てたばかりの変更が遅れて見えないことがあった |
+| **J305 の直し方が `exitCode(...)` になりました** | `exitCode(...)` や `isSuccess()` で終わり方を決めているものは出しません。`isExecuted()` で決めているものは、これまでどおり見つけます |
+
+---
+
 ## 3.5.0（2026-12-30）
 
 ### 上げる前に見るところ

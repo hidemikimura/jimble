@@ -21,7 +21,7 @@ final class VerificationSupport {
 	private static final String REPORT = "reports/jimble/verification.json";
 
 	/* io.jimble.db のタスクのうち、DB と照らし合わせるもの */
-	private static final Set<String> DATABASE_CHECKS = Set.of("migrateCheck", "codegenCheck");
+	private static final Set<String> DATABASE_CHECKS = Set.of("migrateCheck", "codegenCheckReadOnly", "migrateAndCodegenCheck", "codegenCheck");
 
 	/* DB を書き換えるもの */
 	private static final Set<String> DATABASE_WRITES = Set.of("migrate");

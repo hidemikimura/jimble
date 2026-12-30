@@ -58,6 +58,7 @@ class AppTest {
 | ログイン済み | `loginAs(principal)` / `loginAs(principal, "operator")`（`Auth.REALM`） |
 | N+1 | `SqlCount.atMost(3, () -> client.get("/requests"))`（結果も返る）。一覧が要るなら `SqlCount.capture(() -> ...)` |
 | 表を空にする | `TestDb.named("app_test", db).truncate("child", "parent")` |
+| まとめて片付ける | `TestFixture.open(it -> { it.startup(Bootstrap.STARTUP); it.conf("..."); it.mail(); ... })`。同時に1つだけ |
 | 設定 | `try (TestConf _ = TestConf.with("upload.max_file_size = 10")) { ... }` |
 
 ## DB を使うテスト
@@ -65,17 +66,17 @@ class AppTest {
 `@Tag("db")` を付けて普段の `test` から外し、`dbTest` で `-Djimble.env=dbtest`（`conf/application.dbtest.conf`）にして走らせる。Gradle の書き方は `testing.md`。
 
 ```java
+@AutoClose
+static TestFixture fixture;                   // 用意した順の逆に片付ける（サーバー → DB）
+static TestServer server;                     // こちらに @AutoClose は付けない
+
 @BeforeAll
 static void start () {
 	Conf.reload();                            // 環境を読み直す。いちばん先
-	Bootstrap.load();                         // 本番の入口と同じもの（Migration.install → DBUtil.load）
-	server = TestServer.start(new App());
-}
-
-@AfterAll
-static void stop () {                         // DB があるときは @AutoClose を使わず、この順で書く
-	if (server != null) { server.close(); }
-	DBUtil.stop();
+	fixture = TestFixture.open(it -> {
+		it.startup(Bootstrap.STARTUP);        // 本番の入口と同じ手順（io.jimble.core.lifecycle.Startup。3.6.0）
+		server = it.server(new App());
+	});
 }
 
 @BeforeEach

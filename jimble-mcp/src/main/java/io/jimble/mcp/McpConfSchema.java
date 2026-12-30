@@ -22,7 +22,7 @@ public final class McpConfSchema {
 		, ConfKey.list(McpConf.KEY_ALLOWED_ORIGINS)
 		, ConfKey.bool(McpConf.KEY_VALIDATE_INPUT, "true")
 		// 書かなければ、ローカルは warn、それ以外は off
-		, ConfKey.string(McpConf.KEY_VALIDATE_OUTPUT, "").oneOf("off", "warn", "error", "false")
+		, ConfKey.string(McpConf.KEY_VALIDATE_OUTPUT, null).oneOf("off", "warn", "error", "false")
 		, ConfKey.bool(McpConf.KEY_STRICT_SCHEMA, "false")
 	));
 

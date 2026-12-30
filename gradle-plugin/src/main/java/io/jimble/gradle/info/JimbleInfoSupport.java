@@ -33,6 +33,8 @@ public final class JimbleInfoSupport {
 		, new InfoCommand("jimbleCheck", "staticAnalysis", InfoCommand.Database.none)
 		, new InfoCommand("check", "compile, test, staticAnalysis", InfoCommand.Database.via_compile)
 		, new InfoCommand("migrateCheck", "database", InfoCommand.Database.reads)
+		, new InfoCommand("codegenCheckReadOnly", "database", InfoCommand.Database.reads)
+		, new InfoCommand("migrateAndCodegenCheck", "database", InfoCommand.Database.writes)
 		, new InfoCommand("codegenCheck", "database", InfoCommand.Database.writes)
 		, new InfoCommand("migrate", "", InfoCommand.Database.writes)
 		, new InfoCommand("codegen", "", InfoCommand.Database.writes)

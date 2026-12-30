@@ -97,6 +97,8 @@ class JimbleInfoTaskTest {
 		assertEquals("not_configured", at(info, "generated", "templates", "status"));
 		assertEquals("writes", database(info, ":compileJava"), "手元では compileJava の前に migrate が流れる");
 		assertEquals("reads", database(info, ":migrateCheck"));
+		assertEquals("reads", database(info, ":codegenCheckReadOnly"));
+		assertEquals("writes", database(info, ":migrateAndCodegenCheck"));
 		assertEquals("none", database(info, ":jimbleCheck"));
 		assertFalse(Files.exists(root.resolve("side-effect")), "アプリを動かした");
 

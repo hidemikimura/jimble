@@ -52,7 +52,7 @@ conf/application.conf                     設定（クラスパスのリソー�
 1. `application.conf` の `db { ... }` のコメントを外す
 2. `build.gradle.kts` の `io.jimble.db` プラグインと JDBC ドライバのコメントを外す
 3. `conf/migration/<DB名>/001_xxx.sql` を書く
-4. `App.main` の `Migration.install()` と `DBUtil.load(...)` のコメントを外す
+4. `App.STARTUP` の「マイグレーション」と「DB」のコメントを外す
 
 ```bash
 ./gradlew migrate    # 未適用のマイグレーションを適用する

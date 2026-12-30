@@ -1,11 +1,14 @@
 package __PACKAGE__;
 
+import io.jimble.core.lifecycle.Startup;
+import io.jimble.util.conf.ConfCheck;
 import io.jimble.util.data.Data;
 import io.jimble.web.input.Input;
 import io.jimble.web.input.InputField;
 import io.jimble.web.input.InputValues;
 import io.jimble.web.server.JimbleApp;
 import io.jimble.web.server.JimbleServer;
+import io.jimble.web.server.WebConfSchema;
 import io.jimble.web.validation.ValidationException;
 import io.jimble.web.validation.ValidationRule;
 
@@ -105,18 +108,26 @@ public class App extends JimbleApp {
 	}
 
 	/**
+	 * 起動の手順。書いた順に走る（順番違いは、1つも走らせずに例外になる）
+	 *
+	 * <p>バッチなどの入口を足したら、そこからもテストからも、同じこれを走らせる。</p>
+	 */
+	public static final Startup STARTUP = Startup.named("__NAME__")
+		// 設定の書き間違いを、最初に言う
+		.step("設定", () -> ConfCheck.enforce(WebConfSchema.schema()))
+		// DB を使うようになったら外す
+		// .step("マイグレーション", Migration::install)
+		// .step("DB", () -> DBUtil.load(Conf.conf().config(), App.class), DBUtil::stop).after("マイグレーション")
+		.build();
+
+	/**
 	 * エントリポイント
 	 *
 	 * @param args	コマンドライン引数
 	 */
 	public static void main (String[] args) {
 
-		/*
-		 * DB を使うようになったら、ここで読み込む。
-		 *
-		 *   Migration.install();
-		 *   DBUtil.load(Conf.conf().config(), App.class);
-		 */
+		STARTUP.run();
 
 		JimbleServer.start(new App());
 

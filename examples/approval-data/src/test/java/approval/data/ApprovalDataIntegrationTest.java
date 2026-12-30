@@ -9,7 +9,6 @@ import db.approval_data_example.table_data.request.AbstractRequestData;
 import io.jimble.db.DB;
 import io.jimble.db.SqlExecuteException;
 import io.jimble.db.Tx;
-import io.jimble.db.DBUtil;
 import io.jimble.db.cache.Cache;
 import io.jimble.db.cache.ICache;
 import io.jimble.db.migration.code.CodeMigration;
@@ -22,9 +21,10 @@ import io.jimble.db.redis.lock.RedisLockStatus;
 import io.jimble.db.value.DBValue;
 import io.jimble.util.conf.Conf;
 import io.jimble.util.data.Data;
-import io.jimble.web.server.JimbleServer;
+import io.jimble.test.TestFixture;
+import io.jimble.test.TestServer;
 
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,8 +62,12 @@ class ApprovalDataIntegrationTest {
 	/** 初期データの申請の件数 */
 	private static final int SEEDED = 5;
 
+	/* 用意したものを、逆の順にまとめて片付ける */
+	@AutoClose
+	private static TestFixture fixture;
+
 	/* サーバー */
-	private static JimbleServer server;
+	private static TestServer server;
 
 	/* クライアント */
 	private static HttpClient client;
@@ -73,24 +77,16 @@ class ApprovalDataIntegrationTest {
 
 		Conf.reload();
 
-		Bootstrap.load();
 
-		server = JimbleServer.start(new DataApp(), 0);
+		fixture = TestFixture.open(it -> {
+			// 本番の入口と同じ手順
+			it.startup(Bootstrap.STARTUP);
+			server = it.server(new DataApp());
+		});
 
 		client = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(5))
 			.build();
-
-	}
-
-	@AfterAll
-	static void stopServer () {
-
-		if (server != null) {
-			server.stop();
-		}
-
-		DBUtil.stop();
 
 	}
 

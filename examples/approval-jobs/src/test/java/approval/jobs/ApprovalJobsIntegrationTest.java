@@ -22,9 +22,10 @@ import io.jimble.mq.MqRegistry;
 import io.jimble.mq.status.MqStatus;
 import io.jimble.util.conf.Conf;
 import io.jimble.util.data.Data;
-import io.jimble.web.server.JimbleServer;
+import io.jimble.test.TestFixture;
+import io.jimble.test.TestServer;
 
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,8 +73,12 @@ class ApprovalJobsIntegrationTest {
 	/** 初期データのうち、締切が3日以内で pending のもの */
 	private static final int DUE_SOON = 6;
 
+	/* 用意したものを、逆の順にまとめて片付ける */
+	@AutoClose
+	private static TestFixture fixture;
+
 	/* サーバー */
-	private static JimbleServer server;
+	private static TestServer server;
 
 	/* クライアント */
 	private static HttpClient client;
@@ -83,36 +88,28 @@ class ApprovalJobsIntegrationTest {
 
 		Conf.reload();
 
-		Bootstrap.load();
+		fixture = TestFixture.open(it -> {
 
-		MqRegistry.clear();
-		MqRegistry.add(NoticeExecutor::new);
-		MqRegistry.add(MailExecutor::new);
-		MqRegistry.add(ReportExecutor::new);
+			// 本番の入口と同じ手順
+			it.startup(Bootstrap.STARTUP);
 
-		BatchRegistry.clear();
-		BatchRegistry.add(ReminderBatch::new);
-		BatchRegistry.add(ArchiveChunkBatch::new);
-		BatchRegistry.sync(DBUtil.getMainDB());
+			it.own("キューの登録", MqRegistry::clear);
+			MqRegistry.add(NoticeExecutor::new);
+			MqRegistry.add(MailExecutor::new);
+			MqRegistry.add(ReportExecutor::new);
 
-		server = JimbleServer.start(new JobsApp(), 0);
+			it.own("バッチの登録", BatchRegistry::clear);
+			BatchRegistry.add(ReminderBatch::new);
+			BatchRegistry.add(ArchiveChunkBatch::new);
+			BatchRegistry.sync(DBUtil.getMainDB());
+
+			server = it.server(new JobsApp());
+
+		});
 
 		client = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(5))
 			.build();
-
-	}
-
-	@AfterAll
-	static void stopServer () {
-
-		if (server != null) {
-			server.stop();
-		}
-
-		MqRegistry.clear();
-		BatchRegistry.clear();
-		DBUtil.stop();
 
 	}
 
