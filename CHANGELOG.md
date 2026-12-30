@@ -34,7 +34,7 @@
 | **正確な型で生成する `codegen.exact_types`**（D-318） | `true` で、`decimal` / `numeric` を `BigDecimal`（桁とスケールのまま）、NULL 可の数値と真偽を `Integer` / `Long` / `Double` / `Boolean`（SQL の NULL は `null`）で生成する。NULL と「引いていない」は `contains〜()` で見分ける。既定は `false` で、生成物は変わらない。`jimble new` の雛形では `true`。移り方は [マイグレーションとコード生成](docs/site/ja/codegen.md) |
 | **`Data.getBigDecimalObject(キー / 列)`** | 無い・null・空文字なら `null` を返す。`getBigDecimal` は 0 なので、本当の 0 と見分けられなかった |
 | **MCP の引数を、ツールの前に宣言どおりに確かめます** | 型（読み替えない）・必須・`null`・範囲・候補・入れ子・配列・余分なキーを見て、違反を 20 件までまとめて返します。引数の値は載せません。宣言には `nullable()`・`additionalProperties(false)`・`ofString()` / `ofInteger()` / `ofNumber()` / `ofBool()` を足しました |
-| **書いてあるのに効かない MCP の宣言が、登録したときに分かります** | 文字列に付けた `max`（長さの上限ではない）、整数に付けた `options`、`input` に無いパスの `{name}` などを WARN で出します。`registry().schemaProblems()` で一覧が取れ、`mcp.strict_schema = true` なら登録で止まります |
+| **書いてあるのに効かない MCP の宣言が、最初の一覧か呼び出しで分かります**（`RouteTool` は登録したとき） | 文字列に付けた `max`（長さの上限ではない）、整数に付けた `options`、`input` に無いパスの `{name}` などを WARN で出します。`registry().schemaProblems()` で一覧が取れ、`mcp.strict_schema = true` なら登録で止まります |
 | **MCP の結果を `outputSchema` と照らせます** | `mcp.validate_output` は `off` / `warn` / `error`。書かなければ、ローカル環境は `warn`、それ以外は `off` です |
 | **設定の書き間違いを、起動時に見つけます（`ConfCheck`）** | `server.prt = 12345` と書いても、何も言わずに既定の 9000 で動いていました。キー・型・単位・既定値・秘密かどうか・昔の名前を1か所の定義（`WebConfSchema` など）に集め、照らして、場所と直し方を言います。`jimble.conf_check` は `warn`（既定）・`error`（止める。雛形はこちら）・`off`。バッチ・MQ・MCP のキーは `ConfCheck.enforce(..., MqConfSchema.schema())` と渡したものだけ確かめます。同じ定義から、キーの一覧（`toData()`）とエディタ向けの JSON Schema（`toJsonSchema()`）を作れます（[設定](docs/site/ja/config.md)） |
 | `jimbleCheck { runOnCheck = true }`（D-321） | `./gradlew check`（と `build`）でも `jimbleCheck` を流す。**既定は `false`** で既存のビルドは変わらない。`jimble new` の雛形は `true` |
@@ -71,6 +71,8 @@
 | **設定の一覧の既定値が、コードと違っていました（文書）** | `db_sticky.use` は `true`、`rate_limit.store` は `memory`、`batch_manager.path` は `/jimble/batch/manager`、`template.content_type` は `Html` です（`text/html; ...` と書くと起動に失敗しました）。`server.trusted_proxies`・`server.client_ip_header` も一覧に足しました。コード・定義・文書の食い違いは、テストで落ちるようにしました |
 | **読み取り専用の写し（`context.session().data()` など）に `Map` が入っていると、`getData(...)` で読むだけで `UnsupportedOperationException` でした** | 書き換えられない `Data` にして返します。`Map` の一覧を `getDataList(...)` で読むときも同じです |
 | **`containsKey(列)` が、テーブルのキーに入った `Map` を `Data` に置き換えていました** | 見るだけにしました。テーブルのキーが `null` のときも、`NullPointerException` ではなく `false` を返します |
+| **MCP の引数を写したヘッダが本文と違うとき、引数の値をエラーに載せていました** | ヘッダの名前だけを返します |
+| **`?tag=1&tag=2&tag[]=3` のような要求で、`bodyQuery()` の一覧に値が足されていました** | 写してから組み立てます |
 | **`jimbleCheck` の J301 が、メソッド参照も見ます** | `Migration::install` を `DBUtil.load(...)` のあとの段階に書いても見つけます |
 
 ### 変えたこと
