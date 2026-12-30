@@ -478,6 +478,7 @@ migration {
 codegen {
 	package        = "db"   # 生成先パッケージ
 	exclude_tables = []     # 生成対象から外すテーブル
+	exact_types    = false  # decimal を BigDecimal、null を許す数値と真偽を boxed 型で生成するか（3.6.0 から）
 }
 
 mq {

@@ -11,7 +11,7 @@ There are three. **Add only the ones you need.**
 
 | ID | What it does | Main tasks |
 | --- | --- | --- |
-| `io.jimble.db` | Runs migrations and code generation in front of `compileJava` | `migrate` / `codegen` / `codegenCheck` / `migrateCheck` |
+| `io.jimble.db` | Runs migrations and code generation in front of `compileJava` | `migrate` / `codegen` / `codegenCheckReadOnly` / `migrateAndCodegenCheck` / `codegenCheck` / `migrateCheck` |
 | `io.jimble.jte` | Turns `src/main/jte` into Java in front of `compileJava` | `generateJte` |
 | `io.jimble.run` | Hot reload for development | `jimbleRun` |
 
@@ -145,11 +145,23 @@ jimbleRun {
 ## io.jimble.db
 
 ```bash
-./gradlew migrate       # apply the SQL that has not been applied
-./gradlew codegen       # build the table definition classes (after migrate)
-./gradlew codegenCheck  # check the committed generated code against the schema
-./gradlew migrateCheck  # check that the migrations have been applied (writes nothing; since 2.7.8)
+./gradlew migrate                 # apply the SQL that has not been applied
+./gradlew migrateCheck            # check that the migrations have been applied (since 2.7.8)
+./gradlew codegen                 # build the table definition classes (after migrate)
+./gradlew codegenCheckReadOnly    # check the committed generated code against the DB as it is now (since 3.6.0)
+./gradlew migrateAndCodegenCheck  # migrate, then check the generated code (since 3.6.0)
+./gradlew codegenCheck            # same as migrateAndCodegenCheck (the name used up to 3.5)
 ```
+
+**Whether the DB is written to is fixed per task.** The descriptions in `./gradlew tasks` and the log at run time say so too, in Japanese (since 3.6.0).
+
+| Task | DB |
+| --- | --- |
+| `migrate`, `codegen`, `migrateAndCodegenCheck`, `codegenCheck` | **writes** (they run `migrate`; shown as `DB: 書込みあり`) |
+| `migrateCheck`, `codegenCheckReadOnly` | read only (neither the database nor the framework tables are created; shown as `DB: 読取りのみ`) |
+
+Use `codegenCheckReadOnly` on a DB you share, and `migrateAndCodegenCheck` on a throwaway DB in CI
+([Checking that the generated code is current](./codegen#checking-that-the-generated-code-is-current)).
 
 Pass options to `migrate` and `migrateCheck` through `jimble.migrateArgs`
 (since 2.7.8).
@@ -199,7 +211,7 @@ It is not wired in CI, which compiles straight from the committed generated code
 > `compileJava → codegen → compileJava` cycle.
 > The SQL and the configuration are both resources, so this is enough.
 
-When `codegenCheck` finds drift, it fails and says this.
+When `codegenCheckReadOnly`, `migrateAndCodegenCheck` or `codegenCheck` finds drift, it fails and says this.
 
 ```
 コミットされている生成物がスキーマと一致しません（2 件）。codegen を実行してコミットしてください。

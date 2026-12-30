@@ -810,6 +810,16 @@ public final class PostgreSqlDialect implements Dialect {
 
 	/**
 	 * {@inheritDoc}
+	 */
+	@Override
+	public String readOnlySessionSql () {
+
+		return "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY";
+
+	}
+
+	/**
+	 * {@inheritDoc}
 	 *
 	 * <p>
 	 * <b>PostgreSQL は「どこにも繋がない」ができない。</b>

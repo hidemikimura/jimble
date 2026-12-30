@@ -59,6 +59,13 @@ conf/application.conf                     設定（クラスパスのリソー�
 ./gradlew codegen    # テーブル定義のコードを生成する
 ```
 
+生成したコードが DB と合っているかは、次で確かめる。
+
+```bash
+./gradlew codegenCheckReadOnly     # いまの DB と比べる。DB には書かない（共有の DB・本番の DB はこちら）
+./gradlew migrateAndCodegenCheck   # 未適用のマイグレーションを当ててから比べる。DB へ書き込む（CI の使い捨ての DB）
+```
+
 ローカルでは `build` が `migrate` → `codegen` → `compileJava` を繋ぐ。
 **生成したコードはコミットする。**ローカル以外は DB に繋がずコンパイルできること。
 

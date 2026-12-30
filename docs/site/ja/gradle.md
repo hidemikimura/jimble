@@ -11,7 +11,7 @@ order: 2
 
 | ID | 何をするか | 主なタスク |
 | --- | --- | --- |
-| `io.jimble.db` | マイグレーションとコード生成を `compileJava` の前に流す | `migrate` / `codegen` / `codegenCheck` / `migrateCheck` |
+| `io.jimble.db` | マイグレーションとコード生成を `compileJava` の前に流す | `migrate` / `codegen` / `codegenCheckReadOnly` / `migrateAndCodegenCheck` / `codegenCheck` / `migrateCheck` |
 | `io.jimble.jte` | `src/main/jte` を `compileJava` の前に Java に変換する | `generateJte` |
 | `io.jimble.run` | 開発用のホットリロード | `jimbleRun` |
 
@@ -142,11 +142,23 @@ jimbleRun {
 ## io.jimble.db
 
 ```bash
-./gradlew migrate       # 未適用の SQL を当てる
-./gradlew codegen       # テーブル定義のクラスを作る（migrate のあと）
-./gradlew codegenCheck  # コミットされている生成物がスキーマと合うか見る
-./gradlew migrateCheck  # マイグレーションが当たっているかを見る（DB には書かない。2.7.8 から）
+./gradlew migrate                 # 未適用の SQL を当てる
+./gradlew migrateCheck            # マイグレーションが当たっているかを見る（2.7.8 から）
+./gradlew codegen                 # テーブル定義のクラスを作る（migrate のあと）
+./gradlew codegenCheckReadOnly    # コミットされている生成物が、いまの DB と合うか見る（3.6.0 から）
+./gradlew migrateAndCodegenCheck  # migrate してから、生成物が合うか見る（3.6.0 から）
+./gradlew codegenCheck            # migrateAndCodegenCheck と同じ（3.5 までの名前）
 ```
+
+**DB へ書き込むかは、タスクごとに決まっています。**`./gradlew tasks` の説明と、実行したときのログにも出ます（3.6.0 から）。
+
+| タスク | DB |
+| --- | --- |
+| `migrate`・`codegen`・`migrateAndCodegenCheck`・`codegenCheck` | **書込みあり**（`migrate` を実行します） |
+| `migrateCheck`・`codegenCheckReadOnly` | 読取りのみ（データベースも管理の表も作りません） |
+
+共有する DB には `codegenCheckReadOnly`、CI の使い捨ての DB には `migrateAndCodegenCheck` を使います
+（[生成物がずれていないか確かめる](./codegen#生成物がずれていないか確かめる)）。
 
 `migrate`・`migrateCheck` にオプションを渡すときは `jimble.migrateArgs` に書きます（2.7.8 から）。
 
@@ -192,7 +204,7 @@ CI では繋がらないので、コミットされた生成物でそのまま�
 > 入れると `compileJava → codegen → compileJava` で循環します。
 > SQL も設定もリソース側にあるので、これで足ります。
 
-`codegenCheck` がずれを見つけると、こう言って落ちます。
+`codegenCheckReadOnly`・`migrateAndCodegenCheck`・`codegenCheck` がずれを見つけると、こう言って落ちます。
 
 ```
 コミットされている生成物がスキーマと一致しません（2 件）。codegen を実行してコミットしてください。

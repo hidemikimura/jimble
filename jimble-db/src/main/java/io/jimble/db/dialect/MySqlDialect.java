@@ -599,6 +599,16 @@ public final class MySqlDialect implements Dialect {
 
 	/**
 	 * {@inheritDoc}
+	 */
+	@Override
+	public String readOnlySessionSql () {
+
+		return "SET SESSION TRANSACTION READ ONLY";
+
+	}
+
+	/**
+	 * {@inheritDoc}
 	 *
 	 * <p>スキーマ名を落とす（{@code ?} 以降のパラメータは残す）。</p>
 	 */

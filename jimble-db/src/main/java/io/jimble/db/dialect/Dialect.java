@@ -602,6 +602,18 @@ public sealed interface Dialect permits MySqlDialect, PostgreSqlDialect {
 	String lockTimeoutSql ();
 
 	/**
+	 * いまのセッションを読取り専用にする SQL（D-322）
+	 *
+	 * <p>
+	 * このあとその接続で流す文は、DDL も含めて、書込みなら DB が断る。
+	 * </p>
+	 *
+	 * @return	SQL
+	 * @since 3.6.0
+	 */
+	String readOnlySessionSql ();
+
+	/**
 	 * データベースを作るときに繋ぎ先にする URL（要件 F-D-30）
 	 *
 	 * <p>

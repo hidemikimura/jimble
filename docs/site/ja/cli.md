@@ -11,9 +11,11 @@ order: 1
 使い方: jimble <コマンド>
 
   new <name>              プロジェクトの雛形を作る
-  migrate                 未適用のマイグレーションを適用する
-  migrateCheck            当たっているかを確かめる（DB には書かない）
-  codegen <ソースルート>   テーブル定義のコードを生成する（例: src/main/java）
+  migrate                 未適用のマイグレーションを適用する（DB: 書込みあり）
+  migrateCheck            当たっているかを確かめる（DB: 読取りのみ）
+  codegen <ソースルート>   テーブル定義のコードを生成する（例: src/main/java。DB: 書込みあり）
+  codegenReadOnly <ソースルート>
+                          いまの DB から生成する（DB: 読取りのみ。未適用があれば警告）
   version                 版を表示する
 ```
 
@@ -165,6 +167,9 @@ $ curl http://localhost:9000/hello
 
 並べた DB に当てるオプション（`--data-source`・`--migration-dir`・`--parallel`・`--keep-going`）と、
 当たっているかを確かめる `migrateCheck` は [並べた DB に当てる](./codegen#並べた-db-に当てる) を見てください。
+
+`codegen` は、マイグレーションは当てませんが、つなぐときに、無ければデータベースと管理の表を作ります。
+**DB に何も書かずに生成したいときは `codegenReadOnly`** です（3.6.0 から。[CLI から](./codegen#cli-から)）。
 
 ## 版を確認する
 

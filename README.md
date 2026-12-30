@@ -133,7 +133,7 @@ GitHub Actions（`.github/workflows/ci.yml`）でビルド・プラグイン・D
 | --- | --- |
 | `build` | **DB を使わない。**`build`（単体テスト・javadoc・`-Werror`）とドキュメントサイトの生成 |
 | `plugin` | Gradle プラグイン（本体とは**別のビルド**） |
-| `db` | MariaDB + Redis を立てて `dbTest`、`codegenCheck`、`migrate → codegen → compileJava` の連鎖 |
+| `db` | MariaDB + Redis を立てて `dbTest`、`migrateAndCodegenCheck`・`codegenCheckReadOnly`、`migrate → codegen → compileJava` の連鎖 |
 | `pg` | PostgreSQL + Redis を立てて `pgTest` |
 
 **`db` と `pg` を分けてある。**1つにまとめると、落ちたときに製品差の問題なのかを
@@ -236,6 +236,7 @@ jimble の管理テーブル（`migration` / `db_lock` など）は生成対象�
 codegen {
   package = "db"                       # 生成先パッケージ（既定 "db"）
   exclude_tables = ["legacy_import"]   # さらに外したいもの
+  exact_types = true                   # decimal を BigDecimal、null を許す数値を Long などに（既定 false）
 }
 ```
 
@@ -254,13 +255,17 @@ plugins {
 **ローカルでは `migrate` → `codegen` → `compileJava` が連鎖する**（要件 F-G-07）。
 ローカル以外のビルドは `compileJava` だけを行うので、CI は DB に繋がなくてよい。
 
-| タスク | 内容 |
-|---|---|
-| `migrate` | 未適用のマイグレーションを適用する |
-| `codegen` | テーブル定義のコードを生成する（`migrate` のあと） |
-| `codegenCheck` | コミットされている生成物がスキーマと一致するかを確かめる |
+| タスク | 内容 | DB |
+|---|---|---|
+| `migrate` | 未適用のマイグレーションを適用する | 書込みあり |
+| `migrateCheck` | マイグレーションが当たっているかを確かめる | 読取りのみ |
+| `codegen` | テーブル定義のコードを生成する（`migrate` のあと） | 書込みあり |
+| `codegenCheckReadOnly` | コミットされている生成物が、いまの DB と一致するかを確かめる | 読取りのみ |
+| `migrateAndCodegenCheck` | `migrate` してから、生成物が一致するかを確かめる | 書込みあり |
+| `codegenCheck` | `migrateAndCodegenCheck` と同じ（3.5 までの名前） | 書込みあり |
 
-生成物はリポジトリにコミットする決まりなので（F-G-13）、**CI では `codegenCheck` を回す。**
+生成物はリポジトリにコミットする決まりなので（F-G-13）、**CI の使い捨ての DB では `migrateAndCodegenCheck` を回す。**
+ほかの人と共有する DB に対しては、DB に書かない `codegenCheckReadOnly` を使う。
 スキーマを変えたのに生成し直すのを忘れると落ちる。
 
 連鎖するかどうかは次の順で決まる。**環境判定に依存しない指定ができる。**

@@ -25,6 +25,11 @@ description: DB と Redis の接続を設定するとき。db.<名前> のキー
 **`connection_pool_type = "agroal"` でも、DB が再起動すれば切れた接続は捨てる**（`product` に合った見分け方を渡す。2.2.1）。
 `validate_on_borrow = true` は取り出すたびに確かめるので**速さが半分ほど**になる。再起動に備えるだけなら要らない。
 
+**`DBUtil.load` はつなぐだけで書く**（`create_database_sql`・管理の表・登録したマイグレーション）。
+スキーマを見るだけの道具は **`DBUtil.loadReadOnly(...)`**（3.6.0 から。何も作らず、書く SQL は DB が断る。アプリの起動には使わない）。
+
+生成コードの型は `codegen { exact_types = true }` で選ぶ（`jimble-db-migration`）。
+
 ## 同じ作りの DB を数十並べる（2.7.8）
 
 全体（設定の例・要求ごとの選び方・主に残るもの・マイグレーション・生成コード・MQ・接続・キャッシュ・落ちたとき）は <https://jimble.io/ja/multi-db.md> にまとめてある。

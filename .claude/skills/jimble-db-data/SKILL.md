@@ -92,6 +92,18 @@ row.getData("options");                    // オブジェクトの列は Data �
 
 ## 型の対応
 
-**`tinyint` は桁数に関係なく `boolean`。**`decimal` は `double` なので金額計算に向かない。
+**`tinyint` は桁数に関係なく `boolean`。**
+
+生成したアクセサの型は `codegen.exact_types` で変わる（3.6.0 から。スキーマクラスのコメントに `exact_types = true` があれば新方式）。
+
+| 列 | `true` | `false`（既定） |
+|---|---|---|
+| `decimal` / `numeric` | `BigDecimal`（桁とスケールのまま） | `double`。**金額計算に使わない** |
+| NULL 可の数値・真偽 | `Long` / `Boolean` など。NULL は `null` | primitive。**NULL が `0` / `false`** |
+
+- **`null` は「SQL の NULL」か「引いていない」。**見分けるのは `row.containsQty()` / `row.containsKey(Orders.qty)`（引いていれば NULL でも `true`）
+- `Data` から直接なら `getBigDecimalObject` / `getLongObject` など（無ければ `null`）。`getBigDecimal` / `getLong` は無ければ 0
+- `BigDecimal` は `new BigDecimal("0.10")` と文字から作り、`compareTo` で比べる
+- JSON から `Data` に読んだ小数は `Double`。桁の多い値は文字で受けるか、`BigDecimal` を持つ record に読む
 
 詳しくは <https://jimble.io/ja/sql.md> / <https://jimble.io/ja/codegen.md>（型の対応）。

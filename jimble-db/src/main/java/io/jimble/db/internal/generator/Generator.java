@@ -916,7 +916,8 @@ public class Generator {
 		boolean exactTypes = GeneratorConf.exactTypes();
 
 		try (
-			DB db = DBUtil.getDB(dbSource)
+			// 当てたばかりのスキーマを読むので、遅れているかもしれない読み取り用（レプリカ）は使わない
+			DB db = DBUtil.getDB(dbSource).setUseWriteConnectionOnly()
 		) {
 
 			/*

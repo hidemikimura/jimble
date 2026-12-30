@@ -41,9 +41,14 @@ server {
 #   }
 # }
 #
-# codegen {
-#   package = "db"
-# }
+# テーブル定義の生成（./gradlew codegen）。DB を使わないうちは、何もしない。
+#
+# exact_types = true：decimal / numeric を BigDecimal に、null を許す数値と真偽を Long / Boolean などにする。
+# false だと金額が double になり、NULL が 0 / false で返る。生成したあとで変えると、使う側の型も変わる
+codegen {
+  package = "db"
+  exact_types = true
+}
 
 # Cookie（要件 F-S-05 / NF-S-04）
 #

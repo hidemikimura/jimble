@@ -1,19 +1,32 @@
 package io.jimble.gradle;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.Task;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.tasks.JavaExec;
 import org.gradle.testfixtures.ProjectBuilder;
+import org.gradle.testkit.runner.GradleRunner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -141,6 +154,149 @@ class JimbleDbPluginTest {
 		extension(project).getAutoGenerate().set(true);
 
 		assertTrue(compileJavaDependsOnCodegen(project));
+
+	}
+
+	// endregion
+
+	// region DB への書込み（D-322）
+
+	@Test
+	@DisplayName("codegenCheckReadOnly は、migrate も codegen も連れてこず、読取り専用のコマンドで別の一時ディレクトリへ作る")
+	void codegenCheckReadOnlyDoesNotMigrate () {
+
+		Project project = project();
+
+		Set<String> tasks = allDependencyNames(project.getTasks().getByName(JimbleDbPlugin.TASK_CODEGEN_CHECK_READ_ONLY));
+
+		assertTrue(tasks.contains("codegenToTemporaryReadOnly"), tasks.toString());
+		for (String writing : List.of(JimbleDbPlugin.TASK_MIGRATE, JimbleDbPlugin.TASK_CODEGEN, "codegenToTemporary")) {
+			assertFalse(tasks.contains(writing), writing + " を連れてきている");
+		}
+
+		File output = new File(project.getLayout().getBuildDirectory().get().getAsFile(), "codegen-check-readonly");
+		assertEquals(List.of("codegenReadOnly", output.getAbsolutePath()), arguments(project, "codegenToTemporaryReadOnly"));
+
+	}
+
+	@Test
+	@DisplayName("migrateAndCodegenCheck と、3.5 までの codegenCheck は、migrate してから確かめる")
+	void migrateAndCodegenCheck () {
+
+		Project project = project();
+
+		for (String name : List.of(JimbleDbPlugin.TASK_MIGRATE_AND_CODEGEN_CHECK, JimbleDbPlugin.TASK_CODEGEN_CHECK)) {
+			Set<String> tasks = allDependencyNames(project.getTasks().getByName(name));
+			assertTrue(tasks.containsAll(List.of(JimbleDbPlugin.TASK_MIGRATE, "codegenToTemporary")), name + ": " + tasks);
+		}
+
+	}
+
+	@Test
+	@DisplayName("どの DB のタスクも、DB へ書き込むかを説明に書く")
+	void descriptionsSayWhetherDatabaseIsWritten () {
+
+		Project project = project();
+
+		Map<String, String> expected = Map.of(
+			JimbleDbPlugin.TASK_MIGRATE, "DB: 書込みあり"
+			, JimbleDbPlugin.TASK_CODEGEN, "DB: 書込みあり"
+			, "codegenToTemporary", "DB: 書込みあり"
+			, JimbleDbPlugin.TASK_CODEGEN_CHECK, "DB: 書込みあり"
+			, JimbleDbPlugin.TASK_MIGRATE_AND_CODEGEN_CHECK, "DB: 書込みあり"
+			, JimbleDbPlugin.TASK_MIGRATE_CHECK, "DB: 読取りのみ"
+			, "codegenToTemporaryReadOnly", "DB: 読取りのみ"
+			, JimbleDbPlugin.TASK_CODEGEN_CHECK_READ_ONLY, "DB: 読取りのみ"
+		);
+
+		expected.forEach((name, access) -> {
+			String description = project.getTasks().getByName(name).getDescription();
+			assertTrue(description.contains(access), name + ": " + description);
+		});
+		assertTrue(project.getTasks().getByName(JimbleDbPlugin.TASK_CODEGEN_CHECK).getDescription().contains("DBへ書き込む（migrateを実行）"));
+
+	}
+
+	@Test
+	@DisplayName("突き合わせは、手書きのファイルにも生成物にも触らず、ずれと案内を出す")
+	void checkDoesNotTouchSources (@TempDir Path root) throws IOException {
+
+		Project project = project();
+		Path generated = write(root.resolve("generated/db/A.java"), "new").getParent().getParent();
+		Path committed = write(root.resolve("src/db/A.java"), "old").getParent().getParent();
+		Path handwritten = write(root.resolve("src/app/B.java"), "handwritten");
+
+		CodegenCheckTask task = (CodegenCheckTask) project.getTasks().getByName(JimbleDbPlugin.TASK_CODEGEN_CHECK_READ_ONLY);
+		task.getGenerated().set(generated.toFile());
+		task.getCommitted().set(committed.toFile());
+
+		String message = assertThrows(GradleException.class, task::check).getMessage();
+		assertTrue(message.contains("生成物が古いです: db/A.java"), message);
+		assertTrue(message.contains("いまの DB と比べた結果です"), message);
+		assertFalse(message.contains("B.java"), message);
+
+		assertEquals("old", Files.readString(committed.resolve("db/A.java")));
+		assertEquals("handwritten", Files.readString(handwritten));
+
+		write(root.resolve("src/db/A.java"), "new");
+		task.check();
+
+	}
+
+	@Test
+	@DisplayName("codegenCheckReadOnly と一緒に DB へ書き込むタスクが走るなら、何も始める前に失敗する")
+	void readOnlyCheckRefusesWritingTasks (@TempDir Path root) throws IOException {
+
+		write(root.resolve("settings.gradle"), "rootProject.name = 'app'");
+		write(root.resolve("build.gradle"), "plugins { id 'java'; id 'io.jimble.db' }");
+
+		// 依存するモジュールの compileJava が連れてくるのと同じ状態（ローカルの既定では compileJava → codegen → migrate）
+		String output = runner(root, "codegenCheckReadOnly", "compileJava", "--dry-run").buildAndFail().getOutput();
+		assertTrue(output.contains(":migrate") && output.contains("jimble.autoGenerate=false"), output);
+
+		runner(root, "codegenCheckReadOnly", "compileJava", "--dry-run", "-Pjimble.autoGenerate=false").build();
+		runner(root, "codegenCheckReadOnly", "--dry-run").build();
+
+		// これまで並べて使えたものは、警告だけ
+		assertTrue(runner(root, "migrate", "migrateCheck", "--dry-run").build().getOutput().contains("DB へ書き込むタスク"));
+
+	}
+
+	private static GradleRunner runner (Path root, String... arguments) {
+
+		return GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath().withArguments(arguments);
+
+	}
+
+	private static Path write (Path file, String content) throws IOException {
+
+		Files.createDirectories(file.getParent());
+
+		return Files.writeString(file, content);
+
+	}
+
+	/**
+	 * たどれる全部のタスク名
+	 *
+	 * @param task	タスク
+	 * @return	タスク名
+	 */
+	private static Set<String> allDependencyNames (Task task) {
+
+		Set<String> names = new HashSet<>();
+		Deque<Task> rest = new ArrayDeque<>(List.of(task));
+
+		while (!rest.isEmpty()) {
+			Task current = rest.pop();
+			for (Task dependency : current.getTaskDependencies().getDependencies(current)) {
+				if (names.add(dependency.getName())) {
+					rest.push(dependency);
+				}
+			}
+		}
+
+		return names;
 
 	}
 

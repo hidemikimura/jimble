@@ -29,7 +29,8 @@ db {
 }
 
 codegen {
-	package = "db"
+	package     = "db"
+	exact_types = true   # decimal を BigDecimal、null を許す数値を Long などに（3.6.0 から。既定 false）
 }
 ```
 
@@ -118,6 +119,18 @@ db {
 
 書かなければ何もしないので、**手で作ってあるなら要りません。**
 本番では<b>権限を持たない利用者で繋ぐほうが普通</b>なので、開発と CI のためのものです。
+
+### 読むだけでつなぐ
+
+`DBUtil.load` は、つなぐだけでも、データベース（上の SQL）と管理の表（`db_lock` など）を作り、登録したマイグレーションを流します。
+スキーマを見るだけの道具では `DBUtil.loadReadOnly(...)` を使います（3.6.0 から）。
+
+```java
+DBUtil.loadReadOnly(Conf.conf().config(), Tool.class);   // 何も作らない。書く SQL は DB が断る
+```
+
+データベースが無ければ、作らずに例外（`DB_007`）です。管理の表も用意しないので、**アプリの起動には使いません。**
+`migrateCheck` と `codegenCheckReadOnly` はこれでつなぎます。
 
 | 書ける値 | 製品 |
 |---|---|

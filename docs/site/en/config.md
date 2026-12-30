@@ -485,6 +485,7 @@ migration {
 codegen {
 	package        = "db"   # package the generated code goes in
 	exclude_tables = []     # tables left out of code generation
+	exact_types    = false  # BigDecimal for decimals, boxed types for nullable numbers and booleans (since 3.6.0)
 }
 
 mq {
