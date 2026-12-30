@@ -332,24 +332,24 @@ jimbleRun {
 
 | 規則 | 重さ | 見るもの |
 | --- | --- | --- |
-| J101 | ERROR | `context.request().getString(...)` など（`Request` は `Data` ではない。`bodyAll()` を通す） |
+| J101 | ERROR | `context.request().getString(...)` など（`Request` は `Data` ではない。`bodyAll()` を通す）。`Request` を変数に入れたものも見る |
 | J102 | WARN | `path(...)` のブロックに `before` / `after` があるのに、ルートが1つも無い（フィルタは書いたブロックのルートにしか付かず、何にも効かない。`path("/mcp", () -> before(...))` の形） |
 | J201 | WARN | 設定の `${ENV}` に `?` が無い（環境変数が無い環境で起動時に落ちる） |
 | J202 | ERROR | `${?ENV}` の行のあとで同じキーを書き直している（環境変数が効かない） |
 | J203 | WARN | `application.conf` や本番のファイルに `cookie.secure = false`（本番も引き継ぎ、Cookie が http でも送られる。`application.local.conf` にだけ書く） |
 | J204 | WARN | `server.trust_proxy = true` なのに `server.trusted_proxies` も `server.client_ip_header` も無い（中継が2段以上だと、全員が手前の中継の IP に見える） |
 | J205 | WARN | `server.tcp_no_delay = false`（分けて書く応答が、同じ接続の 2 回目から 1 回ごとに約 40ms 遅れる。Nagle に頼りたい特別な場合だけ） |
-| J301 | ERROR | `Migration.install()` が `DBUtil.load(...)` のあと（マイグレーションが流れない） |
+| J301 | ERROR | `Migration.install()` が `DBUtil.load(...)` のあと（マイグレーションが流れない）。**呼ばれる順**で見る（同じファイルのメソッドの中も追う） |
 | J302 | ERROR | `BatchRegistry.sync` はあるのに `BatchTables.install` がどこにも無い |
-| J303 | ERROR | `BatchRegistry.sync` が `BatchRegistry.add` より前（全部のバッチが `nothing` になる） |
+| J303 | ERROR | `BatchRegistry.sync` が `BatchRegistry.add` より前（全部のバッチが `nothing` になる）。J301 と同じく、呼ばれる順で見る |
 | J304 | WARN | codegen を使っているのに、MQ の表（`mq_scheduler` など）を `codegen.exclude_tables` に書いていない |
 | J401 | ERROR | 外側の `before(Auth::guard)` と、`Auth.REALM` のブロックの中の `Remember.restore`（覚えていても毎回 401） |
-| J402 | WARN | `Remember.forgetAll(...)` があって、同じファイルに `Auth.revoke` / `revokeOthers` が無い（ほかの端末のセッションが残る） |
-| J403 | WARN | `Lockout.waitSeconds` で読んでから `Lockout.fail` で数え、`Lockout.attempt` を使っていない（同時に送られると素通りする） |
+| J402 | WARN | `Remember.forgetAll(...)` があって、同じ流れの中で `Auth.revoke` / `revokeOthers` を呼んでいない（ほかの端末のセッションが残る） |
+| J403 | WARN | `Lockout.waitSeconds` で読んでから `Lockout.fail` で数え、同じ流れの中で `Lockout.attempt` を使っていない（同時に送られると素通りする） |
 | J501 | WARN | skill が使っている jimble の版のものではない（`jimbleSkills` で揃える） |
-| J601 | WARN | `error(...)` のラムダが `getMessage()` を返していて、500 と比べていない（DB の誤りや内部のパスが相手に届く） |
-| J602 | WARN | リクエストの値（`request().body〜()` か、それを入れた変数）を、許す列を並べずに `apply` / `setRow` / `valueRow` へ渡している |
-| J701 | WARN | トランザクション（`db.begin()` / `db.transaction(...)` / `TransactionException`）を使うファイルの空の `catch`（確定していないのに成功を返す） |
+| J601 | WARN | `error(...)` のラムダが `getMessage()` を返していて、500 番台かどうかを比べていない（DB の誤りや内部のパスが相手に届く）。ログに書くだけなら出さない |
+| J602 | WARN | リクエストの値（`request().body〜()` か、それを入れた・詰め替えた変数）を、許す列を並べずに SQL ビルダーの `apply` / `setRow` / `valueRow` へ渡している |
+| J701 | WARN | トランザクションの中の SQL の失敗か、`TransactionException` を捨てる空の `catch`（確定していないのに成功を返す）。`IOException` など、SQL の失敗を受けない `catch` は出さない |
 
 **1.x の書き方で、2.0 で消えたもの・型や意味が変わったもの**も出します（どれも WARN。書き換え先は [2.0 への移行](./migrate-2)）。
 
@@ -375,5 +375,45 @@ jimbleRun {
 J8xx と J9xx は**いつも出します**。`--target=2.0` は 1.5 のころのスクリプトがそのまま動くように受け付けますが、何もしません。
 
 > [!NOTE]
-> Java は構文木にせず、コメントと文字列を除いてから読んでいます。**誤検知は、その行か前の行に
-> `// jimble-check:ignore J101` と書けば出なくなります**（設定ファイルは `# jimble-check:ignore J201`）。
+> **誤検知は、その行か前の行に `// jimble-check:ignore J101` と書けば出なくなります**
+> （設定ファイルは `# jimble-check:ignore J201`）。
+
+#### 読み方と、確かめられなかったこと
+
+3.4.0 から、J1xx・J3xx・J4xx・J6xx・J7xx は Java を**構文木と型**で見ます（JDK 付属のコンパイラを使い、依存は増やしません）。
+アプリの toolchain の JDK で別プロセスを立てるので、Gradle を動かす JDK が古くても Java 25 のソースを読めます。
+
+- **コンパイルが通らなくても動きます。**自分や隣のモジュールのコンパイルも、codegen も待ちません。
+  隣のモジュールの型は、コンパイル済みのものか、無ければソースから取ります
+- **型が分からない所は、名前だけで見ます。**分からなかったことは必ず出します（指摘が 0 件のときも）。
+  これだけではタスクは落ちません
+
+```
+[確かめられなかったこと] 1 件（型の分からない呼び出しは 2 / 310。コンパイルが通るようにするか、生成コードを作ってから流すと減る）
+    src/main/java/demo/PostController.java:41  型の分からない呼び出しが 2 件ある（名前だけで見た）
+```
+
+- 順番や流れを追うのは**同じファイルの中**だけです（別のクラスのメソッドの中までは追いません）
+- J8xx・J9xx は、コンパイルが通らない 1.x のコードが相手なので、型に頼らず文字の形で見ます
+
+#### 機械で読む（JSON）
+
+同じ内容を `build/reports/jimble/jimbleCheck.json` に毎回書きます（`ERROR` で落ちるときも）。
+
+```json
+{
+  "format": 1,
+  "project": ":app",
+  "jimble": "3.4.0",
+  "summary": { "error": 1, "warn": 0, "files": 42, "calls": 310, "unresolvedCalls": 2 },
+  "findings": [
+    { "rule": "J301", "level": "ERROR", "file": "src/main/java/demo/Boot.java", "line": 12, "message": "…", "fix": "…", "url": "https://jimble.io/ja/codegen.md" }
+  ],
+  "unverified": [
+    { "file": "src/main/java/demo/PostController.java", "line": 41, "calls": 2, "reason": "…" }
+  ]
+}
+```
+
+`file` はプロジェクトからの相対パスです。ファイルや行に依らないものは `""` と `0` になります。
+`format` は、項目を消すか意味を変えるときに上げます（足すだけなら上げません）。

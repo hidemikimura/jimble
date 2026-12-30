@@ -1,6 +1,7 @@
 package io.jimble.gradle.ai;
 
 import org.gradle.api.Project;
+import org.gradle.api.plugins.JavaPlugin;
 
 /**
  * AI 向けのタスクを登録する（要件 D-187）
@@ -43,12 +44,18 @@ public final class JimbleAiSupport {
 			task.getOverwrite().convention(false);
 		});
 
-		project.getTasks().register(CHECK_TASK, JimbleCheckTask.class, task -> {
+		var check = project.getTasks().register(CHECK_TASK, JimbleCheckTask.class, task -> {
 			task.setGroup(GROUP);
 			task.setDescription("jimble の既知の落とし穴をソースと設定から見つける。見つけたものには直し方と引き先を付ける");
 			task.getRootDir().set(project.getRootProject().getLayout().getProjectDirectory());
 			task.getProjectDir().set(project.getLayout().getProjectDirectory());
+			task.getProjectPath().set(project.getPath());
+			task.getPreview().convention(false);
+			task.getReport().convention(project.getLayout().getBuildDirectory().file("reports/jimble/jimbleCheck.json"));
 		});
+
+		// java プラグインが無ければ、型の材料は無い（デーモンの JDK で、名前だけで見る）
+		project.getPlugins().withType(JavaPlugin.class, plugin -> check.configure(task -> JimbleCheckSources.configure(project, task)));
 
 	}
 
