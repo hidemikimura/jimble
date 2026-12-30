@@ -14,6 +14,7 @@ public abstract class RequiredColumnSpec {
 	public RequiredColumnSpec () {
 
 		getLevel().convention(JimbleChecker.Level.ERROR.name());
+		getUndecidedLevel().convention(JimbleChecker.Level.WARN.name());
 
 	}
 
@@ -66,5 +67,14 @@ public abstract class RequiredColumnSpec {
 	 * @return	重さ
 	 */
 	public abstract Property<String> getLevel ();
+
+	/**
+	 * 確かめられないものの重さ（要件 D-314）
+	 *
+	 * <p>{@code "WARN"}（既定。出すだけで落とさない）か {@code "ERROR"}（1 件でもあれば落とす）。</p>
+	 *
+	 * @return	重さ
+	 */
+	public abstract Property<String> getUndecidedLevel ();
 
 }

@@ -47,6 +47,17 @@ public record CheckResult(List<Finding> findings, List<Unverified> unverified, L
 	}
 
 	/**
+	 * 落とすことにした、確かめられなかったこと（{@code undecidedLevel} が {@code ERROR}）。違反の数には入れない
+	 *
+	 * @return	見た順
+	 */
+	public List<Unverified> undecidedErrors () {
+
+		return unverified.stream().filter(it -> it.level() == Level.ERROR).toList();
+
+	}
+
+	/**
 	 * 型の分からない呼び出しの数
 	 *
 	 * @return	数
@@ -74,8 +85,10 @@ public record CheckResult(List<Finding> findings, List<Unverified> unverified, L
 
 		List<String> unknown = new ArrayList<>();
 		for (Unverified u : unverified) {
-			unknown.add("{ \"rule\": %s, \"file\": %s, \"line\": %d, \"calls\": %d, \"reason\": %s }".formatted(
-				quote(u.rule()), quote(u.file()), u.line(), u.calls(), quote(u.reason())));
+			unknown.add("{ \"rule\": %s, \"file\": %s, \"line\": %d, \"calls\": %d, \"reason\": %s%s }".formatted(
+				quote(u.rule()), quote(u.file()), u.line(), u.calls(), quote(u.reason())
+				// 重さを上げたものにだけ足す。書いていないアプリの JSON を変えない
+				, u.level() == Level.ERROR ? ", \"level\": %s, \"fix\": %s".formatted(quote(u.level().name()), quote(u.fix())) : ""));
 		}
 
 		return """

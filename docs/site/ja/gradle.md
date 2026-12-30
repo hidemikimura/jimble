@@ -430,6 +430,7 @@ jimbleCheck {
 		column = "tenant_id"
 		excludeTables("plan", "prefecture")   // 表の名前か、生成コードのクラス（パッケージつき）
 		excludePackages("demo.admin")         // 下のパッケージも含む
+		undecidedLevel = "ERROR"              // 確かめられないものも落とす（3.5.0 から。既定は "WARN"）
 	}
 	// 論理削除にも使える
 	requiredColumn("alive") {
@@ -465,12 +466,15 @@ jimbleCheck {
 | `Comment.tenant_id.eq(Post.tenant_id)` だけ | 両方を指摘（どのテナントか決まっていない） |
 | `LEFT JOIN` の `on` に、元の表の条件 | 元の表を指摘（`on` では元の表の行は減らない） |
 | `Post.tenant_id.eq(t).or(...)` | 指摘（絞れていない）。`Dsl.anyOf(a, b).and(Post.tenant_id.eq(t))` は通る |
+| `Post.tenant_id.eq(context.tenantId())`・`Post.tenant_id.eq(row.getLong(Post.tenant_id))` | 通る（値の式の形は問わない） |
+| `Post.id.eq(row.getLong(Post.id))` だけ | 指摘（`Post.id.eq(id)` と同じ） |
+| `Post.id.in(SQL.select(...).from(...).where(...))` だけ | 指摘（副問い合わせの中の条件は、外の表を絞らない） |
 
 副問い合わせと `EXISTS` の中の表も、同じように1つずつ見ます。
 変数に入れたビルダーは、**実行した所ごとに、そこまでに付いた条件**で判断します（条件を足す前に実行していれば指摘）。
 値との比較なら種類は問いません。`deleted_at` は `is_null()` でも `is_not_null()`（ごみ箱の画面）でも通り、`tenant_id.not(x)` も通ります。
 
-**確かめられないもの**は、違反と分けて出します。これだけでは落ちません。
+**確かめられないもの**は、違反と分けて出します。`undecidedLevel` を書かなければ、これだけでは落ちません。
 
 ```
 [app:tenant 確かめられない] 1 件（条件を同じ文に直接書くと確かめられる。目で確かめたものは // jimble-check:ignore app:tenant で消せる）
@@ -478,8 +482,19 @@ jimbleCheck {
 ```
 
 - 1度だけ値を入れて書き換えていない変数と、同じモジュールの `return 条件;` だけのメソッドは、中まで追います
-- リストに足していく条件・引数で受けた条件・`where(Data)`・`apply(Data)`・分岐の中だけの条件・子のクラスが上書きしているメソッド・`eq` のほかで列と比べた条件・組み立て途中のビルダーを返すメソッドは、確かめられません
+- 比べる**値**は、変数でもメソッドの戻り値でも計算でもかまいません。列が分かれば、その列の条件として判断します（3.5.0 から。3.4.0 では `eq(row.getLong(Post.id))` のように値の式の中に列があると、確かめられないと出していました）
+- 条件そのものを返すメソッド（`return 条件;` だけのものを除く）・リストに足していく条件・引数で受けた条件・`where(Data)`・`apply(Data)`・分岐の中だけの条件・子のクラスが上書きしているメソッド・`eq` のほかで列と比べた条件・列を含む式と比べた条件（`eq(Dsl.lower(Post.title))`）・左辺が `Dsl` の式で列と比べた条件（`Dsl.lower(Post.title).eq(Post.body)`。値と比べていれば通ります）・外の表の列と結んだ副問い合わせとの比較・組み立て途中のビルダーを返すメソッドは、確かめられません
 - **必須の列の条件を同じ文に直接書けば、ほかに見えない条件があっても通ります。**そう書くのがいちばん確実です
+
+ビルダーをほかのメソッドへ渡している文などは、条件を忘れていても違反とは言い切れません。
+**見落としたくない列には `undecidedLevel = "ERROR"` を書いてください**（3.5.0 から）。1 件でもあれば落ち、どの文かを省かずに出します。
+
+```
+[app:tenant 確かめられない ERROR] src/main/java/demo/PostRepository.java:24  Post に tenant_id の条件があるか分からない（ビルダーをほかで組み立てているか、ほかへ渡している）
+    直し方: 同じ文の where に、Post.tenant_id の比較を直接書く。目で確かめたものは、その行か前の行に // jimble-check:ignore app:tenant と書く
+```
+
+`ignore` を書いた文は数えません。`"WARN"`（既定）なら出すだけです。違反の重さの `level` とは別に決まります。
 
 **見ないもの**
 
@@ -512,4 +527,5 @@ jimbleCheck {
 
 `file` はプロジェクトからの相対パスです。ファイルや行に依らないものは `""` と `0` になります。
 `unverified` の `rule` は、アプリの規則で確かめられなかったときだけ `app:tenant` のように入ります。`declarationErrors` は宣言の間違いです。
+`undecidedLevel = "ERROR"` で落とすものには、`"level": "ERROR"` と `"fix"` が付きます。違反ではないので、`findings` にも `summary.error` にも入りません。
 `format` は、項目を消すか意味を変えるときに上げます（足すだけなら上げません）。

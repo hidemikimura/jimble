@@ -113,7 +113,8 @@ public abstract class JimbleCheckExtension {
 
 		return new RequiredColumn(name, required(name, "column", spec.getColumn())
 			, texts(name, "excludeTables", spec.getExcludedTables().get())
-			, texts(name, "excludePackages", spec.getExcludedPackages().get()), level(name, spec.getLevel()));
+			, texts(name, "excludePackages", spec.getExcludedPackages().get())
+			, level(name, "level", spec.getLevel()), level(name, "undecidedLevel", spec.getUndecidedLevel()));
 
 	}
 
@@ -127,7 +128,7 @@ public abstract class JimbleCheckExtension {
 
 		return new ForbiddenCall(name, target[0], target[1], required(name, "message", spec.getMessage())
 			, texts(name, "excludeClasses", spec.getExcludedClasses().get())
-			, texts(name, "excludePackages", spec.getExcludedPackages().get()), level(name, spec.getLevel()));
+			, texts(name, "excludePackages", spec.getExcludedPackages().get()), level(name, "level", spec.getLevel()));
 
 	}
 
@@ -152,14 +153,14 @@ public abstract class JimbleCheckExtension {
 
 	}
 
-	private static JimbleChecker.Level level (String name, Property<String> value) {
+	private static JimbleChecker.Level level (String name, String key, Property<String> value) {
 
 		String text = value.get().toUpperCase(Locale.ROOT);
 
 		return switch (text) {
 			case "ERROR" -> JimbleChecker.Level.ERROR;
 			case "WARN" -> JimbleChecker.Level.WARN;
-			default -> throw invalid(name, "level は \"ERROR\" か \"WARN\" です: " + value.get());
+			default -> throw invalid(name, key + " は \"ERROR\" か \"WARN\" です: " + value.get());
 		};
 
 	}

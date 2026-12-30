@@ -123,11 +123,13 @@ final class RequiredColumnRule extends JavaRule {
 		TypeElement table = found.table();
 
 		if (table == null && found.answer() == Answer.CLEARED) {
-			report.unverified(id(), source, found.line(), "受け取ったビルダーの条件を clearWhere で消していて、%s の条件が残るか分からない".formatted(rule.column()));
+			unverified(report, found, "受け取ったビルダーの条件を clearWhere で消していて、%s の条件が残るか分からない".formatted(rule.column())
+				, "ビルダーを組み立てた所で clearWhere を呼び、そのあとの where に %s の比較を直接書く".formatted(rule.column()));
 			return;
 		}
 		if (table == null || TableCatalog.column(found.file().types(), table, rule.column()) == null) {
-			report.unverified(id(), source, found.line(), "表が変数やメソッドで渡されていて、%s を持つ表か分からない".formatted(rule.column()));
+			unverified(report, found, "表が変数やメソッドで渡されていて、%s を持つ表か分からない".formatted(rule.column())
+				, "表を生成コードのクラス（Post.instance() の形）で同じ文に直接書き、%s を持つ表なら where にその比較も書く".formatted(rule.column()));
 			return;
 		}
 
@@ -141,7 +143,25 @@ final class RequiredColumnRule extends JavaRule {
 			return;
 		}
 
-		report.unverified(id(), source, found.line(), "%s に %s の条件があるか分からない（%s）".formatted(name, rule.column(), reason(found.answer())));
+		unverified(report, found, "%s に %s の条件があるか分からない（%s）".formatted(name, rule.column(), reason(found.answer()))
+			, "%s に、%s.%s の比較を直接書く".formatted(place(found.answer()), name, rule.column()));
+
+	}
+
+	private void unverified (Report report, Found found, String reason, String fix) {
+
+		report.unverified(id(), rule.undecidedLevel(), found.file().source(), found.line(), reason
+			, "%s。目で確かめたものは、その行か前の行に // %s %s と書く".formatted(fix, JimbleChecker.IGNORE, id()));
+
+	}
+
+	private static String place (Answer answer) {
+
+		return switch (answer) {
+			case CLEARED -> "clearWhere のあとの where";
+			case CONDITIONAL -> "分岐の外の where";
+			default -> "同じ文の where";
+		};
 
 	}
 

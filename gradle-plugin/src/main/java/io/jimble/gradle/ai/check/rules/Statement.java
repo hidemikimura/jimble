@@ -263,7 +263,7 @@ final class Statement {
 			return Answer.CONDITIONAL;
 		}
 
-		return all.opaque() ? Answer.OPAQUE : before.stream().anyMatch(it -> it.kind() == Kind.OPEN) ? Answer.OPEN : Answer.MISSING;
+		return all.mayRestrict(column, inside) ? Answer.OPAQUE : before.stream().anyMatch(it -> it.kind() == Kind.OPEN) ? Answer.OPEN : Answer.MISSING;
 
 	}
 

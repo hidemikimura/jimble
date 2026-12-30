@@ -179,6 +179,11 @@ public abstract class JimbleCheckTask extends DefaultTask {
 		failOnDeclarations(result);
 
 		long errors = result.count(JimbleChecker.Level.ERROR);
+		int undecided = result.undecidedErrors().size();
+		if (undecided > 0) {
+			throw new GradleException("jimbleCheck: %s確かめられないものが %d 件あります（上に理由と直し方があります）"
+				.formatted(errors > 0 ? "直すものが %d 件、".formatted(errors) : "", undecided));
+		}
 		if (errors > 0) {
 			throw new GradleException("jimbleCheck: 直すものが %d 件あります（上に直し方と引き先があります）".formatted(errors));
 		}
@@ -247,7 +252,7 @@ public abstract class JimbleCheckTask extends DefaultTask {
 
 		logUnverified(result);
 
-		if (result.findings().isEmpty()) {
+		if (result.findings().isEmpty() && result.undecidedErrors().isEmpty()) {
 			getLogger().lifecycle("jimbleCheck: 見つかりませんでした（jimble %s の既知の落とし穴）%s".formatted(version
 				, result.unverified().isEmpty() ? "" : "。ただし、上のとおり確かめられなかった所がある"));
 			return;
@@ -261,7 +266,7 @@ public abstract class JimbleCheckTask extends DefaultTask {
 	private void logUnverified (CheckResult result) {
 
 		// アプリの規則で分からなかったものは、直し方が違うので規則ごとに分ける
-		Map<String, List<Unverified>> byRule = result.unverified().stream()
+		Map<String, List<Unverified>> byRule = result.unverified().stream().filter(it -> it.level() != JimbleChecker.Level.ERROR)
 			.collect(Collectors.groupingBy(Unverified::rule, LinkedHashMap::new, Collectors.toList()));
 
 		byRule.forEach((rule, unverified) -> {
@@ -273,6 +278,9 @@ public abstract class JimbleCheckTask extends DefaultTask {
 			}
 			logLines(unverified);
 		});
+
+		// 落とすものは、どの文か分かるように省かず出す
+		result.undecidedErrors().forEach(it -> getLogger().error(it.format()));
 
 	}
 
