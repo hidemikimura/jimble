@@ -128,6 +128,10 @@ server { host = "127.0.0.1" }
 
 `server.max_request_size` is also the limit on bodies read into memory, such as JSON, forms and text (the same value is passed to the HTTP server Helidon as `max-buffered-entity-size`; since 3.0.4).
 
+When a body exceeds the limit, the server returns 413 and then **reads and discards what the client is still sending before closing the connection** (since 3.4.0).
+Closing with unread data resets the connection, and a client that reads the response only after sending the whole body would never see the 413.
+The server waits until the client closes, nothing arrives for 2 seconds, or 30 seconds pass in total. A client that keeps sending longer than that may not receive the 413.
+
 Uploads have a separate limit of their own ([File upload](./upload)).
 
 > [!WARN]
