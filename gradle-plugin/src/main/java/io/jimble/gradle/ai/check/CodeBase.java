@@ -5,6 +5,9 @@ import com.sun.source.tree.MethodTree;
 import com.sun.source.util.TreePath;
 
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +54,31 @@ public final class CodeBase {
 		Declaration found = method != null ? methods.get(method) : same == null ? null : new Declaration(file, same);
 
 		return found == null || found.method().getBody() == null ? null : found;
+
+	}
+
+	/**
+	 * 呼び出しの相手を、このモジュールの子のクラスが上書きしているか（そのときは、どちらが動くか決まらない）
+	 *
+	 * @param file	呼び出しのあるファイル
+	 * @param call	呼び出し
+	 * @return	上書きしていれば true
+	 */
+	public boolean isOverridden (JavaFile file, TreePath call) {
+
+		ExecutableElement method = file.types().method(call);
+
+		if (method == null || method.getModifiers().contains(Modifier.STATIC) || method.getModifiers().contains(Modifier.PRIVATE)
+			|| method.getModifiers().contains(Modifier.FINAL)) {
+			return false;
+		}
+
+		String owner = ((TypeElement) method.getEnclosingElement()).getQualifiedName().toString();
+
+		return methods.keySet().stream().anyMatch(it -> it != method && it instanceof ExecutableElement other
+			&& other.getSimpleName().equals(method.getSimpleName()) && other.getParameters().size() == method.getParameters().size()
+			&& !other.getEnclosingElement().equals(method.getEnclosingElement())
+			&& file.types().isA(other.getEnclosingElement().asType(), owner));
 
 	}
 

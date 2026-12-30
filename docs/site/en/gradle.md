@@ -429,6 +429,79 @@ The check runs in a separate process on your app's toolchain JDK, so it reads Ja
   (not through interfaces, into neighbouring modules, or into constructors)
 - J8xx and J9xx target 1.x code that does not compile, so they match the text and do not rely on types
 
+#### Adding your app's own rules
+
+From 3.4.0 you can declare your app's important conventions in `build.gradle.kts`. Unlike a note to an AI, breaking one fails the task.
+
+```kotlin
+jimbleCheck {
+	// SELECT, UPDATE and DELETE on tables that have tenant_id need a condition on tenant_id
+	requiredColumn("tenant") {
+		column = "tenant_id"
+		excludeTables("plan", "prefecture")   // table names, or generated classes with their package
+		excludePackages("demo.admin")         // includes the packages below it
+	}
+	// works for soft deletion too
+	requiredColumn("alive") {
+		column = "deleted_at"
+		level = "WARN"                        // the default is "ERROR"
+	}
+	// a method that must not be called directly
+	forbiddenCall("mail") {
+		method = "io.jimble.util.mail.Mailer#send"
+		message = "Use demo.mail.MailService.send (it keeps a record)"
+		excludeClasses("demo.mail.MailService")
+		excludePackages("demo.batch.mail")
+	}
+}
+```
+
+The name you give becomes the rule id: findings read `[app:tenant ERROR]`, and `// jimble-check:ignore app:tenant` suppresses one.
+Declarations are per module. **A column, table, class, method or package that does not exist is an error** (a misspelled rule would find nothing).
+The task also fails when the generated code does not exist yet, because the column cannot be checked.
+
+> [!WARNING]
+> **This alone does not guarantee tenant isolation.** It catches common omissions early.
+> It does not check that the value you compare with belongs to the right tenant, and there are things it does not look at (below).
+> Use it together with tests that prove one tenant cannot see another's data.
+
+**How `requiredColumn` decides** (when both `post` and `comment` have `tenant_id`)
+
+| Written as | Result |
+| --- | --- |
+| `Post.tenant_id.eq(t)` and `Comment.tenant_id.eq(t)` | passes |
+| `Post.tenant_id.eq(t)` and `Comment.tenant_id.eq(Post.tenant_id)` | passes (joined on the same column to a restricted table) |
+| only `Post.tenant_id.eq(t)`, joined with `Comment.post_id.eq(Post.id)` | reports `comment` |
+| only `Comment.tenant_id.eq(Post.tenant_id)` | reports both (no tenant has been chosen) |
+| a condition on the base table in the `on` of a `LEFT JOIN` | reports the base table (`on` does not remove its rows) |
+| `Post.tenant_id.eq(t).or(...)` | reported (not restricted). `Dsl.anyOf(a, b).and(Post.tenant_id.eq(t))` passes |
+
+Tables inside subqueries and `EXISTS` are checked one by one in the same way.
+A builder held in a variable is judged **at each place it runs, using the conditions added up to that point** (running it before adding the condition is reported).
+Any comparison with a value counts. For `deleted_at`, both `is_null()` and `is_not_null()` (a trash screen) pass; `tenant_id.not(x)` passes too.
+
+**What cannot be verified** is listed separately from violations and does not fail the task by itself.
+
+```
+[app:tenant 確かめられない] 1 件（条件を同じ文に直接書くと確かめられる。目で確かめたものは // jimble-check:ignore app:tenant で消せる）
+    src/main/java/demo/PostRepository.java:24  Post に tenant_id の条件があるか分からない（条件を変数やメソッドで組み立てていて、中が見えない）
+```
+
+(Cannot be verified: 1 item. The condition is built through a variable or a method whose contents are not visible.)
+
+- Variables assigned once and not modified, and methods in the same module that are only `return condition;`, are followed
+- Conditions added to a list, received as a parameter, passed as `where(Data)` or `apply(Data)`, added only inside a branch, methods that a subclass overrides, comparisons with another column other than `eq`, and methods that return a half-built builder cannot be verified
+- **Write the required condition directly in the statement and it passes, even with other conditions that are not visible.** That is the surest form
+
+**What it does not look at**
+
+- **SQL written as a string** (`db.selectList("SELECT ...")`, `new FreeSQL(...)`, columns of a `SQL.sub` named by a string)
+- `INSERT` (a `SELECT` given to an `INSERT` is checked)
+- Test sources (also for `forbiddenCall`)
+
+`forbiddenCall` covers every overload of the method and method references (`Mailer::send`).
+It does not look inside the class itself, nor at reflective calls.
+
 #### Machine-readable output (JSON)
 
 The same content is written to `build/reports/jimble/jimbleCheck.json` on every run, including runs that fail on an `ERROR`.
@@ -443,10 +516,12 @@ The same content is written to `build/reports/jimble/jimbleCheck.json` on every 
     { "rule": "J301", "level": "ERROR", "file": "src/main/java/demo/Boot.java", "line": 12, "message": "…", "fix": "…", "url": "https://jimble.io/ja/codegen.md" }
   ],
   "unverified": [
-    { "file": "src/main/java/demo/PostController.java", "line": 41, "calls": 2, "reason": "…" }
-  ]
+    { "rule": "", "file": "src/main/java/demo/PostController.java", "line": 41, "calls": 2, "reason": "…" }
+  ],
+  "declarationErrors": []
 }
 ```
 
 `file` is relative to the project. Entries not tied to a file or a line have `""` and `0`.
+`rule` in `unverified` is set (such as `app:tenant`) only for your app's own rules. `declarationErrors` lists mistakes in the declarations.
 `format` goes up when a field is removed or changes meaning (not when one is added).

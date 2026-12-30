@@ -53,6 +53,21 @@ public final class Jimble {
 	/** SQL ビルダーの入口 */
 	public static final String SQL = "io.jimble.db.sql.SQL";
 
+	/** SELECT のビルダー */
+	public static final String SELECT_BUILDER = "io.jimble.db.sql.SelectBuilder";
+
+	/** INSERT のビルダー */
+	public static final String INSERT_BUILDER = "io.jimble.db.sql.InsertBuilder";
+
+	/** FROM に置く副問い合わせ */
+	public static final String SUB_QUERY = "io.jimble.db.sql.SubQuery";
+
+	/** 表（生成コードの親） */
+	public static final String TABLE = "io.jimble.db.sql.definition.table.Table";
+
+	/** 名前だけの表 */
+	public static final String TEMPORARY_TABLE = "io.jimble.db.sql.definition.table.TemporaryTable";
+
 	/** 式の部品 */
 	public static final String DSL = "io.jimble.db.sql.query.dsl.Dsl";
 

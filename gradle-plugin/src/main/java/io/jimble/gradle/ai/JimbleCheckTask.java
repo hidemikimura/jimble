@@ -2,6 +2,7 @@ package io.jimble.gradle.ai;
 
 import io.jimble.gradle.ai.check.CheckResult;
 import io.jimble.gradle.ai.check.Unverified;
+import io.jimble.gradle.ai.check.app.AppRules;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
@@ -25,7 +26,10 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * jimble の既知の落とし穴を機械的に見つける（要件 D-188）
@@ -110,6 +114,14 @@ public abstract class JimbleCheckTask extends DefaultTask {
 	public abstract Property<Boolean> getPreview ();
 
 	/**
+	 * アプリが宣言した規則（{@code jimbleCheck} のブロック）
+	 *
+	 * @return	規則
+	 */
+	@Internal
+	public abstract Property<AppRules> getRules ();
+
+	/**
 	 * 動かす JDK（アプリの toolchain。無ければデーモンの JDK）
 	 *
 	 * @return	JDK
@@ -164,9 +176,21 @@ public abstract class JimbleCheckTask extends DefaultTask {
 		writeReport(result, version);
 		log(result, version);
 
+		failOnDeclarations(result);
+
 		long errors = result.count(JimbleChecker.Level.ERROR);
 		if (errors > 0) {
 			throw new GradleException("jimbleCheck: 直すものが %d 件あります（上に直し方と引き先があります）".formatted(errors));
+		}
+
+	}
+
+	/* 宣言の間違いを見逃すと、守っているつもりで何も見ていないことになる */
+	private void failOnDeclarations (CheckResult result) {
+
+		if (!result.declarationErrors().isEmpty()) {
+			throw new GradleException("jimbleCheck: build.gradle.kts の jimbleCheck の宣言に間違いがあります%n%s"
+				.formatted(result.declarationErrors().stream().map("    - %s"::formatted).collect(Collectors.joining(System.lineSeparator()))));
 		}
 
 	}
@@ -189,6 +213,7 @@ public abstract class JimbleCheckTask extends DefaultTask {
 			parameters.getClasspath().from(getClasspath());
 			parameters.getSourcepath().from(getSourcepath());
 			parameters.getPreview().set(getPreview());
+			parameters.getRules().set(getRules());
 			parameters.getResult().set(file.toFile());
 		});
 		queue.await();
@@ -235,13 +260,31 @@ public abstract class JimbleCheckTask extends DefaultTask {
 
 	private void logUnverified (CheckResult result) {
 
-		List<Unverified> unverified = result.unverified();
-		if (unverified.isEmpty()) {
-			return;
-		}
+		// アプリの規則で分からなかったものは、直し方が違うので規則ごとに分ける
+		Map<String, List<Unverified>> byRule = result.unverified().stream()
+			.collect(Collectors.groupingBy(Unverified::rule, LinkedHashMap::new, Collectors.toList()));
+
+		byRule.forEach((rule, unverified) -> {
+			if (rule.isEmpty()) {
+				logUnresolved(result, unverified);
+			} else {
+				getLogger().warn("[%s 確かめられない] %d 件（条件を同じ文に直接書くと確かめられる。目で確かめたものは // %s %s で消せる）"
+					.formatted(rule, unverified.size(), JimbleChecker.IGNORE, rule));
+			}
+			logLines(unverified);
+		});
+
+	}
+
+	private void logUnresolved (CheckResult result, List<Unverified> unverified) {
 
 		getLogger().warn("[確かめられなかったこと] %d 件（型の分からない呼び出しは %d / %d。コンパイルが通るようにするか、生成コードを作ってから流すと減る）"
 			.formatted(unverified.size(), result.unresolvedCalls(), result.calls()));
+
+	}
+
+	private void logLines (List<Unverified> unverified) {
+
 		unverified.stream().limit(MAX_UNVERIFIED_LINES).forEach(it -> getLogger().warn("    " + it.format()));
 
 		if (unverified.size() > MAX_UNVERIFIED_LINES) {

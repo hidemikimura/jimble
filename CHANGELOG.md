@@ -42,10 +42,13 @@
 |---|---|
 | **`jimbleCheck` が Java を構文木と型で見ます（J1xx・J3xx・J4xx・J6xx・J7xx）** | 別のクラスの同じ名前のメソッド、トランザクションと関係のない空の `catch`、下に書いてある登録のメソッドなどの誤検知が消え、定数で書いたキューの名前や、詰め替えたリクエストの値も見つけます。JDK 付属のコンパイラを使い、依存は増えていません。アプリの toolchain の JDK で別プロセスを立てます。規則の番号・抑止の印・`ERROR` だけで落ちることは変わりません。J2xx・J501・J8xx・J9xx の見方も変わりません |
 | **`jimbleCheck` に、黙って間違える書き方・件数が増えてから困る書き方の規則を10個足しました** | `ERROR`：J305（バッチの終了コードを `isExecuted()` で決める）・J702（書いているのに確定しない `Tx`）。`WARN`：J103（`after` の中の Cookie とヘッダ）・J404（流量制限の置き場を直に数える）・J703（閉じない `db.begin()`）・J704（トランザクションの中の外部通信）・J705（ループの1件ごとの SELECT）・J706（捨てた結果）・J707（外の表と結びつかない `exists`）・J708（入れ子の行を列の名前の文字で読む）。J704 と J705 は、同じモジュールの別のクラスも2段まで追い、経路をつけて出します。出すもの・出さないものは [Gradle プラグイン](docs/site/ja/gradle.md) の表にあります |
+| **`jimbleCheck` に、アプリの決まりを宣言できます** | `build.gradle.kts` の `jimbleCheck { }` に書きます。`requiredColumn("tenant") { column = "tenant_id" }` は、その列を持つ表の `SELECT`・`UPDATE`・`DELETE` に列の条件が無いと指摘します（結合・副問い合わせ・`EXISTS` は表ごと。論理削除の列にも使えます）。`forbiddenCall("mail") { method = "…#send"; message = "…" }` は、直接呼ばない決まりのメソッドを見つけます。番号は `app:tenant` の形です。条件の中が見えないときは、違反と分けて「確かめられない」と出します。無い列・表・クラスを書くとエラーです。**これだけでテナントの分離は保証されません**（文字列の SQL は見ません）。宣言しなければ、これまでと同じです（[Gradle](docs/site/ja/gradle.md)） |
+| **`jimble-check:ignore` は、番号の全体で比べます** | これまでは一部でも含めば消していました（`J1011` と書いても `J101` が消えていた）。書いてある番号が正しければ、変わりません |
 | **型が分からなかった所を必ず出します** | コンパイルが通らないソースでも動き、分からない所は名前だけで見て「確かめられなかったこと」に件数と場所を出します。これだけでは落ちません |
 | **結果を JSON でも書きます** | `build/reports/jimble/jimbleCheck.json` に、規則・重さ・ファイル・行・文・直し方・引き先と、確かめられなかったことを書きます |
 | **AI 向けの skill `jimble-db-select`・`jimble-db-template`・`jimble-upgrade` に、列の型と合わない値のことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **`jimble new` が、テストを1つ付けて作ります** | `src/test/java/<パッケージ>/AppTest.java` と、JUnit・`jimble-test` の依存です。作ってすぐ `./gradlew test` が通ります。前に作ったプロジェクトは変わりません |
+| **AI 向けの skill `jimble-db` に、アプリの決まりの宣言と、テナントの列の書き方を書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill `jimble-test` を足しました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **AI 向けの skill のうち、`jimbleCheck` で見つかるようになった注意書きを短くしました** | `jimble`・`jimble-batch-run`・`jimble-db-select`・`jimble-db-tx`・`jimble-web`・`jimble-web-server`・`jimble-web-session` です。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 | **文書の誤り：`after` は、レスポンスを送る前ではなく、送った後に走ります** | [ルーティング](docs/site/ja/routing.md) の表を直しました。動きは変わっていません |

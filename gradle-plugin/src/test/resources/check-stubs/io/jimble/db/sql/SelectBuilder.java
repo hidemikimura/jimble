@@ -7,6 +7,10 @@ import io.jimble.util.data.Data;
 public class SelectBuilder extends AbstractBuilder<SelectBuilder> {
 	public SelectBuilder from (Object table) { return this; }
 	public SelectBuilder left (Object table) { return this; }
+	public SelectBuilder inner (Object table) { return this; }
+	public SelectBuilder copy () { return this; }
+	public SelectBuilder clearWhere () { return this; }
+	public SelectBuilder where (Data where) { return this; }
 	public SelectBuilder on (IWhere where) { return this; }
 	public SelectBuilder where (IWhere... where) { return this; }
 	public SelectBuilder limit (long limit) { return this; }
