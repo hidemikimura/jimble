@@ -80,8 +80,8 @@ public abstract class AbstractRateData<T extends AbstractRateData<?>> extends Ab
 	 * 
 	 * @return value
 	 */
-	public long value () {
-		return getLong(Rate.value);
+	public java.math.BigDecimal value () {
+		return getBigDecimal(Rate.value);
 	}
 
 	/**
@@ -90,7 +90,7 @@ public abstract class AbstractRateData<T extends AbstractRateData<?>> extends Ab
 	 * @return Data
 	 */
 	@SuppressWarnings("unchecked")
-	public T value (long value) {
+	public T value (java.math.BigDecimal value) {
 		putData(Rate.value, value);
 		return (T) this;
 	}

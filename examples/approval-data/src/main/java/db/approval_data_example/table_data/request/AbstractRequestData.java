@@ -138,8 +138,19 @@ public abstract class AbstractRequestData<T extends AbstractRequestData<?>> exte
 	 * 
 	 * @return decided_by
 	 */
-	public long decidedBy () {
-		return getLong(Request.decided_by);
+	public java.lang.Long decidedBy () {
+		return getLongObject(Request.decided_by);
+	}
+
+	/**
+	 * set decided_by
+	 * 
+	 * @return Data
+	 */
+	@SuppressWarnings("unchecked")
+	public T decidedBy (java.lang.Long decided_by) {
+		putData(Request.decided_by, decided_by);
+		return (T) this;
 	}
 
 	/**

@@ -13,6 +13,8 @@ import io.jimble.db.sql.definition.table.Table;
 
 /**
  * approval_data_audit_example
+ *
+ * <p>codegen.exact_types = true（decimal / numeric は BigDecimal、null を許す数値と真偽は boxed 型）</p>
  */
 public class ApprovalDataAuditExample extends ApprovalDataAuditExampleSchema {
 

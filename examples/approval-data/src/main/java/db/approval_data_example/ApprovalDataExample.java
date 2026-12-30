@@ -15,6 +15,8 @@ import io.jimble.db.sql.definition.table.Table;
 
 /**
  * approval_data_example
+ *
+ * <p>codegen.exact_types = true（decimal / numeric は BigDecimal、null を許す数値と真偽は boxed 型）</p>
  */
 public class ApprovalDataExample extends ApprovalDataExampleSchema {
 
@@ -89,7 +91,7 @@ public class ApprovalDataExample extends ApprovalDataExampleSchema {
 		sql.append("create table ").append(rate).append(" ( ");
 		sql.append(Rate.id).append(" bigserial not null,");
 		sql.append(Rate.code).append(" character varying(20) not null,");
-		sql.append(Rate.value).append(" bigint not null,");
+		sql.append(Rate.value).append(" numeric(12,4) not null,");
 		sql.append(Rate.updated_at).append(" timestamp without time zone not null");
 		sql.append("); ");
 		sql.append("alter table rate add primary key (id);");

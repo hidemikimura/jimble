@@ -3,6 +3,8 @@ package approval.data;
 import db.approval_data_audit_example.ApprovalDataAuditExample;
 import db.approval_data_example.ApprovalDataExample;
 import db.approval_data_example.table.rate.Rate;
+import db.approval_data_example.table.request.Request;
+import db.approval_data_example.table_data.request.AbstractRequestData;
 
 import io.jimble.db.DB;
 import io.jimble.db.SqlExecuteException;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -450,6 +453,39 @@ class ApprovalDataIntegrationTest {
 		assertEquals("cache", text(fromCache, "from"), fromCache);
 		assertTrue(fromCache.contains("999"), "キャッシュから返る中身が壊れている: " + fromCache);
 		assertTrue(fromCache.contains("USD"), "キャッシュから返る中身が壊れている: " + fromCache);
+
+	}
+
+	@Test
+	@DisplayName("D-318 レートの小数は、受けた桁のまま DB まで届き、型付きアクセサで BigDecimal で読める")
+	void rateKeepsDecimals () throws Exception {
+
+		assertEquals(200, post("/rates", "code=USD&value=151.2501").statusCode());
+
+		RateData rate = new RateData();
+		rate.putAll(ApprovalDataExample.db()
+			.select(SQL.select().from(Rate.instance()).where(Rate.code.eq("USD"))).orElseThrow().getData(Rate.instance()));
+
+		assertEquals(new BigDecimal("151.2501"), rate.value());
+
+		assertEquals(400, post("/rates", "code=USD&value=151.25001").statusCode(), "DB が黙って丸める値を通した");
+		assertEquals(400, post("/rates", "code=USD").statusCode());
+
+	}
+
+	/** 申請の型付きアクセサ */
+	private static final class RequestData extends AbstractRequestData<RequestData> {}
+
+	@Test
+	@DisplayName("D-318 まだ決めていない申請の decided_by は、0 ではなく null で返る")
+	void undecidedIsNull () {
+
+		RequestData request = new RequestData();
+		request.putAll(ApprovalDataExample.db()
+			.select(SQL.select().from(Request.instance()).where(Request.id.eq(firstPendingId()))).orElseThrow().getData(Request.instance()));
+
+		assertNull(request.decidedBy());
+		assertTrue(request.containsDecidedBy(), "引いているのに、引いていないことになっている");
 
 	}
 
