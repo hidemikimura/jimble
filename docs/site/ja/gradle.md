@@ -415,6 +415,77 @@ J8xx と J9xx は**いつも出します**。`--target=2.0` は 1.5 のころの
   （インターフェースの先・隣のモジュールの中・コンストラクタの中は追いません）
 - J8xx・J9xx は、コンパイルが通らない 1.x のコードが相手なので、型に頼らず文字の形で見ます
 
+#### アプリの決まりを足す
+
+3.4.0 から、アプリごとの大事な決まりを `build.gradle.kts` に宣言できます。AI への注意書きと違い、守らなければ落ちます。
+
+```kotlin
+jimbleCheck {
+	// tenant_id を持つ表の SELECT・UPDATE・DELETE には、tenant_id の条件が要る
+	requiredColumn("tenant") {
+		column = "tenant_id"
+		excludeTables("plan", "prefecture")   // 表の名前か、生成コードのクラス（パッケージつき）
+		excludePackages("demo.admin")         // 下のパッケージも含む
+	}
+	// 論理削除にも使える
+	requiredColumn("alive") {
+		column = "deleted_at"
+		level = "WARN"                        // 既定は "ERROR"
+	}
+	// 直接呼ばない決まりのメソッド
+	forbiddenCall("mail") {
+		method = "io.jimble.util.mail.Mailer#send"
+		message = "demo.mail.MailService.send を使う（送信の記録が残る）"
+		excludeClasses("demo.mail.MailService")
+		excludePackages("demo.batch.mail")
+	}
+}
+```
+
+付けた名前が番号になります。`[app:tenant ERROR]` と出て、抑止は `// jimble-check:ignore app:tenant` です。
+宣言はモジュールごとです。**無い列・表・クラス・メソッド・パッケージを書くと、エラーで落ちます**（綴りを間違えた規則は何も見つけないため）。
+生成コードがまだ無いときも、列を確かめられないので落ちます。
+
+> [!WARNING]
+> **これだけでテナントの分離は保証されません。**よくある書き忘れを早く見つけるためのものです。
+> 比べている値が正しいテナントのものかは見ません。下の「見ないもの」もあります。
+> テナントをまたいで見えないことのテストと合わせて使ってください。
+
+**`requiredColumn` の判断**（`post` と `comment` の両方が `tenant_id` を持つとき）
+
+| 書き方 | 判断 |
+| --- | --- |
+| `Post.tenant_id.eq(t)` と `Comment.tenant_id.eq(t)` | 通る |
+| `Post.tenant_id.eq(t)` と `Comment.tenant_id.eq(Post.tenant_id)` | 通る（条件のある表と、同じ列で結んでいる） |
+| `Post.tenant_id.eq(t)` だけで、`Comment.post_id.eq(Post.id)` で結合 | `comment` を指摘 |
+| `Comment.tenant_id.eq(Post.tenant_id)` だけ | 両方を指摘（どのテナントか決まっていない） |
+| `LEFT JOIN` の `on` に、元の表の条件 | 元の表を指摘（`on` では元の表の行は減らない） |
+| `Post.tenant_id.eq(t).or(...)` | 指摘（絞れていない）。`Dsl.anyOf(a, b).and(Post.tenant_id.eq(t))` は通る |
+
+副問い合わせと `EXISTS` の中の表も、同じように1つずつ見ます。
+変数に入れたビルダーは、**実行した所ごとに、そこまでに付いた条件**で判断します（条件を足す前に実行していれば指摘）。
+値との比較なら種類は問いません。`deleted_at` は `is_null()` でも `is_not_null()`（ごみ箱の画面）でも通り、`tenant_id.not(x)` も通ります。
+
+**確かめられないもの**は、違反と分けて出します。これだけでは落ちません。
+
+```
+[app:tenant 確かめられない] 1 件（条件を同じ文に直接書くと確かめられる。目で確かめたものは // jimble-check:ignore app:tenant で消せる）
+    src/main/java/demo/PostRepository.java:24  Post に tenant_id の条件があるか分からない（条件を変数やメソッドで組み立てていて、中が見えない）
+```
+
+- 1度だけ値を入れて書き換えていない変数と、同じモジュールの `return 条件;` だけのメソッドは、中まで追います
+- リストに足していく条件・引数で受けた条件・`where(Data)`・`apply(Data)`・分岐の中だけの条件・子のクラスが上書きしているメソッド・`eq` のほかで列と比べた条件・組み立て途中のビルダーを返すメソッドは、確かめられません
+- **必須の列の条件を同じ文に直接書けば、ほかに見えない条件があっても通ります。**そう書くのがいちばん確実です
+
+**見ないもの**
+
+- **文字列で書いた SQL**（`db.selectList("SELECT ...")`・`new FreeSQL(...)`・`SQL.sub` の外から文字で指した列）
+- `INSERT`（`INSERT` に渡す `SELECT` は見る）
+- テストのソース（`forbiddenCall` も）
+
+`forbiddenCall` は、引数の違う同じ名前のメソッドと、メソッド参照（`Mailer::send`）も見ます。
+そのクラス自身の中と、リフレクションでの呼び出しは見ません。
+
 #### 機械で読む（JSON）
 
 同じ内容を `build/reports/jimble/jimbleCheck.json` に毎回書きます（`ERROR` で落ちるときも）。
@@ -429,10 +500,12 @@ J8xx と J9xx は**いつも出します**。`--target=2.0` は 1.5 のころの
     { "rule": "J301", "level": "ERROR", "file": "src/main/java/demo/Boot.java", "line": 12, "message": "…", "fix": "…", "url": "https://jimble.io/ja/codegen.md" }
   ],
   "unverified": [
-    { "file": "src/main/java/demo/PostController.java", "line": 41, "calls": 2, "reason": "…" }
-  ]
+    { "rule": "", "file": "src/main/java/demo/PostController.java", "line": 41, "calls": 2, "reason": "…" }
+  ],
+  "declarationErrors": []
 }
 ```
 
 `file` はプロジェクトからの相対パスです。ファイルや行に依らないものは `""` と `0` になります。
+`unverified` の `rule` は、アプリの規則で確かめられなかったときだけ `app:tenant` のように入ります。`declarationErrors` は宣言の間違いです。
 `format` は、項目を消すか意味を変えるときに上げます（足すだけなら上げません）。

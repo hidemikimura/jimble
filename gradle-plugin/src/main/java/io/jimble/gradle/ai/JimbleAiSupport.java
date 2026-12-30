@@ -44,12 +44,15 @@ public final class JimbleAiSupport {
 			task.getOverwrite().convention(false);
 		});
 
+		JimbleCheckExtension extension = project.getExtensions().create(CHECK_TASK, JimbleCheckExtension.class);
+
 		var check = project.getTasks().register(CHECK_TASK, JimbleCheckTask.class, task -> {
 			task.setGroup(GROUP);
 			task.setDescription("jimble の既知の落とし穴をソースと設定から見つける。見つけたものには直し方と引き先を付ける");
 			task.getRootDir().set(project.getRootProject().getLayout().getProjectDirectory());
 			task.getProjectDir().set(project.getLayout().getProjectDirectory());
 			task.getProjectPath().set(project.getPath());
+			task.getRules().set(project.provider(extension::toRules));
 			task.getPreview().convention(false);
 			task.getReport().convention(project.getLayout().getBuildDirectory().file("reports/jimble/jimbleCheck.json"));
 		});

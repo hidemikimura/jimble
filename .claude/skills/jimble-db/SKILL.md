@@ -44,6 +44,13 @@ int updated = db.update(...);          // 0件は 0
 - **`select` は `Optional<Data>`。`select(...).get()` を書かない**（0件で `NoSuchElementException` → 500）
 - **列は静的フィールドで、名前は DB のまま**（`Request.decided_by`。camelCase ではない）
 - **ビルダーの結果はテーブル名でネストする。文字列の SQL の結果は平ら**（`jimble-db-data`）
+- **テナントや論理削除の列（`tenant_id`・`deleted_at`）は、結合した表ごとに、その文に直接書く。**
+  `Comment.tenant_id.eq(Post.tenant_id)` と結んでもよい。`テナント.or(a)` は絞れていないので、
+  `where(テナント, Dsl.anyOf(a, b))` と分ける。アプリが `jimbleCheck` に `requiredColumn` を宣言していれば、忘れると落ちる
+  （文字列の SQL は見ない）。
+- **アプリの決まりは `build.gradle.kts` の `jimbleCheck { }` に宣言できる**（3.4.0。`requiredColumn`＝必須の列の条件、
+  `forbiddenCall`＝直接呼ばないメソッド。書き方は <https://jimble.io/ja/gradle.md>）。`[app:名前 ERROR]` が出たら条件を足して直す。
+  `[app:名前 確かめられない]` は、条件を同じ文に直接書けば消える
 - **1.x のコードを直すなら** <https://jimble.io/ja/migrate-2.md> を読み、`./gradlew jimbleCheck` を流す。
   `isError()` / `DBTransaction` / `long id = db.insert(...)` / `Data row = db.select(...)` はコンパイルエラーになる
 - **非推奨の `selectOrThrow` / `selectListOrThrow` / `insertNoReturnKey` / `DB.isBatchSuccess` を書かない。**

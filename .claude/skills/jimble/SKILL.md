@@ -96,7 +96,7 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 ```
 
 - **`jimbleCheck` が `ERROR` を出したら直す。**出力にある「直し方」と「詳しく」の URL を見る（推測で直さない）。
-  誤検知なら、その行か前の行に `// jimble-check:ignore J101` と書く
+  誤検知なら、その行か前の行に `// jimble-check:ignore J101` と書く（`app:` は直す）
 - **`WARN` も1件ずつ見る**（ループの中の SELECT など、動いてから困るもの）
 - **アプリ固有の決まりは skill を直さず、プロジェクトの根の `AGENTS.md` に書く。**skill を直すと `jimbleSkills` で揃えられなくなる
 - jimble が出す例外や警告の多くには **`詳しく: https://jimble.io/ja/〜.md`** が付いている。そのページを取って読む

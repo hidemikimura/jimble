@@ -2,6 +2,7 @@ package io.jimble.gradle.ai;
 
 import io.jimble.gradle.ai.check.CheckInput;
 import io.jimble.gradle.ai.check.CheckResult;
+import io.jimble.gradle.ai.check.app.AppRules;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileCollection;
@@ -82,6 +83,13 @@ public abstract class JimbleCheckAction implements WorkAction<JimbleCheckAction.
 		Property<Boolean> getPreview ();
 
 		/**
+		 * アプリが宣言した規則
+		 *
+		 * @return	規則
+		 */
+		Property<AppRules> getRules ();
+
+		/**
 		 * 結果を書くファイル
 		 *
 		 * @return	ファイル
@@ -101,7 +109,8 @@ public abstract class JimbleCheckAction implements WorkAction<JimbleCheckAction.
 			, parameters.getVersion().get()
 			, paths(parameters.getClasspath())
 			, paths(parameters.getSourcepath())
-			, parameters.getPreview().get()));
+			, parameters.getPreview().get()
+			, parameters.getRules().get()));
 
 		write(parameters.getResult().get().getAsFile().toPath(), result);
 

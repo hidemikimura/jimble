@@ -52,3 +52,15 @@ application {
 jimbleRun {
 	mainClass = "approval.forms.FormsApp"
 }
+
+/*
+ * このアプリの決まりを jimbleCheck で見る（要件 D-312）。
+ *
+ * 明細と添付は、必ず申請の番号で引く。条件を忘れると、ほかの申請の明細まで出る。
+ * 多数のテナントを持つアプリなら、ここが tenant_id になる。
+ */
+jimbleCheck {
+	requiredColumn("request") {
+		column = "request_id"
+	}
+}

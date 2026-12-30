@@ -9,6 +9,8 @@ import io.jimble.gradle.ai.check.JavaRule;
 import io.jimble.gradle.ai.check.MigrationRules;
 import io.jimble.gradle.ai.check.Report;
 import io.jimble.gradle.ai.check.SourceText;
+import io.jimble.gradle.ai.check.Unverified;
+import io.jimble.gradle.ai.check.rules.AppRuleRunner;
 import io.jimble.gradle.ai.check.rules.JavaRules;
 
 import java.io.Serializable;
@@ -161,9 +163,12 @@ public final class JimbleChecker {
 		}
 
 		ConfRules.check(conf, report);
+		List<String> declarationErrors = AppRuleRunner.check(analyzed.files(), input, report);
 		checkSkills(input.rootDir(), input.version(), report);
 
-		return new CheckResult(report.findings(), analyzed.unverified(), analyzed.files().size()
+		List<Unverified> unverified = Stream.concat(analyzed.unverified().stream(), report.unverified().stream()).toList();
+
+		return new CheckResult(report.findings(), unverified, declarationErrors, analyzed.files().size()
 			, analyzed.files().stream().mapToInt(file -> file.calls().size()).sum());
 
 	}

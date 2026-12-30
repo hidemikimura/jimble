@@ -6,6 +6,7 @@ import io.jimble.gradle.ai.JimbleChecker.Level;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 報告の口（抑止の印があるものは落とす）
@@ -13,6 +14,8 @@ import java.util.List;
 public final class Report {
 
 	private final List<Finding> findings = new ArrayList<>();
+
+	private final List<Unverified> unverified = new ArrayList<>();
 
 	/**
 	 * コンストラクタ
@@ -37,6 +40,33 @@ public final class Report {
 		if (!ignored(source.lines(), line, rule)) {
 			findings.add(new Finding(rule, level, source.name(), line, message, fix, url));
 		}
+
+	}
+
+	/**
+	 * 確かめられなかったことを足す（抑止の印があれば足さない）
+	 *
+	 * @param rule		規則
+	 * @param source	ファイル
+	 * @param line		行（1 始まり）
+	 * @param reason	理由
+	 */
+	public void unverified (String rule, SourceText source, int line, String reason) {
+
+		if (!ignored(source.lines(), line, rule)) {
+			unverified.add(new Unverified(rule, source.name(), line, 0, reason));
+		}
+
+	}
+
+	/**
+	 * 確かめられなかったこと
+	 *
+	 * @return	見た順
+	 */
+	public List<Unverified> unverified () {
+
+		return List.copyOf(unverified);
 
 	}
 
@@ -76,9 +106,12 @@ public final class Report {
 	/* 抑止の印があるか（その行か、前の行） */
 	private static boolean ignored (List<String> lines, int line, String rule) {
 
+		// 名前の全体で比べる（app:tenant の印が app:tenant2 に効かないように）
+		Pattern name = Pattern.compile("(?<![\\w:-])" + Pattern.quote(rule) + "(?![\\w-])");
+
 		for (int i = Math.max(0, line - 2); i <= line - 1 && i < lines.size(); i++) {
 			int at = lines.get(i).indexOf(JimbleChecker.IGNORE);
-			if (at >= 0 && lines.get(i).substring(at).contains(rule)) {
+			if (at >= 0 && name.matcher(lines.get(i).substring(at + JimbleChecker.IGNORE.length())).find()) {
 				return true;
 			}
 		}

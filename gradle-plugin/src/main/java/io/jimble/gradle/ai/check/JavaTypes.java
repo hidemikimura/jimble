@@ -16,7 +16,9 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -50,10 +52,13 @@ public final class JavaTypes {
 
 	private final Types types;
 
+	private final Elements elements;
+
 	JavaTypes (JavacTask task) {
 
 		this.trees = Trees.instance(task);
 		this.types = task.getTypes();
+		this.elements = task.getElements();
 
 	}
 
@@ -72,6 +77,30 @@ public final class JavaTypes {
 	public Element element (TreePath path) {
 
 		return trees.getElement(path);
+
+	}
+
+	/**
+	 * クラス（まだ読んでいなければ、クラスパスとソースの置き場から読む）
+	 *
+	 * @param name	名前（パッケージつき）
+	 * @return	クラス（無ければ null）
+	 */
+	public TypeElement typeElement (String name) {
+
+		return elements.getTypeElement(name);
+
+	}
+
+	/**
+	 * クラスのフィールドとメソッド（親のものも）
+	 *
+	 * @param type	クラス
+	 * @return	要素
+	 */
+	public List<? extends Element> members (TypeElement type) {
+
+		return elements.getAllMembers(type);
 
 	}
 

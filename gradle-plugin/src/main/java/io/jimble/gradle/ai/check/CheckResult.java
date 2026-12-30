@@ -13,10 +13,11 @@ import java.util.stream.Collectors;
  *
  * @param findings		見つけたもの
  * @param unverified	確かめられなかったこと
+ * @param declarationErrors	アプリの宣言の間違い
  * @param files			見た Java のファイルの数
  * @param calls			見た呼び出しの数
  */
-public record CheckResult(List<Finding> findings, List<Unverified> unverified, int files, int calls) implements Serializable {
+public record CheckResult(List<Finding> findings, List<Unverified> unverified, List<String> declarationErrors, int files, int calls) implements Serializable {
 
 	/* JSON の形の版。項目を消す・意味を変えるときに上げる（足すだけなら上げない） */
 	private static final int JSON_FORMAT = 1;
@@ -29,6 +30,7 @@ public record CheckResult(List<Finding> findings, List<Unverified> unverified, i
 		// 直列化して別プロセスから渡すので、ふつうの List に写す
 		findings = List.copyOf(findings);
 		unverified = List.copyOf(unverified);
+		declarationErrors = List.copyOf(declarationErrors);
 
 	}
 
@@ -72,8 +74,8 @@ public record CheckResult(List<Finding> findings, List<Unverified> unverified, i
 
 		List<String> unknown = new ArrayList<>();
 		for (Unverified u : unverified) {
-			unknown.add("{ \"file\": %s, \"line\": %d, \"calls\": %d, \"reason\": %s }".formatted(
-				quote(u.file()), u.line(), u.calls(), quote(u.reason())));
+			unknown.add("{ \"rule\": %s, \"file\": %s, \"line\": %d, \"calls\": %d, \"reason\": %s }".formatted(
+				quote(u.rule()), quote(u.file()), u.line(), u.calls(), quote(u.reason())));
 		}
 
 		return """
@@ -83,10 +85,11 @@ public record CheckResult(List<Finding> findings, List<Unverified> unverified, i
 			  "jimble": %s,
 			  "summary": { "error": %d, "warn": %d, "files": %d, "calls": %d, "unresolvedCalls": %d },
 			  "findings": %s,
-			  "unverified": %s
+			  "unverified": %s,
+			  "declarationErrors": %s
 			}
 			""".formatted(JSON_FORMAT, quote(project), quote(version), count(Level.ERROR), count(Level.WARN), files, calls, unresolvedCalls()
-			, array(found), array(unknown));
+			, array(found), array(unknown), array(declarationErrors.stream().map(CheckResult::quote).toList()));
 
 	}
 
