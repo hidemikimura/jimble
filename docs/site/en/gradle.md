@@ -479,6 +479,9 @@ The task also fails when the generated code does not exist yet, because the colu
 | only `Comment.tenant_id.eq(Post.tenant_id)` | reports both (no tenant has been chosen) |
 | a condition on the base table in the `on` of a `LEFT JOIN` | reports the base table (`on` does not remove its rows) |
 | `Post.tenant_id.eq(t).or(...)` | reported (not restricted). `Dsl.anyOf(a, b).and(Post.tenant_id.eq(t))` passes |
+| `Post.tenant_id.eq(context.tenantId())`, `Post.tenant_id.eq(row.getLong(Post.tenant_id))` | passes (the form of the value does not matter) |
+| only `Post.id.eq(row.getLong(Post.id))` | reported (same as `Post.id.eq(id)`) |
+| only `Post.id.in(SQL.select(...).from(...).where(...))` | reported (a condition inside the subquery does not restrict the outer table) |
 
 Tables inside subqueries and `EXISTS` are checked one by one in the same way.
 A builder held in a variable is judged **at each place it runs, using the conditions added up to that point** (running it before adding the condition is reported).
@@ -494,7 +497,8 @@ Any comparison with a value counts. For `deleted_at`, both `is_null()` and `is_n
 (Cannot be verified: 1 item. The condition is built through a variable or a method whose contents are not visible.)
 
 - Variables assigned once and not modified, and methods in the same module that are only `return condition;`, are followed
-- Conditions added to a list, received as a parameter, passed as `where(Data)` or `apply(Data)`, added only inside a branch, methods that a subclass overrides, comparisons with another column other than `eq`, and methods that return a half-built builder cannot be verified
+- The **value** you compare with can be a variable, a method's return value or a calculation. If the column is known, it counts as a condition on that column (from 3.5.0; 3.4.0 could not verify a value whose expression mentions a column, such as `eq(row.getLong(Post.id))`)
+- Conditions returned by a method (other than one that is only `return condition;`), added to a list, received as a parameter, passed as `where(Data)` or `apply(Data)`, added only inside a branch, methods that a subclass overrides, comparisons with another column other than `eq`, comparisons with an expression that contains a column (`eq(Dsl.lower(Post.title))`), comparisons with a subquery linked to a column of the outer statement, and methods that return a half-built builder cannot be verified
 - **Write the required condition directly in the statement and it passes, even with other conditions that are not visible.** That is the surest form
 
 **What it does not look at**

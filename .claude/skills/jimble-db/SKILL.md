@@ -50,7 +50,8 @@ int updated = db.update(...);          // 0件は 0
   （文字列の SQL は見ない）。
 - **アプリの決まりは `build.gradle.kts` の `jimbleCheck { }` に宣言できる**（3.4.0。`requiredColumn`＝必須の列の条件、
   `forbiddenCall`＝直接呼ばないメソッド。書き方は <https://jimble.io/ja/gradle.md>）。`[app:名前 ERROR]` が出たら条件を足して直す。
-  `[app:名前 確かめられない]` は、条件を同じ文に直接書けば消える
+  `[app:名前 確かめられない]` は、条件を同じ文に直接書けば消える。比べる値は `context.tenantId()` や
+  `row.getLong(Post.tenant_id)` のままでよい（変数に取り出さなくてよい）
 - **1.x のコードを直すなら** <https://jimble.io/ja/migrate-2.md> を読み、`./gradlew jimbleCheck` を流す。
   `isError()` / `DBTransaction` / `long id = db.insert(...)` / `Data row = db.select(...)` はコンパイルエラーになる
 - **非推奨の `selectOrThrow` / `selectListOrThrow` / `insertNoReturnKey` / `DB.isBatchSuccess` を書かない。**

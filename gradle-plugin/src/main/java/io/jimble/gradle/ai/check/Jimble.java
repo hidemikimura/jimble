@@ -74,6 +74,15 @@ public final class Jimble {
 	/** 列 */
 	public static final String COLUMN = "io.jimble.db.sql.definition.column.Column";
 
+	/** 列（表の行から読むときの形） */
+	public static final String I_COLUMN = "io.jimble.util.data.definition.IColumn";
+
+	/** SELECT の項目にできる式（{@code Dsl.lower(...)} など） */
+	public static final String SELECT_ITEM = "io.jimble.db.sql.query.select.ISelect";
+
+	/** 式の部品の親（{@code Dsl.daysAgo(...)} など） */
+	public static final String DSL_ITEM = "io.jimble.db.sql.query.dsl.IDsl";
+
 	/** 条件 */
 	public static final String WHERE = "io.jimble.db.sql.query.where.IWhere";
 

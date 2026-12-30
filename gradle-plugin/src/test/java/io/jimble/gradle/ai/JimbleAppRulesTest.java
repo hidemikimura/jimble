@@ -433,6 +433,99 @@ class JimbleAppRulesTest {
 	}
 
 	@Test
+	@DisplayName("D-314 比べる値がメソッドの戻り値でも、列が分かれば判断する。ビルダーをほかへ渡したものは確かめられないまま")
+	void valueOfMethod () throws IOException {
+
+		assertEquals(List.of("!3", "!4", "?6"), checkClass(rules(TENANT), """
+			class A {
+				static void a (DB db, long id, Data row) {
+					db.update(SQL.update(Post.instance()).set(Post.title, 1).where(Post.id.eq(id)));
+					db.update(SQL.update(Post.instance()).set(Post.title, 1).where(Post.id.eq(row.getLong(Post.id))));
+					db.update(SQL.update(Post.instance()).set(Post.title, 1).where(Post.id.eq(row.getLong(Post.id)), Post.tenant_id.eq(row.getLong(Post.tenant_id))));
+					var update = SQL.update(Post.instance()).set(Post.title, 1).where(Post.id.eq(id));
+					more(update);
+					db.update(update);
+				}
+				static void more (UpdateBuilder update) { update.set(Post.title, "x"); }
+			}
+			""", 0));
+
+	}
+
+	@Test
+	@DisplayName("D-314 値の式の形（計算・三項・キャスト・ラムダ・まとめた一覧・アプリのメソッド）と、比較の種類に依らない")
+	void valueShapes () throws IOException {
+
+		String values = """
+			Data row = new Data(); List<Data> rows = List.of(row); Optional<Data> found = Optional.of(row);
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.eq(row.getObject(Post.id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.eq(row.getLong(Post.id) + 1)));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.eq(x ? row.getLong(Post.id) : (long) row.getObject(Post.id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.eq(found.map(it -> it.getObject(Post.id)).orElse(null))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.eq(pick(row, Post.id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.eq(this.<Long>typed(row, Post.id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.not(row.getLong(Post.id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.gt(row.getLong(Post.id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.in(rows.stream().map(it -> it.getLong(Post.id)).toList())));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.in(List.of(row.getLong(Post.id), row.getObject(Post.id)))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.@.eq(Dsl.coalesce(row.getLong(Post.id), 0))));
+			} static Object pick (Data row, Column column) { return null; } <T> T typed (Data row, Column column) { return null; } void b () {
+			""";
+
+		assertEquals(Stream.iterate(2, it -> it + 1).limit(11).map(it -> "!" + it).toList(), tenant(values.replace("@", "id")));
+		assertEquals(List.of(), tenant(values.replace("@", "tenant_id")));
+
+	}
+
+	@Test
+	@DisplayName("D-314 OR の片方だけの条件は、値がメソッドの戻り値でも絞れていないので指摘する")
+	void valueOfMethodInOr () throws IOException {
+
+		assertEquals(List.of("!2", "!3"), tenant("""
+			Data row = new Data();
+			db.selectList(SQL.select().from(Post.instance()).where(Post.tenant_id.eq(row.getLong(Post.tenant_id)).or(Post.id.eq(row.getLong(Post.id)))));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.anyOf(Post.tenant_id.eq(t), Post.id.eq(row.getLong(Post.id)))));
+			db.selectList(SQL.select().from(Post.instance()).where(Dsl.anyOf(Post.id.eq(1), Post.id.eq(row.getLong(Post.id))), Post.tenant_id.eq(t)));
+			"""));
+
+	}
+
+	@Test
+	@DisplayName("D-314 条件そのものをメソッドが返すもの・列を含む式との比較・一覧に入れた列は、確かめられないまま")
+	void stillUnverified () throws IOException {
+
+		assertEquals(List.of("?2", "?3", "?4", "?5", "?6", "?7", "?8"), tenant("""
+			Data row = new Data();
+			db.selectList(SQL.select().from(Post.instance()).where(build(row.getLong(Post.id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.id.eq(row.getLong(Post.id)), given));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.tenant_id.eq(Dsl.coalesce(Post.tenant_id, 0))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.tenant_id.eq(x ? Post.tenant_id : (Object) t)));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.tenant_id.in(List.of(Post.tenant_id, t))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.tenant_id.eq(Objects.requireNonNullElse((Object) Post.tenant_id, t))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.tenant_id.eq(wrap(Post.tenant_id))));
+			} static IWhere build (long id) { if (id > 0) { return Post.id.eq(id); } return Post.tenant_id.eq(id); }
+			static io.jimble.db.sql.query.select.ISelect wrap (Column column) { return null; } void b () {
+			"""));
+
+	}
+
+	@Test
+	@DisplayName("D-314 値の中の副問い合わせは、外の条件と分けて1つずつ見る。外の列と結んだ副問い合わせだけでは、外は絞れているか分からない")
+	void statementsInValues () throws IOException {
+
+		assertEquals(List.of("!1", "!3", "!4", "!6", "?7"), tenant("""
+			db.selectList(SQL.select().from(Post.instance()).where(Post.id.in(SQL.select(Comment.post_id).from(Comment.instance()).where(Comment.tenant_id.eq(t)))));
+			db.selectList(SQL.select().from(Post.instance()).where(
+				Post.tenant_id.eq(db.select(SQL.select().from(Comment.instance()).where(Comment.id.eq(1))).get().getLong(Comment.tenant_id))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.id.eq(db.select(SQL.select().from(Comment.instance()).where(Comment.tenant_id.eq(t))).get().getLong(Comment.post_id))));
+			db.selectList(SQL.select().from(Post.instance()).where(
+				Post.tenant_id.in(SQL.select(Comment.tenant_id).from(Comment.instance()).where(Comment.id.eq(1)))));
+			db.selectList(SQL.select().from(Post.instance()).where(Post.tenant_id.in(SQL.select(Comment.tenant_id).from(Comment.instance()).where(Comment.tenant_id.eq(Post.tenant_id)))));
+			"""));
+
+	}
+
+	@Test
 	@DisplayName("論理削除の列にも使える（is_null でも is_not_null でもよい）")
 	void softDelete () throws IOException {
 

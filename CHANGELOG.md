@@ -4,6 +4,23 @@
 
 ---
 
+## 3.5.0（未公開）
+
+### 上げる前に見るところ
+
+| | |
+|---|---|
+| **`jimbleCheck` に `requiredColumn` を宣言しているなら、版を上げると CI が落ちることがあります** | 今まで「確かめられない」と出るだけだった文のうち、必須の列の条件が無いと分かるものが `ERROR` になります。`Post.id.eq(row.getLong(Post.id))` のように、比べる値の式の中に列があった文です。**条件を忘れていたなら、`Post.tenant_id.eq(...)` を同じ文の `where` に足してください。**わざと付けていないなら、その行か前の行に `// jimble-check:ignore app:tenant`（`tenant` は宣言した名前）と書いてください。宣言していなければ、変わりません |
+
+### 変えたこと
+
+| | |
+|---|---|
+| **`requiredColumn` が、比べる値の式の形に依らず判断します** | 値の式の中に列があると（`eq(row.getLong(Post.id))`）、列との比較かもしれないとみなして「確かめられない」にしていました。条件を忘れていても CI が通り、逆に `Post.tenant_id.eq(row.getLong(Post.tenant_id))` と正しく書いた文にも出ていました。値だと分かるものは、変数と同じく判断します。`eq` のほか `not`・`gt`・`between`・`in`・`like` などの比較も同じです。`where` の付いた副問い合わせとの `in` も判断します。列や、列を含む式（`Dsl.lower(Post.title)`）と比べた条件と、条件そのものをメソッドが返すものは、これまでと同じです（[Gradle](docs/site/ja/gradle.md)） |
+| **AI 向けの skill `jimble-db` に、比べる値の書き方を足しました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+
+---
+
 ## 3.4.0（2026-12-30）
 
 ### 上げる前に見るところ

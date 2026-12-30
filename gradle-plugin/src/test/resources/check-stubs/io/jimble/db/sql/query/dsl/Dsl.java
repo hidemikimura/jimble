@@ -2,6 +2,7 @@ package io.jimble.db.sql.query.dsl;
 
 import io.jimble.db.sql.SelectBuilder;
 import io.jimble.db.sql.definition.column.Column;
+import io.jimble.db.sql.query.select.ISelect;
 import io.jimble.db.sql.query.where.IWhere;
 
 public class Dsl {
@@ -11,4 +12,5 @@ public class Dsl {
 	public static IWhere allOf (IWhere... wheres) { return null; }
 	public static Column count () { return null; }
 	public static Column lower (Object value) { return null; }
+	public static ISelect coalesce (Object... values) { return null; }
 }

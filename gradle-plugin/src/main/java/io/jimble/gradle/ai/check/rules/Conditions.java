@@ -13,7 +13,6 @@ import com.sun.source.tree.ReturnTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.TypeCastTree;
 import com.sun.source.util.TreePath;
-import com.sun.source.util.TreePathScanner;
 import io.jimble.gradle.ai.check.CodeBase;
 import io.jimble.gradle.ai.check.JavaFile;
 import io.jimble.gradle.ai.check.JavaTypes;
@@ -26,7 +25,6 @@ import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -301,48 +299,10 @@ final class Conditions {
 
 	}
 
+	/* 式の中の列。行から値を読むための列（row.getLong(Post.id)）は、比べている相手ではないので含めない */
 	private Set<String> columnsIn (JavaFile file, TreePath path) {
 
-		Set<String> found = new HashSet<>();
-
-		new TreePathScanner<Void, Void>() {
-
-			@Override
-			public Void visitMemberSelect (MemberSelectTree node, Void unused) {
-
-				add();
-				return super.visitMemberSelect(node, unused);
-
-			}
-
-			@Override
-			public Void visitIdentifier (IdentifierTree node, Void unused) {
-
-				add();
-				return null;
-
-			}
-
-			@Override
-			public Void visitMethodInvocation (MethodInvocationTree node, Void unused) {
-
-				// 副問い合わせの中の列は、この条件の列ではない
-				return file.types().isStaticCall(getCurrentPath(), Jimble.SQL) ? null : super.visitMethodInvocation(node, unused);
-
-			}
-
-			private void add () {
-
-				String column = file.types().typeIs(getCurrentPath(), Jimble.COLUMN) == JavaTypes.Verdict.YES ? column(file, getCurrentPath(), 0) : null;
-				if (column != null) {
-					found.add(column);
-				}
-
-			}
-
-		}.scan(path, null);
-
-		return found;
+		return new OperandColumns(file, at -> column(file, at, 0)).in(path);
 
 	}
 
