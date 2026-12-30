@@ -40,8 +40,10 @@ description: 版を上げるとき・1.x の古いコードを直すとき。非
 - **この版で増えた skill は足す。**jimble が置いたままの skill は入れ替える
 - **この版で無くなった skill は、jimble が置いたままなら消す**（2.7.8。skill を分けた・名前を変えたときに古いものが残らない）
 - **手で直した skill・控えの無い skill は触らない**（無くなったものも消さない）。出力に「触らない」「古い（手で直してある）」と出る
+- 更新を保留したもの・欠落・廃止された旧 skill は `jimbleCheck` の **J502** でも継続して知らせる。編集されたことだけでは古いと断定できないので、差分を見て確認する
 - **アプリ固有の決まりは skill を直さず、プロジェクトの根の `AGENTS.md` に書く。**書き足しを `AGENTS.md` へ移してから `--overwrite` で揃える
 - 揃えたら `.claude/skills/` と `.claude/jimble-skills.properties` をコミットする
+- Codex 向けの入口 `.agents/skills/jimble-guide/SKILL.md` も無ければ置く。詳細は共通 skill を参照する。既存の `AGENTS.md`・`CLAUDE.md`・この入口は上書きしない
 
 ## 版ごとの手当て（よく踏むもの）
 

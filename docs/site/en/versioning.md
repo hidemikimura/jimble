@@ -7,7 +7,7 @@ order: 5
 
 # Versions and compatibility
 
-## We are on 1.0
+## Compatibility policy since 1.0
 
 **Breaking a public API is preceded by a deprecation period of at least one minor.**
 jimble follows [Semantic Versioning](https://semver.org/) at its word.

@@ -95,12 +95,14 @@ my-blog/
 	conf/migration/my_blog/001_create_note.sql.example
 	AGENTS.md
 	CLAUDE.md
+	.agents/skills/jimble-guide/SKILL.md   （Codex の入口。共通 skill を案内する）
 	.claude/skills/jimble/SKILL.md          （入口。ほかの skill への案内）
 	.claude/skills/jimble-*/SKILL.md        （Web・DB・バッチ・MQ・設定などの分野ごと）
 	.claude/jimble-skills.properties
 ```
 
 **AI への案内も置きます**（`AGENTS.md` と、それを読み込むだけの `CLAUDE.md`、`.claude/skills/` の skill）。
+Codex は `.agents/skills/jimble-guide/SKILL.md` から同じ skill を参照します。
 `.claude/jimble-skills.properties` は置いた skill の控えで、jimble の版を上げたときに
 `./gradlew jimbleSkills` が「手で直していないもの」だけを入れ替えるのに使います（[Gradle プラグイン](./gradle)）。
 

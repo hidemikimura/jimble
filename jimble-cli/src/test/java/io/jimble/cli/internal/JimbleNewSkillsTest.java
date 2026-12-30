@@ -194,10 +194,16 @@ class JimbleNewSkillsTest {
 			String key = "skills/%s/SKILL.md".formatted(name);
 			byte[] written = Files.readAllBytes(root.resolve(".claude/" + key));
 			assertEquals(NewCommand.sha256(written), record.getProperty(key), key + " の控えが置いた中身と合いません");
+			assertEquals(record.getProperty(key), record.getProperty("expected/%s/SKILL.md".formatted(name)));
 		}
 
 		// 控えに skill 以外（AGENTS.md など）は載せない。載せると jimbleSkills が「無くなった skill」と言い出す
-		assertEquals(names().size() + 1, record.size(), record.toString());
+		assertEquals("2", record.getProperty("format"));
+		assertEquals(names().size() * 2 + 2, record.size(), record.toString());
+
+		String codex = Files.readString(root.resolve(".agents/skills/jimble-guide/SKILL.md"), StandardCharsets.UTF_8);
+		assertTrue(codex.startsWith("---\nname: jimble-guide\n"));
+		assertTrue(codex.contains(".claude/skills/jimble/SKILL.md"));
 
 	}
 

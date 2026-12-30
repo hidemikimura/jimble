@@ -48,7 +48,9 @@ import java.util.stream.Stream;
  * </p>
  * <pre>
  * version=1.5.0
+ * format=2
  * skills/jimble/SKILL.md=&lt;中身の SHA-256（16 進の小文字）&gt;
+ * expected/jimble/SKILL.md=&lt;更新先の SHA-256。手動編集を保護してもこちらは更新する&gt;
  * </pre>
  */
 public final class SkillsInstaller {
@@ -61,6 +63,23 @@ public final class SkillsInstaller {
 
 	/** 控えのキーの頭：skill */
 	public static final String KEY_SKILL_PREFIX = "skills/";
+
+	/** 更新先の内容のハッシュ。置いた内容の控えとは分け、手動編集を保護する */
+	public static final String KEY_EXPECTED_PREFIX = "expected/";
+
+	/** 控えの形式。2 は更新先のハッシュも持つ */
+	public static final String KEY_FORMAT = "format";
+
+	/** Codex が自動検出する入口。詳細な規則は .claude/skills/ に置く */
+	public static final String CODEX_ENTRY = ".agents/skills/jimble-guide/SKILL.md";
+
+	/**
+	 * 揃っていないファイル
+	 *
+	 * @param path 相対パス（jimble/SKILL.md）
+	 * @param message 確認が必要な理由。手動編集を古い内容と断定しない
+	 */
+	public record Problem(String path, String message) {}
 
 	/**
 	 * 1つの skill をどうしたか
@@ -139,6 +158,25 @@ public final class SkillsInstaller {
 	public static Report install (Path rootDir, Map<String, byte[]> skills, String version
 		, byte[] agents, byte[] claude, boolean overwrite) {
 
+		return install(rootDir, skills, version, agents, claude, null, overwrite);
+
+	}
+
+	/**
+	 * skill と Codex 用の入口を置く。既存の入口は上書きしない
+	 *
+	 * @param rootDir プロジェクトの根
+	 * @param skills この版の skill
+	 * @param version この版
+	 * @param agents AGENTS.md の中身
+	 * @param claude CLAUDE.md の中身
+	 * @param codex Codex 用の入口。不要なら null
+	 * @param overwrite 編集済み skill も入れ替えるか（入口には適用しない）
+	 * @return 配置した結果
+	 */
+	public static Report install (Path rootDir, Map<String, byte[]> skills, String version
+		, byte[] agents, byte[] claude, byte[] codex, boolean overwrite) {
+
 		try {
 
 			Path claudeDir = rootDir.resolve(".claude");
@@ -148,6 +186,7 @@ public final class SkillsInstaller {
 			Properties before = read(recordFile);
 			Properties after = new Properties();
 			after.setProperty(KEY_VERSION, version);
+			after.setProperty(KEY_FORMAT, "2");
 
 			List<Entry> entries = new ArrayList<>();
 
@@ -157,6 +196,7 @@ public final class SkillsInstaller {
 				String key = KEY_SKILL_PREFIX + path;
 				Path target = skillsDir.resolve(path);
 				String bundledHash = sha256(skill.getValue());
+				after.setProperty(KEY_EXPECTED_PREFIX + path, bundledHash);
 				String recorded = before.getProperty(key);
 
 				Result result;
@@ -201,13 +241,22 @@ public final class SkillsInstaller {
 			List<String> removed = new ArrayList<>();
 			List<String> gone = new ArrayList<>();
 
-			for (String key : new TreeSet<>(before.stringPropertyNames())) {
+			TreeSet<String> previousPaths = new TreeSet<>();
+			for (String key : before.stringPropertyNames()) {
+				if (key.startsWith(KEY_SKILL_PREFIX)) {
+					previousPaths.add(key.substring(KEY_SKILL_PREFIX.length()));
+				} else if (key.startsWith(KEY_EXPECTED_PREFIX)) {
+					previousPaths.add(key.substring(KEY_EXPECTED_PREFIX.length()));
+				}
+			}
 
-				if (!key.startsWith(KEY_SKILL_PREFIX) || skills.containsKey(key.substring(KEY_SKILL_PREFIX.length()))) {
+			for (String path : previousPaths) {
+
+				if (skills.containsKey(path)) {
 					continue;
 				}
 
-				String path = key.substring(KEY_SKILL_PREFIX.length());
+				String key = KEY_SKILL_PREFIX + path;
 				Path target = skillsDir.resolve(path).normalize();
 
 				if (!target.startsWith(skillsDir.normalize()) || !Files.isRegularFile(target)) {
@@ -218,7 +267,7 @@ public final class SkillsInstaller {
 					delete(target, skillsDir);
 					removed.add(path);
 				} else {
-					after.setProperty(key, before.getProperty(key));   // 直してある。次も知らせるため控えに残す
+					after.setProperty(key, before.getProperty(key, ""));   // 編集済み・配置元不明。次も知らせるため残す
 					gone.add(path);
 				}
 
@@ -232,6 +281,10 @@ public final class SkillsInstaller {
 
 			if (createIfAbsent(rootDir.resolve("CLAUDE.md"), claude)) {
 				created.add("CLAUDE.md");
+			}
+
+			if (codex != null && createIfAbsent(rootDir.resolve(CODEX_ENTRY), codex)) {
+				created.add(CODEX_ENTRY);
 			}
 
 			writeRecord(recordFile, after);
@@ -256,6 +309,62 @@ public final class SkillsInstaller {
 	public static String recordedVersion (Path rootDir) {
 
 		return read(rootDir.resolve(".claude").resolve(RECORD)).getProperty(KEY_VERSION, "");
+
+	}
+
+	/**
+	 * 控えと実ファイルを照らす。更新を保留したファイルは、全体の版が揃っても知らせる
+	 *
+	 * @param rootDir プロジェクトの根
+	 * @return 確認が必要なファイル。控えの無い独自 skill は対象外
+	 */
+	public static List<Problem> problems (Path rootDir) {
+
+		Properties record = read(rootDir.resolve(".claude").resolve(RECORD));
+		Path skillsDir = rootDir.resolve(".claude/skills").toAbsolutePath().normalize();
+		TreeSet<String> paths = new TreeSet<>();
+		for (String key : record.stringPropertyNames()) {
+			if (key.startsWith(KEY_SKILL_PREFIX)) {
+				paths.add(key.substring(KEY_SKILL_PREFIX.length()));
+			} else if (key.startsWith(KEY_EXPECTED_PREFIX)) {
+				paths.add(key.substring(KEY_EXPECTED_PREFIX.length()));
+			}
+		}
+
+		List<Problem> problems = new ArrayList<>();
+		for (String path : paths) {
+			Path file = skillsDir.resolve(path).normalize();
+			if (!file.startsWith(skillsDir) || !path.endsWith("/SKILL.md")) {
+				continue;
+			}
+			String installed = record.getProperty(KEY_SKILL_PREFIX + path);
+			String expected = record.getProperty(KEY_EXPECTED_PREFIX + path);
+			boolean retired = "2".equals(record.getProperty(KEY_FORMAT)) && expected == null;
+			if (retired) {
+				if (Files.exists(file)) {
+					problems.add(new Problem(path, "この版で廃止された skill が残っている（更新時に手動編集を保護したもの）"));
+				}
+				continue;
+			}
+			if (!Files.isRegularFile(file)) {
+				problems.add(new Problem(path, "配布対象の skill が無いか、通常のファイルではない"));
+				continue;
+			}
+			try {
+				String current = sha256(Files.readAllBytes(file));
+				String target = expected == null ? installed : expected; // 旧形式の控えも検査する
+				if (!current.equals(target)) {
+					problems.add(new Problem(path, installed == null
+						? "配置元の控えが無く、この版の skill とも一致しない（更新を保留している）"
+						: current.equals(installed)
+							? "配置済みの skill が更新先の内容と一致しない"
+							: "手で編集された skill が残っている（この版の規則を含むか確認が必要）"));
+				}
+			} catch (IOException ex) {
+				throw new UncheckedIOException("skill を読めませんでした: " + file, ex);
+			}
+		}
+		return List.copyOf(problems);
 
 	}
 

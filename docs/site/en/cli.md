@@ -107,13 +107,15 @@ my-blog/
 	conf/migration/my_blog/001_create_note.sql.example
 	AGENTS.md
 	CLAUDE.md
+	.agents/skills/jimble-guide/SKILL.md   (Codex entry; points to the common skills)
 	.claude/skills/jimble/SKILL.md          (the entry point; points to the others)
 	.claude/skills/jimble-*/SKILL.md        (one per area: web, DB, batch, MQ, config, ...)
 	.claude/jimble-skills.properties
 ```
 
 **It also places guidance for AI assistants** (`AGENTS.md`, a `CLAUDE.md` that only loads it, and the skills under
-`.claude/skills/`). `.claude/jimble-skills.properties` records what was placed, so that after you upgrade jimble,
+`.claude/skills/`). Codex uses `.agents/skills/jimble-guide/SKILL.md` to find the same skills.
+`.claude/jimble-skills.properties` records what was placed, so that after you upgrade jimble,
 `./gradlew jimbleSkills` only replaces the skills nobody edited ([Gradle plugins](./gradle)).
 
 **It does not create empty directories.** Create them when you need them.

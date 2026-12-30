@@ -337,6 +337,9 @@ application's AI keeps reading the old version's explanations. **Run it after yo
 - **Put your application's own rules in `AGENTS.md`, not in the skills.** An edited skill can no longer be brought up to date
 - Commit `.claude/skills/` and `.claude/jimble-skills.properties` afterwards
 - `AGENTS.md` / `CLAUDE.md` are **placed only if missing, never touched otherwise** (`CLAUDE.md` just says `@AGENTS.md`)
+- The Codex entry, `.agents/skills/jimble-guide/SKILL.md`, is also placed if missing. It points to the common `.claude/skills/` rather than duplicating their rules. Commit this entry too
+- If the application already has an `AGENTS.md`, add a link to `.claude/skills/jimble/SKILL.md` and the verification command `./gradlew test jimbleCheck`. Existing entry files are preserved even with `--overwrite`
+- The record stores the installed hash separately from the hash expected by the update. `jimbleCheck` reports retained, missing and retired skills as J502 even when the recorded version is current. Review the changes, move application rules to `AGENTS.md`, and use `--overwrite` if appropriate
 
 ### jimbleCheck
 
@@ -363,6 +366,7 @@ how to fix it is left out). Any `ERROR` fails the task; `WARN` alone does not.
 | J403 | WARN | `Lockout.waitSeconds` read first and `Lockout.fail` counted after, without `Lockout.attempt` in the same flow of calls (concurrent requests slip through) |
 | J404 | WARN | Counting on the store directly with `RateLimits.store().consume(...)` (use `RateLimits.tryConsume(...)`). **`tryConsume` lets the request through when the store is down**, so where you must refuse in that case the direct call is right: add an `ignore` |
 | J501 | WARN | The skills are not from the jimble version you use (run `jimbleSkills`) |
+| J502 | WARN | A managed skill is missing, modified, awaiting an update, or retired but still present; review the individual file |
 | J601 | WARN | An `error(...)` lambda returns `getMessage()` without checking for a 5xx status (DB errors and internal paths reach the client). Only writing it to a log is fine |
 | J602 | WARN | A request value (`request().body…()`, or a variable holding or copying one) passed to the SQL builders' `apply` / `setRow` / `valueRow` without listing the allowed columns |
 | J701 | WARN | An empty `catch` that discards a SQL failure inside a transaction, or a `TransactionException` (reports success when nothing was committed). A `catch` that cannot receive a SQL failure, such as `IOException`, is not reported |

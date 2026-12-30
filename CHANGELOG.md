@@ -6,6 +6,12 @@
 
 ## 3.4.0（未公開）
 
+### AI 向けの案内と skill の鮮度検査
+
+- 本体用の `AGENTS.md` / `CLAUDE.md` と、Codex が検出する `.agents/skills/jimble-guide/SKILL.md` を追加しました。`jimble new` と `jimbleSkills` も Codex の入口を置きます。詳細な規則は `.claude/skills/` に集めたままです。既存の入口は `--overwrite` でも上書きしません。既存の `AGENTS.md` には共通 skill へのリンクと `./gradlew test jimbleCheck` の手順を追記してください。
+- `jimbleCheck` の **J502（WARN）** が、ファイルごとの欠落・手動編集・更新保留・廃止された旧 skill を知らせます。以前は、編集済みの旧 skill を保護して更新を保留しても、記録の版だけが新版になり、後日の検査で見逃していました。配置した内容と更新先の内容のハッシュを別々に記録し、繰り返し検査しても見逃さないようにしました。手動編集の保護は維持しています。
+- README と生成アプリの README に残っていた旧API・旧状況を修正しました。`jimble-test` の依存例は3.4.0での公開予定であることを日英の文書に明記しました。
+
 ### 上げる前に見るところ
 
 | | |

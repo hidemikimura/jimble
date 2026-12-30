@@ -91,7 +91,7 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 ## 書いたら確かめる
 
 ```bash
-./gradlew jimbleCheck     # 既知の落とし穴と 1.x の書き方を見つける（直し方と引き先つき）
+./gradlew test jimbleCheck # テストと既知の落とし穴を確かめる（直し方と引き先つき）
 ./gradlew jimbleSkills    # jimble の版を上げたら、skill をその版に揃える（jimble-upgrade）
 ```
 
@@ -99,6 +99,7 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
   誤検知なら、その行か前の行に `// jimble-check:ignore J101` と書く（`app:` は直す）
 - **`WARN` も1件ずつ見る**（ループの中の SELECT など、動いてから困るもの）
 - **アプリ固有の決まりは skill を直さず、プロジェクトの根の `AGENTS.md` に書く。**skill を直すと `jimbleSkills` で揃えられなくなる
+- **J502 は skill の欠落・編集・更新保留・廃止の確認。**差分を見て、アプリの決まりを `AGENTS.md` へ移してから揃える
 - jimble が出す例外や警告の多くには **`詳しく: https://jimble.io/ja/〜.md`** が付いている。そのページを取って読む
 - **非推奨の警告（`[removal]` / `deprecated`）が出るものは書き換える。新しく書くコードで使わない**（置き換え先は `jimble-upgrade`）
 - **`@CheckReturnValue` が付いたメソッドの戻り値は捨てない**（`db.select(...)`・`db.begin()`・`rules.errors(...)`・`Column.as(...)`。

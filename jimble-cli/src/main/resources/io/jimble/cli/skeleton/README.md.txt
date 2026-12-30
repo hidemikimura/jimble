@@ -41,7 +41,7 @@ open http://localhost:9000/
 ```
 src/main/java/__PACKAGE_PATH__/App.java   ルート定義とエントリポイント
 src/main/jte/__PACKAGE_PATH__/            テンプレート（jte）
-conf/application.conf                     設定（jar にも入る。外のほうが優先される）
+conf/application.conf                     設定（クラスパスのリソースとして jar にも入る）
 ```
 
 **ルートは `App.java` の初期化ブロックに上から書く。**
@@ -64,14 +64,18 @@ conf/application.conf                     設定（jar にも入る。外のほ�
 
 ## AI に書かせるとき
 
-`.claude/skills/` に jimble の skill が4本入っています（`jimble` / `jimble-db` /
-`jimble-web` / `jimble-batch`）。**Claude Code や Cowork はこれを自動で読みます。**
+`AGENTS.md` がプロジェクトの入口です。詳細な規則は `.claude/skills/` の分野別 skill にあります。
+Claude Code 向けには `CLAUDE.md`、Codex 向けには `.agents/skills/jimble-guide/SKILL.md` から同じ規則を案内します。
+アプリ固有の決まりは `AGENTS.md` に書いてください。
 
-置いてあるのは、**放っておくと AI が Spring のつもりで書く**ためです——
-`@RestController` も `@Autowired` も `@Transactional` も jimble には存在しませんが、
-モデルは自信を持って書きます。skill はそれを止めるためのものです。
+```bash
+./gradlew test jimbleCheck   # テストと既知の落とし穴を確認する
+./gradlew jimbleSkills       # jimble の版を上げたら skill を更新する
+```
 
-**コミットしてください。**チームの全員（と、その AI）に同じものが要ります。
+手で直した skill は上書きしません。編集済み・欠落・廃止された旧 skill は `jimbleCheck` の J502 でも知らせます。
+差分を確認し、アプリの決まりを `AGENTS.md` へ移してから、必要なら `jimbleSkills --overwrite` で揃えます。
+skill、入口、`.claude/jimble-skills.properties` はコミットしてください。
 
 ドキュメントは Markdown でそのまま取れます。
 
@@ -84,6 +88,5 @@ https://jimble.io/ja/<名前>.md        個別（routing / sql / auth …）
 
 - **SELECT の結果はテーブル名でネストする。**`row.getData("user").getString("name")`、
   または `row.getString(User.name)`
-- **DB のエラーは例外ではなく戻り値で返る。**select 系は `null`、更新系は `-1`。
-  `db.isError()` で確かめる
+- **DB の失敗は `SqlExecuteException` などの例外。**`select` の0件は `Optional.empty()`、`selectList` の0件は空のリスト
 - **セッションは明示的に `save()` する。**自動保存しない

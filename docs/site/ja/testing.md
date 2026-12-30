@@ -11,9 +11,14 @@ order: 4
 本物のサーバーを空いたポートで立てて叩くので、ルーティング・フィルタ・エラー処理・
 Content-Type まで通しで確かめられます。注釈はありません。JUnit にも依存していません。
 
+> [!NOTE]
+> **3.4.0 は未公開です。以下は公開後の依存例です。**3.3.0 に `jimble-test` はありません。
+> main を試す場合は本体をローカルへ publish し、`gradle/libs.versions.toml` の版を
+> `jimble-web` と `jimble-test` の両方に指定してください（[CLI](./cli#手元でビルドした-jimble-を使うとき)）。
+
 ```kotlin
 dependencies {
-	testImplementation("io.jimble:jimble-test:3.3.0")   // jimble-web と同じ版
+	testImplementation("io.jimble:jimble-test:3.4.0")   // jimble-web と同じ版
 
 	testImplementation(platform("org.junit:junit-bom:6.1.3"))
 	testImplementation("org.junit.jupiter:junit-jupiter")

@@ -319,6 +319,9 @@ jimbleRun {
 - **アプリ固有の決まりは skill ではなく `AGENTS.md` に書きます。**skill を直すと、次の版に揃えられなくなります
 - 揃えたら `.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください
 - `AGENTS.md` / `CLAUDE.md` は**無ければ置き、あれば触りません**（`CLAUDE.md` は `@AGENTS.md` と書いて読み込むだけ）
+- Codex の入口 `.agents/skills/jimble-guide/SKILL.md` も、無ければ置きます。共通の `.claude/skills/` を案内するだけなので、規則の写しは増えません。これもコミットしてください
+- 既存の `AGENTS.md` があるアプリは、`.claude/skills/jimble/SKILL.md` への案内と `./gradlew test jimbleCheck` の手順を追記してください。入口ファイルは `--overwrite` でも上書きしません
+- 控えには、配置した内容と更新先で期待する内容のハッシュを別々に持ちます。更新を保留した skill は、全体の版が揃っても `jimbleCheck` の J502 で継続して知らせます。差分を確認してアプリの決まりを `AGENTS.md` へ移し、必要なら `--overwrite` で揃えます
 
 ### jimbleCheck
 
@@ -351,6 +354,7 @@ jimbleRun {
 | J403 | WARN | `Lockout.waitSeconds` で読んでから `Lockout.fail` で数え、同じ流れの中で `Lockout.attempt` を使っていない（同時に送られると素通りする） |
 | J404 | WARN | `RateLimits.store().consume(...)` で置き場を直に数えている（`RateLimits.tryConsume(...)` にする）。**`tryConsume` は置き場が落ちたとき通す**ので、落ちたら断りたい所はそのままが正しく、`ignore` を書く |
 | J501 | WARN | skill が使っている jimble の版のものではない（`jimbleSkills` で揃える） |
+| J502 | WARN | 管理対象の skill が欠落・編集済み・更新保留、または廃止された旧 skill が残っている（ファイルごとに確認する） |
 | J601 | WARN | `error(...)` のラムダが `getMessage()` を返していて、500 番台かどうかを比べていない（DB の誤りや内部のパスが相手に届く）。ログに書くだけなら出さない |
 | J602 | WARN | リクエストの値（`request().body〜()` か、それを入れた・詰め替えた変数）を、許す列を並べずに SQL ビルダーの `apply` / `setRow` / `valueRow` へ渡している |
 | J701 | WARN | トランザクションの中の SQL の失敗か、`TransactionException` を捨てる空の `catch`（確定していないのに成功を返す）。`IOException` など、SQL の失敗を受けない `catch` は出さない |

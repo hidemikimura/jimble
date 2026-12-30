@@ -72,6 +72,7 @@ public abstract class JimbleSkillsTask extends DefaultTask {
 			, AiResources.version()
 			, AiResources.agents()
 			, AiResources.claude()
+			, AiResources.codex()
 			, getOverwrite().getOrElse(false));
 
 		getLogger().lifecycle(report.previousVersion().isEmpty() || report.previousVersion().equals(report.version())
@@ -98,7 +99,7 @@ public abstract class JimbleSkillsTask extends DefaultTask {
 			getLogger().warn("""
 				触らなかった skill があります。
 				  手で直してある / 直したかどうか分からない（控えを書くようになる前に置いたもの）ためです。
-				  この版の skill と古い skill の両方を AI が読むことになります。
+				  この版の規則を含むか確認が必要です。jimbleCheck の J502 でも継続して知らせます。
 				  アプリ固有のことは skill ではなく AGENTS.md に書き、この版の skill に入れ替えてください
 				  （この版に無い skill は消えます）：
 				    ./gradlew jimbleSkills --overwrite""");

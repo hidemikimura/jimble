@@ -38,7 +38,7 @@ val copySkills by tasks.registering(Copy::class) {
 	 * 正は Gradle プラグインの中の1か所（./gradlew jimbleSkills も同じものを置く）。
 	 */
 	from(rootProject.layout.projectDirectory.dir("gradle-plugin/src/main/resources/io/jimble/gradle/ai")) {
-		include("AGENTS.md", "CLAUDE.md")
+		include("AGENTS.md", "CLAUDE.md", "CODEX_SKILL.md")
 		into("ai")
 	}
 	into(skeletonSkills.map { it.dir("io/jimble/cli/skeleton") })

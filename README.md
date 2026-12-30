@@ -55,42 +55,21 @@ dependencyResolutionManagement {
 | `io.jimble:jimble-mq` | MQ（DB キュー） |
 | `io.jimble:jimble-batch-manager` | バッチ管理画面 |
 | `io.jimble:jimble-mcp` | MCP サーバー |
-| `io.jimble:jimble-test` | テストの部品（`testImplementation` で使う） |
+| `io.jimble:jimble-test` | テストの部品（3.4.0で公開予定。`testImplementation` で使う） |
 | `io.jimble:jimble-cli` | `jimble new` / migrate / codegen |
 
 `jimble-web` を入れれば `jimble-db` / `jimble-util` / `jimble-core` は付いてくる。
 
 ---
 
-ドキュメントは `docs/` にある。
+公開ドキュメントの原稿は [`docs/site/ja/`](docs/site/ja/) と [`docs/site/en/`](docs/site/en/) にある。
+[クイックスタート](docs/site/ja/quickstart.md)、[Gradle](docs/site/ja/gradle.md)、
+[テスト](docs/site/ja/testing.md)、[版と互換性](docs/site/ja/versioning.md)を参照する。
+設計メモは公開対象を選んでおり、原稿と公開範囲が異なる。
 
-> **このリポジトリには `docs/` を含めていない。**
-> 設計メモに社内フレームワーク（jooby_base）の棚卸しが混ざっているため、
-> 公開範囲を検討中である。決まったものから順に載せる。
-> そのため `./gradlew :jimble-docs:site` は 0 ページになる（ビルドは通る）。
-
-
-| ドキュメント | 内容 |
-|---|---|
-| `docs/requirements.md` | 要件定義 |
-| `docs/design-m1.md` | M1 設計書 |
-| `docs/design-m2.md` | M2 設計・実装メモ / `WebRequest`・`WebResponse` 調査 |
-| `docs/design-m3.md` | M3 設計・作業メモ（移送の記録） |
-| `docs/design-m4.md` | M4 設計・作業メモ（周辺ランタイム） |
-| `docs/design-m5.md` | M5 設計・作業メモ（テンプレート / 静的配信） |
-| `docs/design-m6.md` | M6 設計・作業メモ（AsyncData） |
-| `docs/design-m7.md` | M7 設計・作業メモ（バッチ / MQ） |
-| `docs/design-m8.md` | M8 設計・作業メモ（棚卸し / CLI / Phase 1 の締め） |
-| `docs/design-m9.md` | M9 設計・作業メモ（SSE / MCP / WebSocket / ドキュメント / Maven Central / jimble.io） |
-| `docs/design-m10.md` | M10 設計・作業メモ（AsyncData の先読み） |
-| `docs/publishing-repo.md` | **公開手順（repo.jimble.io）** |
-| `docs/publishing.md` | Maven Central への公開手順と記録（移す前） |
-| `docs/design-protocols.md` | WebSocket / SSE / MCP / gRPC の検討書 |
-| `docs/site/` | **ドキュメントサイトの原稿**（`./gradlew :jimble-docs:site`） |
-| `docs/probe-helidon.md` | Helidon 4.5.4 + Java 25 疎通確認 |
-| `docs/jooby-base-inventory.md` | jooby_base 棚卸し |
-| `docs/extends-jooby-analysis.md` | `ExtendsJooby` / `AppContext` 精読 |
-| `docs/sample-app-analysis.md` | サンプルアプリ（RSS まとめ）調査 |
+**冒頭の依存例は公開版 3.3.0。main には未公開の変更も含まれる。**
+`jimble-test` など次のリリースで追加する機能は [CHANGELOG](CHANGELOG.md) の「未公開」と各ページの対象版を確認する。
+本体を保守するAI向けの入口は [AGENTS.md](AGENTS.md)。
 
 ---
 
@@ -101,7 +80,7 @@ dependencyResolutionManagement {
 
 ## 初回セットアップ
 
-Gradle Wrapper（9.7.1）はリポジトリに入っている。`./gradlew` をそのまま使う。
+版を固定した Gradle Wrapper はリポジトリに入っている（版は `gradle/wrapper/gradle-wrapper.properties`）。`./gradlew` をそのまま使う。
 
 ## ビルド
 
@@ -148,7 +127,7 @@ JIMBLE_TEST_DB_PASSWORD=jimble \
 
 ### CI
 
-GitHub Actions（`.github/workflows/ci.yml`）で3つに分けて流している。
+GitHub Actions（`.github/workflows/ci.yml`）でビルド・プラグイン・DB別に分けて流している。
 
 | ジョブ | 中身 |
 | --- | --- |
@@ -425,7 +404,7 @@ Gradle 8 は Java 25 の上では動かない（ツールチェーンとして�
 
 ### 手元で試すとき
 
-公開済みの版（0.3.0）でよければ、何も要らない。
+公開済みの版を使う場合、ローカルへの publish は要らない。
 **手元で直した jimble を試すとき**は、生成したプロジェクトが
 ローカルの Maven リポジトリを先に見るので、先に publish しておく。
 
@@ -434,8 +413,8 @@ Gradle 8 は Java 25 の上では動かない（ツールチェーンとして�
 ./gradlew -p gradle-plugin publishToMavenLocal
 ```
 
-`view()` にモデルを渡さないとレスポンス自身がモデルになるので、
-**`Accept: application/json` で叩けば同じ口が JSON を返す。**
+`view()` は `Accept: application/json` でもテンプレートを描画する。
+JSON を返すルートでは `json(...)` を使う（[リクエストとレスポンス](docs/site/ja/request-response.md)）。
 
 ---
 
@@ -600,105 +579,15 @@ public class ChatHandler implements WsHandler {
 
 ---
 
-## 現在の状態
+## API を確認する
 
-**M1〜M8 完了 = Phase 1 完了。M9（SSE / MCP / WebSocket / ドキュメント / Maven Central / jimble.io）完了。M10（AsyncData の先読み）完了。**
-**0.3.0 を Maven Central に公開済み。ドキュメントは <https://jimble.io> で公開済み。**
-`examples/hello` と `examples/blog` が動き、テスト 514 件（+ 実 DB / Redis 結合テスト 159 件）が通る。
-`jimble new` で作ったプロジェクトが、手を入れずにビルドして起動する。
-機能カバレッジ表（要件 10.2）は、Phase 2 に回した2行を除いてすべて「済」。
-機能カバレッジ表（要件 10.2）の「未」は解消した。
+`Request` は `Data` を継承しない。入力は `context.request().bodyAll()` / `bodyPath()` / `bodyQuery()` などから読む。
+`Response` は `Data` を継承する。DB の `select` は `Optional<Data>`、更新の失敗は例外として返る。
 
-```bash
-./gradlew :examples:hello:run
-```
+API と動作例は [Web](docs/site/ja/request-response.md)、[SQL](docs/site/ja/sql.md)、
+[機能別サンプル](examples/)を参照する。変更履歴と移行手順は [CHANGELOG](CHANGELOG.md)。
 
-```bash
-curl http://localhost:9000/hello                    # hello, jimble
-curl http://localhost:9000/users/42                 # user id = 42
-curl "http://localhost:9000/search/a%2Fb"           # keyword = a/b   ← %2F がパス区切りに化けない
-curl http://localhost:9000/files/css/main.css       # file = css/main.css
-curl http://localhost:9000/nope                     # エラー: 404 ...
-curl http://localhost:9000/admin/secret             # エラー: 401 認証が必要です
-curl -H 'X-Token: secret' http://localhost:9000/admin/secret   # 秘密のページ
-```
-
-### 実装済み
-
-**jimble-core**
-
-| クラス | 内容 |
-|---|---|
-| `Context` | 実行コンテキスト。`AutoCloseable` / `ScopedValue`（サブクラスが束ねる値を追加できる） |
-| `BatchContext` / `MqContext` | バッチ・MQ の実行コンテキスト。**HTTP の偽物を作らずに成立する** |
-| `ScopeCache` | 実行スコープキャッシュ。`null` も「取得済み」として記憶する |
-| `Executor` / `AbstractExecutor` | 処理実行とキャンセル |
-| `AppLifecycle` | 起動モード（WEB / BATCH）と停止フラグ |
-
-**jimble-util**
-
-| クラス | 内容 |
-|---|---|
-| `Data` | `LinkedHashMap<String, Object>` 継承。`Column` 版と `String` 版の取得・設定 API。**`toString()` は値を出さない要約**（F-D-26）|
-| `AsyncData` / `AsyncList` | 遅延読み込み。**触った枝だけ読む。**比較も `toString()` も読み込みを起こさない |
-| `Log` | 出力先（`Sink`）を差し替えられる。実行ID・SQL 実行回数・実行時間を `Context` から自動で付ける |
-| `Conf` | HOCON（`application.conf` に `application.<env>.conf` を重ねる） |
-| ほか | 型変換 / `Dson` / 文字列 / 日時 / URL / IO / CSV / XML / 暗号 / スレッド / ネットワーク / HTTP クライアント / `Paging` |
-
-**jimble-db**
-
-| クラス | 内容 |
-|---|---|
-| `DB` / `Column` / `Table` | SQL ビルダー、トランザクション、キャッシュ、分散ロック |
-| `Migration` | SQL マイグレーション（`# --- !Ups` / `# --- !Downs`）。`Migration.install()` で起動時に適用する |
-| `CodeMigration` / `AbstractCodeMigration` | Java で書くマイグレーション。**クラスパス走査はせず明示登録**（D-19） |
-| `Generator` | スキーマからテーブル定義クラスと型付きアクセサを生成。**列一覧は静的に出力**（D-17） |
-
-**jimble-batch**
-
-| クラス | 内容 |
-|---|---|
-| `AbstractBatch` | `batchName()` と `execute(BatchArgs)` を書く。履歴・同時実行・中断は基底が持つ |
-| `BatchRegistry` | **明示登録**（F-B-09）。`BatchRegistry.add(MyBatch::new)`。クラスパス走査はしない |
-| `BatchExecutor` | CLI から起動する。実行されなかった理由が `BatchResult` で返る |
-| `DbScheduler` | cron でバッチを動かす。**DB だけで動く**（Redis 不要。F-B-10）|
-| `SchedulerControl` | スケジューラの入り切りと稼働状況 |
-
-**jimble-mq**
-
-| クラス | 内容 |
-|---|---|
-| `MqQueue` | DB をキューにする。`FOR UPDATE SKIP LOCKED` で1件ずつ取る |
-| `MqExecutor` | `key()` と `execute(DB, Data)` を書く。**メッセージごとに1つ作られる** |
-| `MqRegistry` | **明示登録**（F-M-07）。`MqRegistry.add(MyExecutor::new)` |
-
-**jimble-batch-manager**
-
-| クラス | 内容 |
-|---|---|
-| `BatchManagerController` | バッチ一覧・履歴・実行状況の画面と API。**認証情報が無ければ何も生えない** |
-| `JimbleDbCli` | `migrate` / `codegen` の CLI。Gradle タスクもこれを呼ぶ |
-
-**jimble-web**
-
-| クラス | 内容 |
-|---|---|
-| `Controller` / `Router` | 小文字のルート定義 DSL（`path` / `before` / `after` / `error` / `get` / `post` / `put` / `patch` / `delete` / `head` / `options` / `trace` / `any` / `install`） |
-| `RouteTree` | ルートツリーとマッチング。`jooby_base` からの移植で**既存実装の欠陥3点を修正**した |
-| `PathSegments` | **生のパスを分割してからセグメントごとにデコードする**（`%2F` によるルート取り違えの防止） |
-| `AttributeKey` | 既定値を必須にした型付きルート属性 |
-| `JimbleApp` / `Dispatcher` / `Stage` | リクエスト処理。「送信済みなら打ち切る」判定を `Stage` 1箇所に集約 |
-| `JimbleServer` | helidon-webserver 4.5.4 の起動と `routing.any()` 結線 |
-| `Request` / `Response` | `Data` 継承。`jooby_base` の `WebRequest` / `WebResponse` を本移送したもの |
-| `Cookies` / `Flash` / `Csrf` | 署名つき Cookie、次リクエストだけ残る値、CSRF |
-| `Session` / `SessionStore` | DB / Redis / Cookie / なし の4種。保存は明示 |
-| `ValidationRule` / `ValidationExecutor` | 標準バリデータ 14 種。失敗したら後続をキャンセル |
-| `CorsHandler` / `BasicAuth` / `BotBlocker` | `before` に挿すガード |
-| `AssetHandler` | 静的ファイル配信。ETag / 条件付き GET / jar とディレクトリ両対応 |
-| `SpaHandler` / `MpaHandler` | SPA / MPA 配信。通常のルートと共存する |
-| `ReverseProxy` | 別のサーバーへ流す。`any()` で全メソッドを1回で登録（F-R-21） |
-| `Templates` / `JteEngine` | jte でのテンプレート描画。**事前コンパイル済みのみ**（F-W-10） |
-| `RequestSource` / `ResponseSink` | **helidon を知っている唯一の接点。**サーバーを差し替えるときはこの2つの実装だけを書き換える |
+---
 
 ## ドキュメントサイト
 
@@ -706,7 +595,7 @@ curl -H 'X-Token: secret' http://localhost:9000/admin/secret   # 秘密のペー
 ./gradlew :jimble-docs:site
 ```
 
-`docs/site/ja/*.md` を読み、`docs/site/build/` に静的 HTML を出す（20 ページ）。
+`docs/site/{ja,en}/*.md` を読み、`docs/site/build/` に静的 HTML と Markdown を出す。
 
 - **jimble 自身で作っている**（jte + commonmark）。外部の CDN には繋がない
 - **コード片は実コードから抜く。**`// docs:begin <名前>` 〜 `// docs:end` の印を付け、
@@ -722,7 +611,7 @@ docs/site/
 	build/         出力
 ```
 
-英語（`docs/site/en/`）は原稿を置けば出る。中身がある言語だけ切り替えリンクが出る。
+日本語（`docs/site/ja/`）と英語（`docs/site/en/`）の原稿を公開している。中身がある言語に切り替えリンクが出る。
 
 出力は <https://github.com/hidemikimura/jimble-document> の `dist/` へ置き換えて push する。
 Cloudflare Workers がそれを配る。手順はあちらの README にある。
@@ -731,7 +620,7 @@ Cloudflare Workers がそれを配る。手順はあちらの README にある�
 
 ## AI に渡すもの（要件 NF-D-09）
 
-**2つある。役割が違う。**
+**文書と skill がある。**本体の保守では `AGENTS.md` を最初に読む。
 
 ### 1. ドキュメントを引ける形で出す
 
@@ -748,6 +637,12 @@ https://jimble.io/ja/<名前>.md          個別
 `DocsBuilder` が `sitemap.xml` と同じところで出すので、**維持費はゼロ**である。
 
 ### 2. skill を同梱する
+
+生成アプリには `AGENTS.md` と、それを読む `CLAUDE.md` を置く。
+Codex が検出する `.agents/skills/jimble-guide/SKILL.md` は、下記の共通 skill への入口。
+詳細な規則は複製せず `.claude/skills/` に集め、`jimble new` と `jimbleSkills` で同じ内容を配る。
+既存の案内は上書きしない。既存の `AGENTS.md` があるアプリでは、共通 skill へのリンクと
+`./gradlew test jimbleCheck` の検証手順を追記する。
 
 ```
 .claude/skills/jimble/SKILL.md          入口。原則・注釈もDIも無いこと・Spring の癖の対応表・skill の案内
@@ -774,6 +669,7 @@ https://jimble.io/ja/<名前>.md          個別
 - **正は `.claude/skills/` の1か所だけ。**jimble 自身のリポジトリでもそのまま効く
 - **`jimble new` が同じものを配る。**ビルドが `.claude/skills/` を CLI のリソースへ写すので、
   写しは無い（`copySkills` → `Skeleton.ENTRIES`）
+- **更新の保留を見逃さない**：`jimbleCheck` の J502 が、編集済み・欠落・廃止された旧 skill をファイルごとに知らせる。手動編集は通常の更新では上書きしない
 - **腐らせない**：`AiDocsTest` が「指すページが実在するか」「コード例に jimble に無い注釈が出ていないか」を見る。
   `JimbleNewSkillsTest` が「足した skill が雛形に入っているか」「jar に入っているか」を見る
 
@@ -803,13 +699,6 @@ export JIMBLE_R2_SECRET_ACCESS_KEY='...'
 
 手順の全体（バケット / repo.jimble.io / API トークン）は `docs/publishing-repo.md`。
 以前の Maven Central の手順と記録は `docs/publishing.md`（`central*` のタスクも残してある）。
-
----
-
-### 次
-
-**Phase 2。**英語版（NF-D-06）/ ドキュメント反映の自動化 / レートリミット（F-R-15）。
-gRPC は入れない（依存が約5倍になるため。`docs/design-protocols.md`）。
 
 ---
 

@@ -11,9 +11,14 @@ order: 4
 port, so you check routing, filters, error handling and `Content-Type` end to end.
 There are no annotations, and it does not depend on JUnit.
 
+> [!NOTE]
+> **3.4.0 is not released yet. The dependency example below is for that release.**
+> `jimble-test` is not part of 3.3.0. To try main, publish the framework to your local Maven
+> repository and use the version in `gradle/libs.versions.toml` for both `jimble-web` and `jimble-test` (see [CLI](./cli)).
+
 ```kotlin
 dependencies {
-	testImplementation("io.jimble:jimble-test:3.3.0")   // same version as jimble-web
+	testImplementation("io.jimble:jimble-test:3.4.0")   // same version as jimble-web
 
 	testImplementation(platform("org.junit:junit-bom:6.1.3"))
 	testImplementation("org.junit.jupiter:junit-jupiter")

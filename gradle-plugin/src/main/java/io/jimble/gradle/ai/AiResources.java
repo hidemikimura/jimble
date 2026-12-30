@@ -85,6 +85,17 @@ public final class AiResources {
 	}
 
 	/**
+	 * Codex が検出する入口
+	 *
+	 * @return SKILL.md の中身（詳細な規則は共通の skill を参照する）
+	 */
+	public static byte[] codex () {
+
+		return bytes("CODEX_SKILL.md");
+
+	}
+
+	/**
 	 * 文字で読む
 	 *
 	 * @param name	名前

@@ -97,6 +97,7 @@ final class Skeleton {
 		 */
 		, new Entry("ai/AGENTS.md", "AGENTS.md")
 		, new Entry("ai/CLAUDE.md", "CLAUDE.md")
+		, new Entry("ai/CODEX_SKILL.md", ".agents/skills/jimble-guide/SKILL.md")
 	);
 
 	private Skeleton () {}

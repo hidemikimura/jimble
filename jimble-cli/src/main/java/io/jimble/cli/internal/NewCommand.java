@@ -96,6 +96,7 @@ final class NewCommand {
 		 */
 		StringBuilder record = new StringBuilder();
 		record.append("# jimble が置いた skill の控え（./gradlew jimbleSkills が読み書きする。手で直さない）\n");
+		record.append("format=2\n");
 
 		java.util.TreeMap<String, String> hashes = new java.util.TreeMap<>();
 
@@ -113,7 +114,10 @@ final class NewCommand {
 
 		}
 
-		hashes.forEach((key, hash) -> record.append(key).append('=').append(hash).append('\n'));
+		hashes.forEach((key, hash) -> {
+			record.append(key).append('=').append(hash).append('\n');
+			record.append("expected/").append(key.substring("skills/".length())).append('=').append(hash).append('\n');
+		});
 		record.append("version=").append(Version.current()).append('\n');
 
 		Files.writeString(root.resolve(".claude/" + SKILLS_RECORD), record.toString(), StandardCharsets.UTF_8);

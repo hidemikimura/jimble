@@ -7,7 +7,7 @@ order: 5
 
 # 版と互換性
 
-## いまは 1.0 です
+## 1.0 以降の互換性方針
 
 **公開 API を壊す前に、非推奨期間を1マイナー以上置きます。**
 [Semantic Versioning](https://semver.org/lang/ja/) のとおりに扱います。

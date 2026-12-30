@@ -182,7 +182,8 @@ public final class JimbleChecker {
 	 */
 	private static void checkSkills (Path rootDir, String version, Report report) {
 
-		if (!Files.isDirectory(rootDir.resolve(".claude/skills/jimble"))) {
+		if (!Files.isDirectory(rootDir.resolve(".claude/skills/jimble"))
+			&& !Files.exists(rootDir.resolve(".claude").resolve(SkillsInstaller.RECORD))) {
 			return;
 		}
 
@@ -194,6 +195,13 @@ public final class JimbleChecker {
 					? "jimble の skill がどの版のものか分からない（控えを書くようになる前に置いたもの）。使っている jimble は %s".formatted(version)
 					: "jimble の skill が %s のもの。使っている jimble は %s".formatted(recorded, version)
 				, "./gradlew jimbleSkills で揃える（手で直した skill は上書きしない）"
+				, DOCS + "gradle.md"));
+		}
+
+		for (SkillsInstaller.Problem problem : SkillsInstaller.problems(rootDir)) {
+			report.add(new Finding("J502", Level.WARN, ".claude/skills/" + problem.path(), 0
+				, problem.message()
+				, "./gradlew jimbleSkills で欠落を補う。編集済みなら差分を確認し、アプリの決まりを AGENTS.md へ移してから jimbleSkills --overwrite で揃える"
 				, DOCS + "gradle.md"));
 		}
 
