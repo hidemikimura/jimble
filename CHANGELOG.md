@@ -11,20 +11,29 @@
 | | |
 |---|---|
 | **列の型と合わない値との比較は、組み立てで `SqlBuildException` になります** | 数の列に `"abc"`・`"12abc"`・空文字・日時・enum、`boolean` の列に `"true"` / `"false"`、`Date` の列に日時の形でない文字・エポックの秒やミリ秒を渡しているところです。MySQL / MariaDB は `'abc'` を 0、`'12abc'` を 12 と読むので、**これまでは黙って違う行に当たっていました**（`boolean` の列の `"true"` は false の行に当たります。MariaDB では `UPDATE` / `DELETE` も、違う行を書き換え・消していました）。**リクエストの文字をそのまま `eq` / `in` などに渡しているところを探し**、検査を通すか `getLong` / `getBoolean` で直してください。`id = ''` のように、たまたま 0 件で済んでいた検索も例外になるので、空なら条件ごと外してください。`"12"` や `"2026-12-01"` はこれまでどおり通ります。すぐに直せないときは `sql.value_check = warn` で WARN のログだけにできます（4.0 でなくします）。通す値と断る値の表は [SQL DSL](docs/site/ja/sql.md) にあります |
-| **PostgreSQL で `stringtype=unspecified` を付けて繋いでいるなら** | `boolean` の列の `"true"`、`timestamp` の列の `"infinity"` や `"now()"`、`interval`・範囲型・配列の列の文字は、これまで DB が読んでいましたが、断るようになります（`interval` などは生成器が `int` の列として出しているためです）。付けていない接続では、もともと DB のエラーでした |
-| **PostgreSQL で、名前に `int` / `date` を含む独自の型（`CREATE DOMAIN fingerprint AS text` など）の列があるなら** | 生成器が型の名前だけを見て `int` / `Date` の列として出しているので、**正しい文字との比較も断ります**。生成されたテーブルクラスで、その列が `int.class` / `Date.class` になっていないか確かめてください。なっていたら、その列だけ `new TemporaryColumn("表", "列")` で比べるか、`sql.value_check = warn` にしてください |
+| **PostgreSQL で `stringtype=unspecified` を付けて繋いでいるなら** | `boolean` の列の `"true"`、`timestamp` の列の `"infinity"` や `"now()"` は、これまで DB が読んでいましたが、断るようになります。付けていない接続では、もともと DB のエラーでした |
+| **PostgreSQL で、`interval`・範囲型・配列と、名前に `int` / `date` を含む独自の型（`CREATE DOMAIN fingerprint AS text` など）の列があるなら** | 3.3.0 までの codegen はこれらを `int` / `Date` の列として出していたので、**生成物が古いままだと、正しい文字との比較も断ります**。下の行のとおり `codegen` を流し直すと、`String`（ドメインは元の型）の列になり、正しい値は通ります |
+| **上げたら `./gradlew codegen` を流し直してください（PostgreSQL でドメイン・`interval`・範囲型・配列・`point`・独自の型を使っているところと、MySQL / MariaDB で `point` / `multipoint` を使っているところ）** | 列の Java の型の決め方を直したので、生成物が変わり、流し直すまで `codegenCheck` が差分を出します。ほかの型だけなら生成物は変わりません。**アクセサの引数と戻り値の型が変わる列は、使っているところがコンパイルエラーになります**。`int` / `Date` だった `interval` などの列は、値のある行を読むと必ず例外だったので、動いていたコードはありません。**`String` で読めていたドメインの列も変わります**（`CREATE DOMAIN user_id AS bigint` は `long`、`numeric` のドメインは `double`）。`double` では桁の多い小数が丸まるので、金額なら `data.getBigDecimal(列)` で読んでください |
 
 ### 変わったこと（挙動）
 
 | | |
 |---|---|
 | **比べる値を列の型と照らします** | `eq` `not` `gt` `lt` `ge` `le` `between` `in` `not_in` を、`WHERE`・`ON`・`HAVING` のどこでも見ます。`SQL.template` の値の印は `bind` のときに見ます。値は変えないので、通した値の SQL・パラメータ・結果は同じです。例外の文に値は出しません。`like` などの文字の照合、`apply(Data)`、`UPDATE` の `SET` と `INSERT` の値、`TemporaryColumn`、`Column` を継承した列は見ません |
+| **codegen が、ドメイン（`CREATE DOMAIN`）の列を元の型で生成します（PostgreSQL）** | これまではドメインの名前だけを見ていたので、同じ `bigint` のドメインでも、名前が `user_id` なら `String`、`point_id` なら `int` になっていました。ドメインを重ねていても、元の型まで辿ります。`SchemaSQL` に書く型は、ドメインの名前のままです |
+
+### 直したこと
+
+| | |
+|---|---|
+| **codegen が、名前に `int` や `date` を含む別の型を、`int` / `Date` にしていました** | 型の名前に含むかどうかで決めていたので、PostgreSQL の `interval`・`point`・`int4range`・`integer[]` と独自の型（`fingerprint` など）が `int` に、`daterange`・`date[]` が `Date` に、MySQL / MariaDB の `point`・`multipoint` が `int` になり、アクセサで読むと例外になっていました。桁数や `unsigned` などの飾りを除いた型名を正確に照らし、対応の無い型は `String` にします。壊れていたのを直したので、前の決め方に戻す設定はありません。PostgreSQL でこれらの列にアクセサで書くには、接続に `stringtype=unspecified` が要ります（[型の対応](docs/site/ja/codegen.md)） |
 
 ### 変えたこと
 
 | | |
 |---|---|
 | **AI 向けの skill `jimble-db-select`・`jimble-db-template`・`jimble-upgrade` に、列の型と合わない値のことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **AI 向けの skill `jimble-db-migration`・`jimble-upgrade` に、型の決め方が変わったことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
 ---
 

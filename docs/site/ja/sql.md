@@ -111,8 +111,8 @@ jimble は生成された列の型と照らし、DB に投げる前に `SqlBuild
 > [!NOTE]
 > **見ないところがあります。**`apply(Data)`・`SQL.sub(...)` の列・`TemporaryColumn`・`Column` を継承した列・`UPDATE` の `SET` と `INSERT` の値です。
 > `SET` と `INSERT` は、strict モードの MySQL / MariaDB と PostgreSQL なら DB が断ります（`sql_mode` から strict を外していると、黙って 0 が入ります）。
-> **生成器が型を読み違えている列**は、正しい値も断ります。PostgreSQL の `interval`・範囲型・配列と、名前に `int` / `date` を含む独自の型（`fingerprint` など）は、
-> `int` か `Date` の列として生成されます。その列は `new TemporaryColumn("表", "列")` で比べてください（検査しません）。
+> **3.3.0 までの codegen で作った生成物が残っていると、正しい値も断ることがあります。**PostgreSQL の `interval`・範囲型・配列と、名前に `int` / `date` を含む独自の型（`fingerprint` など）が、
+> `int` か `Date` の列になっているためです。`./gradlew codegen` を流し直すと `String`（ドメインは元の型）の列になり、正しい値は通ります（[型の対応](./codegen)）。
 > **`String` の列に数を渡すのも通します。**MySQL では `code = 12` が `'12abc'` にも当たるので、文字にして渡してください。
 
 上げてすぐに直せないときは、`sql.value_check = warn` で例外の代わりに WARN のログにできます（同じ列と型の組は 1 度だけ出ます）。

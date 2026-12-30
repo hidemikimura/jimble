@@ -928,7 +928,7 @@ public class Generator {
 					columnInfo.name = column.getString("name");
 					columnInfo.type = column.getString("type");
 					columnInfo.extra = column.getString("extra");
-					columnInfo.typeClass = getColumnTypeClass(columnInfo.type);
+					columnInfo.typeClass = reader.typeClass(column.getString("base_type"));
 					columnInfo.nullable = column.getBoolean("nullable");
 					columnInfo.primaryKey = column.getBoolean("primary_key");
 					columnInfo.comment = column.getStringOptional("comment");
@@ -1010,74 +1010,6 @@ public class Generator {
 		}
 
 		return tableInfoList;
-
-	}
-
-	/**
-	 * 列型からJava型を取得する
-	 *
-	 * @param _type 列型
-	 * @return  Java型
-	 */
-	private static Class<?> getColumnTypeClass (String _type) {
-
-		String type = _type.toLowerCase();
-
-		/*
-		 * enum / set は<b>値そのものが型名に入る</b>（MySQL）。
-		 * 下は全部 contains で見ているので、enum('serial','parallel') が int になる、
-		 * といったことが起きる。ここで先に String に倒す（要件 F-D-30 / D-98）。
-		 */
-		if (type.startsWith("enum(") || type.startsWith("set(")) {
-			return String.class;
-		}
-
-		// PostgreSQL の連番（bigserial / serial / smallserial。要件 F-D-30）
-		if (type.contains("bigserial")) {
-			return long.class;
-		}
-
-		if (type.contains("serial")) {
-			return int.class;
-		}
-
-		if (type.contains("bigint")) {
-			return long.class;
-		}
-
-		if (type.contains("bool")
-			|| type.contains("tinyint")) {
-			return boolean.class;
-		}
-
-		if (type.contains("int")) {
-			return int.class;
-		}
-
-		if (type.contains("decimal")
-			|| type.contains("numeric")
-			|| type.contains("float")
-			|| type.contains("real")
-			|| type.contains("double")) {
-			return double.class;
-		}
-
-		if (type.contains("datetime")
-			|| type.contains("date")
-			|| type.contains("timestamp")) {
-			return Date.class;
-		}
-
-		if (type.contains("char")
-			|| type.contains("text")) {
-			return String.class;
-		}
-
-		if (type.contains("json")) {
-			return Data.class;
-		}
-
-		return String.class;
 
 	}
 

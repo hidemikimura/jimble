@@ -106,8 +106,8 @@ jimble checks the value against the type of the generated column and throws `Sql
 > [!NOTE]
 > **Some places are not checked:** `apply(Data)`, columns of `SQL.sub(...)`, `TemporaryColumn`, subclasses of `Column`, and the values of `UPDATE ... SET` and `INSERT`.
 > For `SET` and `INSERT`, MySQL / MariaDB in strict mode and PostgreSQL refuse the value themselves (with strict removed from `sql_mode`, a 0 is stored silently).
-> **Columns whose type the generator misreads** refuse correct values too. On PostgreSQL, `interval`, range and array types, and your own types whose name contains
-> `int` / `date` (`fingerprint`, say) are generated as `int` or `Date`. Compare those with `new TemporaryColumn("table", "column")`, which is not checked.
+> **Generated code left over from codegen 3.3.0 or earlier can refuse correct values too.** On PostgreSQL, it has `interval`, range and array types, and your own types whose name contains
+> `int` / `date` (`fingerprint`, say), as `int` or `Date` columns. Run `./gradlew codegen` again and they become `String` (domains: the underlying type), so correct values pass ([Type mapping](./codegen)).
 > **A number given to a `String` column passes too.** On MySQL `code = 12` also matches `'12abc'`, so pass it as text.
 
 If you cannot fix the callers right after upgrading, `sql.value_check = warn` logs a WARN instead of throwing (once per column and type).
