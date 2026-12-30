@@ -1,5 +1,8 @@
 package io.jimble.mcp.tool;
 
+import io.jimble.json.Json;
+import io.jimble.json.JsonReadOptions;
+import io.jimble.mcp.McpConf;
 import io.jimble.mcp.schema.JsonSchema;
 import io.jimble.util.data.Data;
 import io.jimble.util.log.Log;
@@ -285,6 +288,8 @@ public final class RouteTool implements Supplier<McpTool> {
 	 * 1回ぶんの呼び出し
 	 */
 	private static final class Invocation implements McpTool {
+
+		private static final JsonReadOptions EXACT = JsonReadOptions.builder().mapFactory(Data::new).exactDecimals(true).build();
 
 		/* もとの組み立て */
 		private final RouteTool source;
@@ -581,11 +586,23 @@ public final class RouteTool implements Supplier<McpTool> {
 				 */
 				return ToolResult.of()
 					.addText(text)
-					.structured(response.json());
+					.structured(json(response));
 
 			}
 
 			return ToolResult.text(text);
+
+		}
+
+		/* 既定の読み方（response.json()）は小数を Double にする。文字の側と違う値を返さないため（D-327） */
+		private static Data json (CallResponse response) {
+
+			if (!McpConf.exactDecimals()) {
+				return response.json();
+			}
+
+			// JSON のオブジェクトかは、呼ぶ前に見ている
+			return Json.read(response.text(), EXACT) instanceof Data data ? data : new Data();
 
 		}
 

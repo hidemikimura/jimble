@@ -57,6 +57,13 @@ public final class McpConf {
 	 */
 	public static final String KEY_STRICT_SCHEMA = "mcp.strict_schema";
 
+	/**
+	 * 設定キー：小数を {@code Double} にせず、書かれた桁のまま扱うか
+	 *
+	 * @since 3.6.0
+	 */
+	public static final String KEY_EXACT_DECIMALS = "mcp.exact_decimals";
+
 	/** 既定のパス */
 	public static final String DEFAULT_PATH = "/mcp";
 
@@ -172,6 +179,26 @@ public final class McpConf {
 			default -> throw new IllegalStateException(
 				"%s は off / warn / error のどれかにしてください: %s".formatted(KEY_VALIDATE_OUTPUT, value));
 		};
+
+	}
+
+	/**
+	 * 小数を {@code Double} にせず、書かれた桁のまま扱うか（D-327）
+	 *
+	 * <p>
+	 * {@code true} にすると、ツールの引数と、{@link io.jimble.mcp.tool.RouteTool} が返す
+	 * {@code structuredContent} の小数が {@link java.math.BigDecimal} になる。
+	 * 既定では {@code Double} なので、桁の多い金額は丸まる。<b>{@code (Double) arguments.get(...)} と
+	 * 受けているツールは落ちる</b>ので、{@code getBigDecimal(...)} / {@code getDouble(...)} にしてから変える。
+	 * 整数は変わらない。
+	 * </p>
+	 *
+	 * @return	書かれた桁のまま扱う場合 = true。既定は false
+	 * @since 3.6.0
+	 */
+	public static boolean exactDecimals () {
+
+		return Conf.conf().getBoolean(KEY_EXACT_DECIMALS, false);
 
 	}
 

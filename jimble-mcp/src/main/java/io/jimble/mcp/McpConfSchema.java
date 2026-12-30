@@ -24,6 +24,7 @@ public final class McpConfSchema {
 		// 書かなければ、ローカルは warn、それ以外は off
 		, ConfKey.string(McpConf.KEY_VALIDATE_OUTPUT, null).oneOf("off", "warn", "error", "false")
 		, ConfKey.bool(McpConf.KEY_STRICT_SCHEMA, "false")
+		, ConfKey.bool(McpConf.KEY_EXACT_DECIMALS, "false")
 	));
 
 	private McpConfSchema () {

@@ -91,6 +91,16 @@ JsonSchema.object()
 
 `arguments` がオブジェクトでなければ、引数の間違いではなくプロトコルのエラー（`-32602`）です。
 
+### 小数を丸めずに受け取る
+
+JSON の小数は、既定では `Double` で読みます。`12345678901234.5678` は `12345678901234.568` になり、`max` ちょうどの値が上限を超えたと断られることもあります。
+金額を扱うなら、`mcp.exact_decimals = true` にしてください（3.6.0 から。既定は `false`）。
+
+- ツールには、書かれた桁とスケールのままの `BigDecimal` が届きます。`arguments.getBigDecimal("amount")` で読みます。`min` / `max` も丸めずに見ます
+- `RouteTool` は、API へ渡す値も、`structuredContent` に返す値も丸めません。**ただし先の API が `bodyJson()` で読めば、そこで `Double` になります。**`Input` の `InputField.decimal(...)` で読んでください
+- 整数の型は変わりません（`1.0` と `1e1` だけは `BigDecimal` です。`getInt` でそのまま読めます）
+- `(Double) arguments.get("amount")` と受けているツールは `ClassCastException` になります。`getDouble` か `getBigDecimal` に直してから変えてください
+
 ### 3.5 から上げるとき
 
 これまで通っていた次の呼び出しが、断られるようになります。
@@ -377,6 +387,7 @@ mcp {
 	validate_input  = true      # ツールの前に引数を確かめる（既定 true）
 	validate_output = warn      # 結果を outputSchema と照らす（off / warn / error。既定はローカルだけ warn）
 	strict_schema   = false     # 効かない条件のある宣言を、登録で止めるか（既定 false。WARN だけ）
+	exact_decimals  = false     # 小数を Double にせず、書かれた桁のまま扱うか（既定 false）
 }
 ```
 

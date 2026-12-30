@@ -91,6 +91,16 @@ Assert in a test that there are none, or set `mcp.strict_schema = true` to make 
 
 If `arguments` is not an object, that is a protocol error (`-32602`), not a tool error.
 
+### Receiving decimals without rounding
+
+By default a JSON decimal is read as a `Double`: `12345678901234.5678` becomes `12345678901234.568`, and a value exactly equal to `max` can be rejected as too large.
+For money, set `mcp.exact_decimals = true` (from 3.6.0; default `false`).
+
+- The tool receives a `BigDecimal` with the digits and scale as written. Read it with `arguments.getBigDecimal("amount")`. `min` / `max` are compared without rounding too
+- A `RouteTool` rounds neither the value it passes to the API nor the one it returns in `structuredContent`. **If the API itself reads the body with `bodyJson()`, it becomes a `Double` there**, so read it with `InputField.decimal(...)` of `Input`
+- Integers keep their types (only `1.0` and `1e1` become `BigDecimal`; `getInt` still reads them)
+- A tool that does `(Double) arguments.get("amount")` fails with a `ClassCastException`. Change it to `getDouble` or `getBigDecimal` first
+
 ### Upgrading from 3.5
 
 These calls used to pass and are now rejected.
@@ -378,6 +388,7 @@ mcp {
 	validate_input  = true      # check arguments before the tool runs (default true)
 	validate_output = warn      # check results against outputSchema (off / warn / error; by default warn only locally)
 	strict_schema   = false     # fail registration on conditions that have no effect (default false: WARN only)
+	exact_decimals  = false     # keep decimals as written instead of Double (default false)
 }
 ```
 
