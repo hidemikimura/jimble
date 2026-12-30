@@ -5,23 +5,31 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * スレッド管理.
+ * スレッド管理（プラットフォームスレッドのプール）
+ *
+ * <p>
+ * CPU を使う計算を並べるときに使う。DB や HTTP を待つ処理なら {@link VirtualThreadManager}。
+ * 使い方は同じ（{@code submit} して {@code joinOrThrow} で待つ）。
+ * </p>
+ *
+ * <p>
+ * <b>{@code Context.current()} や {@code ScopedValue} は、投入した処理へ引き継がない。</b>
+ * </p>
  */
-public class ThreadManager {
+public class ThreadManager extends TaskThreads {
 
-	/* スレッドプール. */
-	private ThreadPoolExecutor threadPoolExecutor = null;
+	/* 仕事の無いスレッドを残す秒数 */
+	private static final long KEEP_ALIVE_SECONDS = 5;
 
 	/* スレッドプール数 */
-	private int threadPoolCount = 0;
+	private final int threadPoolCount;
 
 	/**
 	 * コンストラクタ
 	 */
 	public ThreadManager() {
 
-		this.threadPoolCount = getRuntimeCpuCount() * 2;
-		this.threadPoolExecutor = new ThreadPoolExecutor(threadPoolCount, threadPoolCount, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(), new PriorityThreadFactory());
+		this(getRuntimeCpuCount() * 2);
 
 	}
 
@@ -32,67 +40,22 @@ public class ThreadManager {
 	 */
 	public ThreadManager(int threadPoolCount) {
 
+		super(pool(threadPoolCount), null);
+
 		this.threadPoolCount = threadPoolCount;
-		this.threadPoolExecutor = new ThreadPoolExecutor(threadPoolCount, threadPoolCount, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(), new PriorityThreadFactory());
 
 	}
 
-	/**
-	 * 処理を追加する
-	 *
-	 * @param runnable	処理
+	/*
+	 * 仕事の無いスレッドは終わらせる（3.6.0）。
+	 * それまでは閉じ忘れると、threadPoolCount 本の（デーモンでない）スレッドが残り、JVM が終わらなかった。
 	 */
-	public void execute (Runnable runnable) {
+	private static ThreadPoolExecutor pool (int threadPoolCount) {
 
-		threadPoolExecutor.execute(runnable);
-
-	}
-
-	/**
-	 * スレッドの終了を待機する
-	 */
-	public void waitThread () {
-
-		threadPoolExecutor.shutdown();
-
-		while (!threadPoolExecutor.isTerminated()) {
-			ThreadUtil.sleep(100);
-		}
-
-		try {
-			if (!threadPoolExecutor.awaitTermination(100, TimeUnit.MILLISECONDS)) {
-				threadPoolExecutor.shutdownNow();
-				threadPoolExecutor.awaitTermination(100, TimeUnit.MILLISECONDS);
-			}
-		} catch (Exception ex) {
-			threadPoolExecutor.shutdownNow();
-		}
-
-	}
-
-	/**
-	 * スレッドを終了する
-	 *
-	 * @param time		待機時間
-	 * @param timeUnit	時間単位
-	 */
-	public boolean awaitTermination (int time, TimeUnit timeUnit) {
-
-		boolean result = true;
-
-		threadPoolExecutor.shutdown();
-
-		try {
-			result = threadPoolExecutor.awaitTermination(time, timeUnit);
-			if (!result) {
-				threadPoolExecutor.shutdownNow();
-				threadPoolExecutor.awaitTermination(100, TimeUnit.MILLISECONDS);
-			}
-		} catch (Exception ex) {
-			threadPoolExecutor.shutdownNow();
-		}
-
-		return result;
+		ThreadPoolExecutor pool = new ThreadPoolExecutor(threadPoolCount, threadPoolCount
+			, KEEP_ALIVE_SECONDS, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), new PriorityThreadFactory());
+		pool.allowCoreThreadTimeOut(true);
+		return pool;
 
 	}
 
