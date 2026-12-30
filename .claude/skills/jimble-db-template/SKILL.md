@@ -25,6 +25,7 @@ List<Data> posts    = db.selectListCached(POSTS_IN.bind("ids", ids));
 
 - 出る SQL・パラメータ・結果の形（テーブル名でネスト）・キャッシュのキーは、同じ形のビルダーと同じ。`select` / `selectList` / `selectCached` / `selectListCached` に渡せる
 - **`bind` に `null` と空の一覧は渡せない**（`SqlBuildException`。`eq(null)`・`in(空)` と同じ理由）。名前の過不足と、列などの SQL の部品も例外
+- **列の型と合わない値も `bind` で `SqlBuildException`**（3.4.0。決まりは `jimble-db-select`）
 - **`starts_with` / `contains` / `ends_with` に印は置けない**。`like(Dsl.param("q"))` にして `%` を付けた値を bind する
 - **`Dsl.param` / `Dsl.params` は template の中でだけ。**印を置いたビルダーをそのまま投げると `SqlBuildException`
 - **`SQL.template(...)` に渡したビルダーはそのあと使わない**（FROM や条件の部品を分け合う）。`SQL.template(SQL.select()...)` とその場で組む

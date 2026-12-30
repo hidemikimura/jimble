@@ -368,6 +368,7 @@ mail {
 
 sql {
 	select_alias = false   # put AS `table__column` on SELECT columns; off by default since 3.0.0 (true gives the 2.x SQL)
+	value_check  = "error" # values that do not fit the column type (3.4.0): error throws, warn only logs (a way out right after upgrading; gone in 4.0)
 }
 
 sql_cache {

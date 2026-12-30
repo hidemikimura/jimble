@@ -216,7 +216,7 @@ All of them are **unchecked**. Apart from the `HttpException` subclasses, each b
 | `SqlExecuteException` | SQL failed. `getCode()` gives the code (table below) | `RuntimeException` |
 | `DuplicateKeyException` | A unique constraint was hit | `SqlExecuteException` |
 | `TransactionException` | A transaction could not be committed, begun or rolled back | `SqlExecuteException` |
-| `SqlBuildException` | The SQL cannot be built (`eq(null)` / `not(null)` and so on) | `RuntimeException` |
+| `SqlBuildException` | The SQL cannot be built (`eq(null)` / `not(null)`, `"abc"` for a numeric column, and so on) | `RuntimeException` |
 | `RedisLockException` | `RedisLock.lock(...)` could not take the lock | `RuntimeException` |
 | `DataConversionException` | A Data value is there but cannot be read (`"abc"` through `getInt`, say) | `IllegalArgumentException` |
 | `JsonParseException` | Broken JSON handed to `Data.fromJsonString` / `Dson.decodes` | `IllegalArgumentException` |

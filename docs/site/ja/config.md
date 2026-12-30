@@ -361,6 +361,7 @@ mail {
 
 sql {
 	select_alias = false   # SELECT 句の列に AS `表__列` を付けるか。3.0.0 から既定は付けない（true で 2.x と同じ SQL）
+	value_check  = "error" # 列の型と合わない値の扱い（3.4.0）。error は例外、warn はログだけ（上げた直後の逃げ道。4.0 でなくなる）
 }
 
 sql_cache {

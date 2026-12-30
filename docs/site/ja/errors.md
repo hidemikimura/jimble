@@ -216,7 +216,7 @@ context.response().code(422);
 | `SqlExecuteException` | SQL が失敗した。`getCode()` でコードが取れる（下の表） | `RuntimeException` |
 | `DuplicateKeyException` | 一意制約に当たった | `SqlExecuteException` |
 | `TransactionException` | トランザクションを確定・開始・巻き戻しできなかった | `SqlExecuteException` |
-| `SqlBuildException` | SQL を組めない（`eq(null)` / `not(null)` など） | `RuntimeException` |
+| `SqlBuildException` | SQL を組めない（`eq(null)` / `not(null)`、数の列に `"abc"` など） | `RuntimeException` |
 | `RedisLockException` | `RedisLock.lock(...)` でロックが取れなかった | `RuntimeException` |
 | `DataConversionException` | Data の値が、あるのに読めない（`getInt` に `"abc"` など） | `IllegalArgumentException` |
 | `JsonParseException` | `Data.fromJsonString` / `Dson.decodes` に壊れた JSON | `IllegalArgumentException` |

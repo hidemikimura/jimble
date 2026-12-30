@@ -4,6 +4,30 @@
 
 ---
 
+## 3.4.0（未公開）
+
+### 上げる前に見るところ
+
+| | |
+|---|---|
+| **列の型と合わない値との比較は、組み立てで `SqlBuildException` になります** | 数の列に `"abc"`・`"12abc"`・空文字・日時・enum、`boolean` の列に `"true"` / `"false"`、`Date` の列に日時の形でない文字・エポックの秒やミリ秒を渡しているところです。MySQL / MariaDB は `'abc'` を 0、`'12abc'` を 12 と読むので、**これまでは黙って違う行に当たっていました**（`boolean` の列の `"true"` は false の行に当たります。MariaDB では `UPDATE` / `DELETE` も、違う行を書き換え・消していました）。**リクエストの文字をそのまま `eq` / `in` などに渡しているところを探し**、検査を通すか `getLong` / `getBoolean` で直してください。`id = ''` のように、たまたま 0 件で済んでいた検索も例外になるので、空なら条件ごと外してください。`"12"` や `"2026-12-01"` はこれまでどおり通ります。すぐに直せないときは `sql.value_check = warn` で WARN のログだけにできます（4.0 でなくします）。通す値と断る値の表は [SQL DSL](docs/site/ja/sql.md) にあります |
+| **PostgreSQL で `stringtype=unspecified` を付けて繋いでいるなら** | `boolean` の列の `"true"`、`timestamp` の列の `"infinity"` や `"now()"`、`interval`・範囲型・配列の列の文字は、これまで DB が読んでいましたが、断るようになります（`interval` などは生成器が `int` の列として出しているためです）。付けていない接続では、もともと DB のエラーでした |
+| **PostgreSQL で、名前に `int` / `date` を含む独自の型（`CREATE DOMAIN fingerprint AS text` など）の列があるなら** | 生成器が型の名前だけを見て `int` / `Date` の列として出しているので、**正しい文字との比較も断ります**。生成されたテーブルクラスで、その列が `int.class` / `Date.class` になっていないか確かめてください。なっていたら、その列だけ `new TemporaryColumn("表", "列")` で比べるか、`sql.value_check = warn` にしてください |
+
+### 変わったこと（挙動）
+
+| | |
+|---|---|
+| **比べる値を列の型と照らします** | `eq` `not` `gt` `lt` `ge` `le` `between` `in` `not_in` を、`WHERE`・`ON`・`HAVING` のどこでも見ます。`SQL.template` の値の印は `bind` のときに見ます。値は変えないので、通した値の SQL・パラメータ・結果は同じです。例外の文に値は出しません。`like` などの文字の照合、`apply(Data)`、`UPDATE` の `SET` と `INSERT` の値、`TemporaryColumn`、`Column` を継承した列は見ません |
+
+### 変えたこと
+
+| | |
+|---|---|
+| **AI 向けの skill `jimble-db-select`・`jimble-db-template`・`jimble-upgrade` に、列の型と合わない値のことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+
+---
+
 ## 3.3.0（2026-12-29）
 
 ### 上げる前に見るところ
