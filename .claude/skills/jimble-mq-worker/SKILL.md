@@ -65,6 +65,7 @@ public class MqWorkerBatch extends AbstractBatch {
 ワーカーを増やしても件数が伸びなかった）。先読みはしない。
 
 - 並んで処理する数は `mq.thread_count.<種別>`（種別は `MqExecuteType` の名前）。増やすと件数が伸びる
+  - 種別と既定：`short_minus_time` 1・`short_time` 2・`short_plus_time` 3・`middle_time` 4・`middle_plus_time` 5・`long_time` 8・`long_plus_time` 9
 - `mq.poll_min` / `mq.poll_max` は**キューが空のときの待ち**（最初と上限）だけ。全員が処理中のときは、手が空くまで待つ（2.5.5）
 
 ## running のまま止まった行

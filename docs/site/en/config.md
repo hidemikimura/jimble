@@ -502,13 +502,18 @@ mq {
 	stale             = 10m    # this long as running counts as dead (sent back to waiting, counted as one retry)
 	recover_interval  = 1m     # how often rows left running are put back; 0s means only at startup (since 2.7.8)
 
-	# Workers per execution type (how many run in parallel). Left out, each type's own default is used.
+	# Workers per execution type (how many run in parallel). Left out, each type uses its default (the values below).
 	# One poller per queue reads the DB, so more workers do not add connections while idle.
 	# The poller claims as many rows as there are idle workers, so more workers also means more messages per second.
 	# Keep the pool (db.*.maximum_pool_size) larger than the workers plus one for the poller
 	thread_count {
-		short_time = 2
-		long_time  = 8
+		short_minus_time = 1   # very short (up to a few hundred ms)
+		short_time       = 2   # short (up to 1 second)
+		short_plus_time  = 3   # fairly short (up to a few seconds)
+		middle_time      = 4   # medium (up to 10-odd seconds)
+		middle_plus_time = 5   # fairly long (up to 1 minute)
+		long_time        = 8   # long (up to a few minutes)
+		long_plus_time   = 9   # very long (anything longer)
 	}
 
 	hint           = off   # work hints: off | memory | redis (since 2.7.8; redis is recommended with many data sources)
