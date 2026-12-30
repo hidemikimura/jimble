@@ -4,13 +4,7 @@
 
 ---
 
-## 3.4.0（未公開）
-
-### AI 向けの案内と skill の鮮度検査
-
-- 本体用の `AGENTS.md` / `CLAUDE.md` と、Codex が検出する `.agents/skills/jimble-guide/SKILL.md` を追加しました。`jimble new` と `jimbleSkills` も Codex の入口を置きます。詳細な規則は `.claude/skills/` に集めたままです。既存の入口は `--overwrite` でも上書きしません。既存の `AGENTS.md` には共通 skill へのリンクと `./gradlew test jimbleCheck` の手順を追記してください。
-- `jimbleCheck` の **J502（WARN）** が、ファイルごとの欠落・手動編集・更新保留・廃止された旧 skill を知らせます。以前は、編集済みの旧 skill を保護して更新を保留しても、記録の版だけが新版になり、後日の検査で見逃していました。配置した内容と更新先の内容のハッシュを別々に記録し、繰り返し検査しても見逃さないようにしました。手動編集の保護は維持しています。
-- README と生成アプリの README に残っていた旧API・旧状況を修正しました。`jimble-test` の依存例は3.4.0での公開予定であることを日英の文書に明記しました。
+## 3.4.0（2026-12-30）
 
 ### 上げる前に見るところ
 
@@ -60,6 +54,12 @@
 | **AI 向けの skill の説明文（`description`）を、28 個とも書き直しました** | skill の多いプロジェクトでは、AI に渡る一覧の説明文が途中で切られ、「jimble の…」までしか見えず見分けがつかないことがありました。最初の 30 字までに「いつ読むか」を書き、全体を 120 字までにしました。skill の名前と本文の決まりは変わっていません。上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください（手で直した skill は上書きしません） |
 | **文書の誤り：`after` は、レスポンスを送る前ではなく、送った後に走ります** | [ルーティング](docs/site/ja/routing.md) の表を直しました。動きは変わっていません |
 | **AI 向けの skill `jimble-db-migration`・`jimble-upgrade` に、型の決め方が変わったことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+
+### AI 向けの案内と skill の鮮度検査
+
+- 本体用の `AGENTS.md` / `CLAUDE.md` と、Codex が検出する `.agents/skills/jimble-guide/SKILL.md` を追加しました。`jimble new` と `jimbleSkills` も Codex の入口を置きます。詳細な規則は `.claude/skills/` に集めたままです。既存の入口は `--overwrite` でも上書きしません。既存の `AGENTS.md` には共通 skill へのリンクと `./gradlew test jimbleCheck` の手順を追記してください。
+- `jimbleCheck` の **J502（WARN）** が、ファイルごとの欠落・手動編集・更新保留・廃止された旧 skill を知らせます。以前は、編集済みの旧 skill を保護して更新を保留しても、記録の版だけが新版になり、後日の検査で見逃していました。配置した内容と更新先の内容のハッシュを別々に記録し、繰り返し検査しても見逃さないようにしました。手動編集の保護は維持しています。
+- README と生成アプリの README に残っていた旧API・旧状況を修正しました。`jimble-test` が 3.4.0 からであることを、日英の文書に明記しました。
 
 ---
 

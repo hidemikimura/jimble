@@ -8,19 +8,19 @@ Java 製の Web アプリケーションフレームワーク。
 - **アノテーションと DI を使わない。**コードを上から辿れば処理が分かることを最優先にする
 - Web / バッチ / MQ を同じ `Context` で扱う
 
-**3.3.0 を公開している。置き場は `https://repo.jimble.io`（以前の版は Maven Central）。ドキュメントは <https://jimble.io>。**
+**3.4.0 を公開している。置き場は `https://repo.jimble.io`（以前の版は Maven Central）。ドキュメントは <https://jimble.io>。**
 
 ```kotlin
 plugins {
 	application
 	// src/main/jte を compileJava の前に Java へ変換する
-	id("io.jimble.jte") version "3.3.0"
+	id("io.jimble.jte") version "3.4.0"
 	// 開発用のホットリロード（./gradlew jimbleRun）
-	id("io.jimble.run") version "3.3.0"
+	id("io.jimble.run") version "3.4.0"
 }
 
 dependencies {
-	implementation("io.jimble:jimble-web:3.3.0")
+	implementation("io.jimble:jimble-web:3.4.0")
 }
 ```
 
@@ -55,7 +55,7 @@ dependencyResolutionManagement {
 | `io.jimble:jimble-mq` | MQ（DB キュー） |
 | `io.jimble:jimble-batch-manager` | バッチ管理画面 |
 | `io.jimble:jimble-mcp` | MCP サーバー |
-| `io.jimble:jimble-test` | テストの部品（3.4.0で公開予定。`testImplementation` で使う） |
+| `io.jimble:jimble-test` | テストの部品（3.4.0 から。`testImplementation` で使う） |
 | `io.jimble:jimble-cli` | `jimble new` / migrate / codegen |
 
 `jimble-web` を入れれば `jimble-db` / `jimble-util` / `jimble-core` は付いてくる。
@@ -67,8 +67,8 @@ dependencyResolutionManagement {
 [テスト](docs/site/ja/testing.md)、[版と互換性](docs/site/ja/versioning.md)を参照する。
 設計メモは公開対象を選んでおり、原稿と公開範囲が異なる。
 
-**冒頭の依存例は公開版 3.3.0。main には未公開の変更も含まれる。**
-`jimble-test` など次のリリースで追加する機能は [CHANGELOG](CHANGELOG.md) の「未公開」と各ページの対象版を確認する。
+**冒頭の依存例は公開版。main には未公開の変更も含まれる。**
+次のリリースで追加する機能は [CHANGELOG](CHANGELOG.md) の「未公開」と各ページの対象版を確認する。
 本体を保守するAI向けの入口は [AGENTS.md](AGENTS.md)。
 
 ---

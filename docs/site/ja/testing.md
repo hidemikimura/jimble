@@ -12,7 +12,7 @@ order: 4
 Content-Type まで通しで確かめられます。注釈はありません。JUnit にも依存していません。
 
 > [!NOTE]
-> **3.4.0 は未公開です。以下は公開後の依存例です。**3.3.0 に `jimble-test` はありません。
+> **3.3.0 までの版に `jimble-test` はありません。**`jimble-web` と同じ版を指定してください。
 > main を試す場合は本体をローカルへ publish し、`gradle/libs.versions.toml` の版を
 > `jimble-web` と `jimble-test` の両方に指定してください（[CLI](./cli#手元でビルドした-jimble-を使うとき)）。
 
