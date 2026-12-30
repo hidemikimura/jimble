@@ -27,6 +27,7 @@
 | `pgTest`（PostgreSQL 18）：同じ 6 モジュール・blog・approval-auth / data / forms / jobs / list | 失敗 0（飛ばし 9） |
 | `migrateAndCodegenCheck`・`codegenCheckReadOnly`（DB を使う例 6 本、PostgreSQL / blog は MariaDB） | 一致 |
 | 雛形から作ったアプリの `test jimbleCheck`・`check jimbleInfo` | 成功。設定を書き間違えるとテストが落ちることも確認 |
+| `jimbleRun` → `jimbleInfo`（`jimble-cli` の `JimbleRunInfoTest`。本物の `gradlew` を別プロセスで動かし、設定・ルート・直したあと・止めたあとを見る） | 成功 |
 
 `OwnBearerNoSessionTest` が、並行して流したときに 1 度だけ `Connection reset` で落ちた。その後の全体ビルドと、単独の 6 回では再現しない。原因は分かっていない。
 
@@ -37,7 +38,4 @@
 | R05 | MCP の小数は、読んだ時点で `Double` | 桁の多い金額は丸まる | 文字列で受けるか、`exactDecimals` を MCP でも使えるようにする |
 | R07 | `migrate`・`codegen` は設定キャッシュに入らない（3.5 から） | `--configuration-cache` と併用できない | タスクが `Project` を持たない形に直す |
 | R08 | 読取り専用は接続（セッション）の単位 | PgBouncer のトランザクションモードを通せない | 直に繋ぐ（文書に記載） |
-| R10 | `./gradlew :a:jimbleRun :b:jimbleRun --parallel` では、起動の情報が混ざる | 2 つ同時に動かしたときの `jimbleInfo` が当てにならない | 1 つずつ動かす。直すなら起動ごとに渡す |
-| R10 | 実際の `jimbleRun` から `jimbleInfo` までを通した自動テストが無い | 書く側と読む側のずれを、片方ずつのテストでしか見つけられない | 結合テストを足す |
-| R10 | 隣のビルドとして jimble を取り込むと、設定の情報は `not_available` | この確認方法では、設定の別プロセス読取りを通していない（単体テストのみ） | 公開した jar で確かめる |
-| — | 変更した CI は、GitHub 上では動かしていない | | push 後に見る |
+| R10 | 1 回の実行で `./gradlew :a:jimbleRun :b:jimbleRun --parallel` と動かすと（ワークツリーが別なら起きない）、起動の情報が混ざる | 2 つ同時に動かしたときの `jimbleInfo` が当てにならない | 1 つずつ動かす。直すなら起動ごとに渡す |
