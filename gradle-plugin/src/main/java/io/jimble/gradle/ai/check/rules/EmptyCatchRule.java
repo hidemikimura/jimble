@@ -1,7 +1,6 @@
 package io.jimble.gradle.ai.check.rules;
 
 import com.sun.source.tree.CatchTree;
-import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.LambdaExpressionTree;
 import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.MethodTree;
@@ -16,8 +15,6 @@ import io.jimble.gradle.ai.JimbleChecker.Level;
 import io.jimble.gradle.ai.check.CallFlow;
 import io.jimble.gradle.ai.check.JavaFile;
 import io.jimble.gradle.ai.check.JavaRule;
-import io.jimble.gradle.ai.check.JavaTypes;
-import io.jimble.gradle.ai.check.JavaTypes.Verdict;
 import io.jimble.gradle.ai.check.Jimble;
 import io.jimble.gradle.ai.check.Report;
 
@@ -40,11 +37,6 @@ import java.util.stream.Stream;
  * </p>
  */
 public final class EmptyCatchRule extends JavaRule {
-
-	/* beginTransaction は 1.x の書き方（2.0 には無いので、いつも型が分からない） */
-	private static final Set<String> STARTS = Set.of("begin", "transaction", "transactionResult", "beginTransaction");
-
-	private static final String LEGACY_TX = "DBTransaction";
 
 	/* SQL の失敗を受けてしまう、広い型 */
 	private static final Set<String> BROAD = Set.of("java.lang.Throwable", "java.lang.Exception", "java.lang.RuntimeException");
@@ -117,8 +109,8 @@ public final class EmptyCatchRule extends JavaRule {
 			.flatMap(part -> CallFlow.withReferences(file, new TreePath(tryPath, part)).calls().stream())
 			.toList();
 
-		if (tryTree.getResources().stream().anyMatch(it -> isTx(file, new TreePath(tryPath, it)))
-			|| calls.stream().anyMatch(call -> startsTransaction(file, call))) {
+		if (tryTree.getResources().stream().anyMatch(it -> Transactions.isTx(file, new TreePath(tryPath, it)))
+			|| calls.stream().anyMatch(call -> Transactions.starts(file, call))) {
 			return true;
 		}
 
@@ -158,13 +150,13 @@ public final class EmptyCatchRule extends JavaRule {
 			public Void visitMethodInvocation (MethodInvocationTree node, Void unused) {
 
 				TreePath call = getCurrentPath();
-				if (startsTransaction(file, call)) {
+				if (Transactions.starts(file, call)) {
 					List<TreePath> bodies = node.getArguments().stream().filter(LambdaExpressionTree.class::isInstance)
 						.map(it -> new TreePath(call, it)).toList();
 					starts.addAll(bodies);
 					// db.begin() を変数に入れているときは、メソッドのどこまでが中かを決められないので、全体を中とみなす
-					if (bodies.isEmpty() && !isResource(call)) {
-						starts.add(enclosingBody(call));
+					if (bodies.isEmpty() && !Transactions.isResource(call)) {
+						starts.add(Transactions.enclosingBody(call));
 					}
 				}
 				return super.visitMethodInvocation(node, unused);
@@ -174,7 +166,7 @@ public final class EmptyCatchRule extends JavaRule {
 			@Override
 			public Void visitTry (TryTree node, Void unused) {
 
-				if (node.getResources().stream().anyMatch(it -> isTx(file, new TreePath(getCurrentPath(), it)))) {
+				if (node.getResources().stream().anyMatch(it -> Transactions.isTx(file, new TreePath(getCurrentPath(), it)))) {
 					starts.add(new TreePath(getCurrentPath(), node.getBlock()));
 				}
 				return super.visitTry(node, unused);
@@ -184,7 +176,7 @@ public final class EmptyCatchRule extends JavaRule {
 			@Override
 			public Void visitMethod (MethodTree node, Void unused) {
 
-				if (node.getParameters().stream().anyMatch(it -> isTx(file, new TreePath(getCurrentPath(), it)))) {
+				if (node.getParameters().stream().anyMatch(it -> Transactions.isTx(file, new TreePath(getCurrentPath(), it)))) {
 					starts.add(getCurrentPath());
 				}
 				return super.visitMethod(node, unused);
@@ -212,63 +204,6 @@ public final class EmptyCatchRule extends JavaRule {
 		}
 
 		return false;
-
-	}
-
-	private static boolean isResource (TreePath call) {
-
-		TreePath variable = call.getParentPath();
-		return variable.getLeaf() instanceof VariableTree
-			&& variable.getParentPath().getLeaf() instanceof TryTree;
-
-	}
-
-	/* いちばん内側のラムダかメソッド。初期化ブロックとフィールドは、クラスのすぐ下のもの */
-	private static TreePath enclosingBody (TreePath path) {
-
-		TreePath at = path;
-		while (!(at.getLeaf() instanceof MethodTree || at.getLeaf() instanceof LambdaExpressionTree
-			|| at.getParentPath() == null || at.getParentPath().getLeaf() instanceof ClassTree)) {
-			at = at.getParentPath();
-		}
-
-		return at;
-
-	}
-
-	private static boolean isTx (JavaFile file, TreePath variable) {
-
-		if (!(variable.getLeaf() instanceof VariableTree declared)) {
-			return false;
-		}
-
-		Verdict verdict = file.types().typeIs(variable, Jimble.TX);
-		String written = String.valueOf(declared.getType());
-
-		if (verdict != Verdict.UNKNOWN) {
-			return verdict == Verdict.YES;
-		}
-
-		// var なら、入れているものを見る
-		return written.equals(LEGACY_TX) || written.equals("Tx")
-			|| declared.getInitializer() instanceof MethodInvocationTree && startsTransaction(file, new TreePath(variable, declared.getInitializer()));
-
-	}
-
-	private static boolean startsTransaction (JavaFile file, TreePath call) {
-
-		String name = JavaTypes.name(call);
-		if (!STARTS.contains(name)) {
-			return false;
-		}
-		if (file.types().isDbCall(call)) {
-			return true;
-		}
-
-		boolean unknown = file.types().method(call) == null && file.types().owner(call, Jimble.DB) == Verdict.UNKNOWN;
-		boolean lambda = call.getLeaf() instanceof MethodInvocationTree invocation && invocation.getArguments().stream().anyMatch(LambdaExpressionTree.class::isInstance);
-
-		return unknown && (name.equals("beginTransaction") || lambda);
 
 	}
 

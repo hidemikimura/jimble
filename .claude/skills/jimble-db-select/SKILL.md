@@ -73,7 +73,7 @@ OR や括弧は `Dsl.anyOf(...)` / `Dsl.allOf(...)` でまとめる。
 	.where(Comment.post_id.eq(Post.id), Comment.published.eq(true))))   // 外の表との結びつきは中の where に書く
 ```
 
-- **結びつき（`Comment.post_id.eq(Post.id)`）を書き忘れると、外の行が全部当たる**（例外は出ない）
+- **結びつき（`Comment.post_id.eq(Post.id)`）を書き忘れると、外の行が全部当たる**（`jimbleCheck` の J707）
 - **`列.exists(...)` は使わない**（`EXISTS` に左辺は無い。`SqlBuildException`）。`new WhereQuery((IDsl) null).exists(...)` の回避も `Dsl.exists` に直す
 - `and` / `or` / `Dsl.anyOf` の中でも、`UPDATE` / `DELETE` の `where` でも使える
 - `selectCached` は、副問い合わせ（`in` / `exists`）の中の表の更新でも消える（3.3.0。3.2.0 までは古い結果が残った）

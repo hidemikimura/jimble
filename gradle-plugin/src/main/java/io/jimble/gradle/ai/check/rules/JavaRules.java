@@ -22,7 +22,17 @@ public final class JavaRules {
 		new WholeRowRule(),
 		new EmptyCatchRule(),
 		new BatchTablesRule(),
-		new MqTablesRule());
+		new MqTablesRule(),
+		new AfterWriteRule(),
+		new ExitCodeRule(),
+		new RateLimitStoreRule(),
+		new UncommittedTxRule(),
+		new UnclosedTxRule(),
+		new ExternalCallRule(),
+		new SelectInLoopRule(),
+		new DiscardedResultRule(),
+		new UnlinkedExistsRule(),
+		new FlatReadRule());
 
 	private JavaRules () {
 	}

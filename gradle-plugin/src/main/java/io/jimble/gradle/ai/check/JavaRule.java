@@ -4,6 +4,7 @@ import com.sun.source.util.TreePath;
 import io.jimble.gradle.ai.JimbleChecker.Level;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Java を構文木と型で見る規則（要件 D-309）。<b>1つの規則を1つのクラスにする</b>
@@ -15,6 +16,9 @@ import java.util.List;
  * </p>
  */
 public abstract class JavaRule {
+
+	/* src/test/・src/integrationTest/ など */
+	private static final Pattern TEST_SOURCE = Pattern.compile("(?i)src/\\w*test\\w*/");
 
 	private final String id;
 
@@ -54,6 +58,18 @@ public abstract class JavaRule {
 	 * @param report	報告の口
 	 */
 	public void checkProject (List<JavaFile> files, List<SourceText> conf, Report report) {
+	}
+
+	/**
+	 * テストのソースか（件数の少なさ・わざと巻き戻す後始末など、本番なら困る書き方が正しいことがある）
+	 *
+	 * @param file	ファイル
+	 * @return	そうなら true
+	 */
+	protected static boolean isTest (JavaFile file) {
+
+		return TEST_SOURCE.matcher(file.source().name()).lookingAt();
+
 	}
 
 	/**

@@ -20,7 +20,7 @@ description: jimble の Web をロードバランサやプロキシの後ろに�
 
 - **流量制限は宣言ごとに数える**（2.5.2。それまではログインの `perIp(5, 1m)` と `/api` の `perIp(60, 1m)` が同じ枠を分け合い、ログインの制限が効いていなかった）
 - **超えたときに返すものを自分で決めるなら `RateLimits.tryConsume(context, 宣言)`**（3.3.0。自前の画面・一部だけ省く・204）。ヘッダも 429 も付けず `RateLimitResult` を返す。
-  `allowed()` で分け、`Retry-After` は `retryAfterSeconds()`。オフ・除外・鍵が空・置き場が落ちたときは許可（`counted()` が false）。**`store().consume(...)` を直に呼ばない**（この扱いと枠の分け方が抜ける）
+  `allowed()` で分け、`Retry-After` は `retryAfterSeconds()`。オフ・除外・鍵が空・置き場が落ちたときは許可（`counted()` が false）。**`store().consume(...)` を直に呼ぶのは、置き場が落ちたら断りたい所だけ**（`jimbleCheck` の J404）
 - **同じ宣言をルートに載せたまま `tryConsume` を呼ぶと2回数える。**単位・回数・時間が同じ宣言とは枠を分け合うので、鍵の頭に用途を付ける（`"search:" + IP`）
 - MQ・バッチは `RateLimits.tryConsume("mail:" + id, 10, Duration.ofHours(1))`。Web と別のプロセスなら置き場は `redis` か `db`。`db` は別の接続で数えるので、トランザクションの前に呼ぶ。
   `jimble-web` の依存が要る。ID が無いなら `"mail:null"` にせず、鍵に null を渡す（数えない）

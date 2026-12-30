@@ -334,6 +334,7 @@ class ApprovalDataIntegrationTest {
 
 				DB db = ApprovalDataExample.db();
 
+				// jimble-check:ignore J703 閉じ忘れたときの動きを試す
 				Tx tx = db.begin();     // try-with-resources を使わない
 
 				db.execute("insert into rate (code, value, updated_at) values ('LEAK', 1, now())");

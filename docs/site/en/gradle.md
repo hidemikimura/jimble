@@ -347,6 +347,7 @@ how to fix it is left out). Any `ERROR` fails the task; `WARN` alone does not.
 | --- | --- | --- |
 | J101 | ERROR | `context.request().getString(...)` and friends (`Request` is not a `Data`; go through `bodyAll()`). Also found when the `Request` is held in a variable |
 | J102 | WARN | A `path(...)` block with `before` / `after` but no route at all (a filter only attaches to routes in its own block, so it guards nothing; the `path("/mcp", () -> before(...))` shape) |
+| J103 | WARN | Adding a cookie (`cookies().put` …) or a header (`setResponseHeader` …) inside `after(...)` (it runs after the response has been sent, so nothing arrives and the exception is only logged). Not reported when `isSent()` is checked |
 | J201 | WARN | `${ENV}` without `?` in configuration (fails at startup wherever the variable is not set) |
 | J202 | ERROR | The same key written again after its `${?ENV}` line (the environment variable never wins) |
 | J203 | WARN | `cookie.secure = false` in `application.conf` or a production file (production inherits it and cookies go over http; write it only in `application.local.conf`) |
@@ -356,13 +357,28 @@ how to fix it is left out). Any `ERROR` fails the task; `WARN` alone does not.
 | J302 | ERROR | `BatchRegistry.sync` is used but `BatchTables.install` is called nowhere |
 | J303 | ERROR | `BatchRegistry.sync` before `BatchRegistry.add` (every batch becomes `nothing`). Judged by call order, like J301 |
 | J304 | WARN | codegen is in use but MQ tables (`mq_scheduler` …) are missing from `codegen.exclude_tables` |
+| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)` (`isExecuted()` means "it ran", so a failed batch exits with 0). Also found through a variable, and as `if (result.isExecuted()) { System.exit(0); }`. Not reported when the same method looks at `completed` / `error` / `canceled` |
 | J401 | ERROR | An outer `before(Auth::guard)` with `Remember.restore` inside an `Auth.REALM` block (401 every time despite remember-me) |
 | J402 | WARN | `Remember.forgetAll(...)` with no `Auth.revoke` / `revokeOthers` in the same flow of calls (sessions on other devices stay logged in) |
 | J403 | WARN | `Lockout.waitSeconds` read first and `Lockout.fail` counted after, without `Lockout.attempt` in the same flow of calls (concurrent requests slip through) |
+| J404 | WARN | Counting on the store directly with `RateLimits.store().consume(...)` (use `RateLimits.tryConsume(...)`). **`tryConsume` lets the request through when the store is down**, so where you must refuse in that case the direct call is right: add an `ignore` |
 | J501 | WARN | The skills are not from the jimble version you use (run `jimbleSkills`) |
 | J601 | WARN | An `error(...)` lambda returns `getMessage()` without checking for a 5xx status (DB errors and internal paths reach the client). Only writing it to a log is fine |
 | J602 | WARN | A request value (`request().body…()`, or a variable holding or copying one) passed to the SQL builders' `apply` / `setRow` / `valueRow` without listing the allowed columns |
 | J701 | WARN | An empty `catch` that discards a SQL failure inside a transaction, or a `TransactionException` (reports success when nothing was committed). A `catch` that cannot receive a SQL failure, such as `IOException`, is not reported |
+| J702 | ERROR | `try (Tx tx = db.begin())` that writes but never calls `commit` / `checkpoint` / `rollback` (silently rolled back). Read-only blocks, writes to another DB, and blocks that hand `tx` to something else, are not reported |
+| J703 | WARN | `db.begin()` not held by try-with-resources (an early `return` or an exception leaves it open). Not reported when it is closed in `finally`, rolled back in `catch`, returned, passed on, or kept in a field |
+| J704 | WARN | Talking to the outside inside a transaction (the JDK's `HttpClient` and `URL`, OkHttp, Apache HttpClient, Jakarta Mail, `Mailer`). It cannot be rolled back, and locks are held while the other side is slow. Calls after the commit, and MQ `put()`, are not reported |
+| J705 | WARN | One SELECT per loop item (N+1). Reported **only when the loop variable flows into the SELECT's arguments** (exceptions below) |
+| J706 | WARN | Discarding a result that is pointless to discard: an `SQL.update(...)` that is never executed, `RateLimits.tryConsume`, `Lockout.attempt`, the validation `errors` |
+| J707 | WARN | A `Dsl.exists` / `Dsl.notExists` subquery with no link to the outer table (one matching row makes every outer row match). Conditions passed in variables, and aliased tables, are not reported |
+| J708 | WARN | Reading a row fetched with the builder by column name, as in `row.getString("title")` (results are nested by table name, so it is silently `null`). Reported only when a table in the query has that column |
+
+**What J705 does not report**: chunks read with `in(...)`, loops that advance with `offset` or paging, going through several databases,
+locking rows one by one with `forUpdate`, `selectCached`, work handed to another thread, `while`, updates in a loop,
+SQL text built from the loop variable (such as a table name), and loops that always exit after the SELECT.
+
+**J702, J704 and J705 skip test sources** (tests often roll back on purpose, or loop over a fixed handful of items).
 
 It also lists **1.x code that 2.0 removed, or whose type or meaning 2.0 changed** (all WARN; the rewrites are in [Moving to 2.0](./migrate-2)).
 
@@ -408,7 +424,9 @@ The check runs in a separate process on your app's toolchain JDK, so it reads Ja
 
 (What could not be verified: 1 item. 2 of 310 calls have an unknown type. The number drops once the code compiles or the generated code exists.)
 
-- Call order is followed **within one file** only (not into methods of other classes)
+- Call order is followed **within one file** only. **J704 and J705 alone also follow other classes in the same module, up to two classes away**,
+  and report on the caller's line with the route, such as `Notice.order → Gateway.post → HttpClient.send`
+  (not through interfaces, into neighbouring modules, or into constructors)
 - J8xx and J9xx target 1.x code that does not compile, so they match the text and do not rely on types
 
 #### Machine-readable output (JSON)

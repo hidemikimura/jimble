@@ -48,7 +48,7 @@ Flash は**次の1回のリクエストだけ**残る。読んだ時点で消え
 ## Cookie
 
 属性を決めた `Cookie` は `cookies().putSigned(cookie)` / `putUnsigned(cookie)` で書く（`put(Cookie)` は無い）。
-**`after` で Cookie を足せない**（応答を送ったあとに走る）。`before` かハンドラの中で足す。
+Cookie は `before` かハンドラの中で足す（`after` では届かない）。
 
 **署名つき Cookie の署名は Cookie の名前に結びついている**（2.2.3）。自分で署名するなら `Cookies.sign(名前, 値)`。
 **`Cookies.sign(値)`（非推奨）の署名と 2.2.2 以前の署名は、2.5.2 から既定で読まれない**（`cookie.accept_legacy_signature = false`。D-291）。

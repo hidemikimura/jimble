@@ -50,17 +50,59 @@ public final class Jimble {
 	/** SQL ビルダーの親 */
 	public static final String SQL_BUILDER = "io.jimble.db.sql.AbstractBuilder";
 
+	/** SQL ビルダーの入口 */
+	public static final String SQL = "io.jimble.db.sql.SQL";
+
+	/** 式の部品 */
+	public static final String DSL = "io.jimble.db.sql.query.dsl.Dsl";
+
+	/** 列 */
+	public static final String COLUMN = "io.jimble.db.sql.definition.column.Column";
+
+	/** 条件 */
+	public static final String WHERE = "io.jimble.db.sql.query.where.IWhere";
+
 	/** バッチの登録 */
 	public static final String BATCH_REGISTRY = "io.jimble.batch.BatchRegistry";
 
 	/** バッチのテーブル */
 	public static final String BATCH_TABLES = "io.jimble.batch.BatchTables";
 
+	/** バッチの結果 */
+	public static final String BATCH_RESULT = "io.jimble.batch.BatchResult";
+
 	/** 常駐スケジューラ */
 	public static final String DB_SCHEDULER = "io.jimble.batch.scheduler.DbScheduler";
 
 	/** ログ */
 	public static final String LOG = "io.jimble.util.log.Log";
+
+	/** 行・入力 */
+	public static final String DATA = "io.jimble.util.data.Data";
+
+	/** メール */
+	public static final String MAILER = "io.jimble.util.mail.Mailer";
+
+	/** メールの送り口 */
+	public static final String MAIL_TRANSPORT = "io.jimble.util.mail.MailTransport";
+
+	/** MQ に積むもの */
+	public static final String MQ_EXECUTOR = "io.jimble.mq.MqExecutor";
+
+	/** Cookie */
+	public static final String COOKIES = "io.jimble.web.cookie.Cookies";
+
+	/** 応答 */
+	public static final String RESPONSE = "io.jimble.web.response.Response";
+
+	/** 流量制限 */
+	public static final String RATE_LIMITS = "io.jimble.web.ratelimit.RateLimits";
+
+	/** 流量制限の置き場 */
+	public static final String RATE_LIMIT_STORE = "io.jimble.web.ratelimit.RateLimitStore";
+
+	/** 検査の規則 */
+	public static final String VALIDATION_RULES = "io.jimble.web.validation.ValidationRules";
 
 	/** ルートを登録するメソッド（入れ子の path も、中にルートがあるものとして数える） */
 	public static final Set<String> ROUTES = Set.of(

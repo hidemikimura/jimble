@@ -144,7 +144,7 @@ router {
 | 登録 | いつ走るか |
 | --- | --- |
 | `before(handler)` | ハンドラの前 |
-| `after(handler)` | ハンドラの後（レスポンスを送る前） |
+| `after(handler)` | レスポンスを送った後（Cookie やヘッダは、もう足せません） |
 | `error(handler)` | 例外が出たとき・どのルートにも当たらなかったとき |
 
 `before` の中で例外を投げると、そこで止まって `error` に行きます。

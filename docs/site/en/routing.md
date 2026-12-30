@@ -145,7 +145,7 @@ Everything registered inside `path()` gets the same `before`.
 | Registration | When it runs |
 | --- | --- |
 | `before(handler)` | Before the handler |
-| `after(handler)` | After the handler (before the response is sent) |
+| `after(handler)` | After the response is sent (too late to add cookies or headers) |
 | `error(handler)` | When an exception is thrown, or when no route matched |
 
 Throw from inside a `before` and execution stops there and goes to `error`.
