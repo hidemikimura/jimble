@@ -348,7 +348,7 @@ jimbleRun {
 | J302 | ERROR | `BatchRegistry.sync` はあるのに `BatchTables.install` がどこにも無い |
 | J303 | ERROR | `BatchRegistry.sync` が `BatchRegistry.add` より前（全部のバッチが `nothing` になる）。J301 と同じく、呼ばれる順で見る |
 | J304 | WARN | codegen を使っているのに、MQ の表（`mq_scheduler` など）を `codegen.exclude_tables` に書いていない |
-| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)`（`isExecuted()` は「走ったか」。失敗しても 0 で終わる）。変数越し・`if (result.isExecuted()) { System.exit(0); }` も見る。同じメソッドで `completed` / `error` / `canceled` のどれかを見ていれば出さない |
+| J305 | ERROR | `System.exit(result.isExecuted() ? 0 : 1)`（`isExecuted()` は「走ったか」。失敗しても 0 で終わる）。変数越し・`if (result.isExecuted()) { System.exit(0); }` も見る。同じメソッドで `completed` / `error` / `canceled` のどれかを見ているか、`exitCode(...)` / `isSuccess()` で終わり方を決めていれば出さない。直し方は `System.exit(result.exitCode(ExitCodePolicy.completed_only))` |
 | J401 | ERROR | 外側の `before(Auth::guard)` と、`Auth.REALM` のブロックの中の `Remember.restore`（覚えていても毎回 401） |
 | J402 | WARN | `Remember.forgetAll(...)` があって、同じ流れの中で `Auth.revoke` / `revokeOthers` を呼んでいない（ほかの端末のセッションが残る） |
 | J403 | WARN | `Lockout.waitSeconds` で読んでから `Lockout.fail` で数え、同じ流れの中で `Lockout.attempt` を使っていない（同時に送られると素通りする） |

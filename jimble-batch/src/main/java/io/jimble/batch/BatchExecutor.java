@@ -27,7 +27,7 @@ import java.util.Date;
  *         BatchRegistry.sync(DBUtil.getMainDB());
  *
  *         // 3. 実行
- *         System.exit(BatchExecutor.start(args).isExecuted() ? 0 : 1);
+ *         System.exit(BatchExecutor.start(args).exitCode(ExitCodePolicy.completed_only));
  *     }
  * }
  * </pre>

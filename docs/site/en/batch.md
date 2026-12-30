@@ -295,7 +295,7 @@ public class BlogBatch {
 		BatchResult result = BatchExecutor.start(args);       // 4. run
 
 		DBUtil.stop();
-		System.exit(result == BatchResult.completed ? 0 : 1);
+		System.exit(result.exitCode(ExitCodePolicy.completed_only));
 
 	}
 
@@ -308,7 +308,30 @@ java -Djimble.env=prod -cp app.jar blog.BlogBatch class=blog.batch.PostCleanupBa
 
 Anything you pass as `key=value` lands in `args.cliArgs`.
 The environment comes from `-Djimble.env` (passing `env=` does not change it, and a value that differs from the running environment stops the batch).
-Exit with 0 only on `completed`. `isExecuted()` means "it ran", and is `true` for `error` and `canceled` too.
+
+### Exit codes
+
+**Pass a policy** to `result.exitCode(...)` to get the exit code (since 3.6.0). It is 0 or 1.
+
+| Result | `isExecuted()` | `isSuccess()` | `completed_only` | `allow_skipped` |
+| --- | --- | --- | --- | --- |
+| `completed` | true | **true** | 0 | 0 |
+| `error` | true | false | 1 | 1 |
+| `canceled` | true | false | 1 | 1 |
+| `skipped_disabled` (disabled in the master) | false | false | 1 | **0** |
+| `skipped_concurrent` (concurrency limit) | false | false | 1 | **0** |
+| `skipped_all_stopped` (all batches stopped) | false | false | 1 | **0** |
+| `skipped_not_registered` | false | false | 1 | 1 |
+| `skipped_no_master` (no row in the master) | false | false | 1 | 1 |
+| `invalid_args` (missing arguments) | false | false | 1 | 1 |
+
+- When in doubt, use `ExitCodePolicy.completed_only`: cron and monitoring also notice a batch that did not run
+- Use `allow_skipped` if a skip you caused on purpose should not raise an alert.
+  A missing registration, a typo in `class=` and bad arguments never fix themselves, so they are not 0
+- **Do not decide with `isExecuted()`.** It means "it ran", and is `true` for `error` and `canceled` too (J305 in `jimbleCheck`)
+- For a different code per result, decide it yourself with `switch (result)`
+
+`result == BatchResult.completed ? 0 : 1` from 3.5 and earlier keeps working; it equals `completed_only`.
 
 To run on cron, stand up a separate resident process with `DbScheduler` as its entry point.
 

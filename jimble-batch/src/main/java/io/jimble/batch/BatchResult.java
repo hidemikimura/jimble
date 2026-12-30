@@ -9,6 +9,11 @@ package io.jimble.batch;
  * どれでも<b>「起動したのに何も起きない」だけが残る。</b>
  * 呼んだ側が理由を知れるようにする（要件 F-X-05）。
  * </p>
+ *
+ * <p>
+ * <b>「走ったか」と「成功したか」は別のこと。</b>{@link #isExecuted()} は失敗した {@code error} でも true になる。
+ * 成功は {@link #isSuccess()}、プロセスの終了コードは {@link #exitCode(ExitCodePolicy)} で決める（D-326）。
+ * </p>
  */
 public enum BatchResult {
 
@@ -56,8 +61,9 @@ public enum BatchResult {
 	}
 
 	/**
-	 * バッチ本体が走ったか
+	 * バッチ本体が走ったか（<b>成功したか、ではない</b>。{@code error} と {@code canceled} も true）
 	 *
+	 * @see #isSuccess()
 	 * @return	走った場合 = true
 	 */
 	public boolean isExecuted () {
@@ -67,13 +73,44 @@ public enum BatchResult {
 	}
 
 	/**
-	 * 走らなかったか
+	 * 走らなかったか（引数が足りない {@code invalid_args} も true）
 	 *
 	 * @return	走らなかった場合 = true
 	 */
 	public boolean isSkipped () {
 
 		return !executed;
+
+	}
+
+	/**
+	 * 最後まで走って成功したか
+	 *
+	 * <p>true は {@link #completed} だけ。失敗・中断・スキップ・引数の誤りは、どれも false。</p>
+	 *
+	 * @return	成功した場合 = true
+	 * @since 3.6.0
+	 */
+	public boolean isSuccess () {
+
+		return this == completed;
+
+	}
+
+	/**
+	 * プロセスの終了コード
+	 *
+	 * <pre>
+	 * System.exit(result.exitCode(ExitCodePolicy.completed_only));
+	 * </pre>
+	 *
+	 * @param policy	スキップをどう扱うか
+	 * @return	0（問題なし）か 1
+	 * @since 3.6.0
+	 */
+	public int exitCode (ExitCodePolicy policy) {
+
+		return policy.accepts(this) ? 0 : 1;
 
 	}
 
