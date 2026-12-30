@@ -13,7 +13,7 @@ import io.jimble.util.conf.Conf;
  * <pre>
  * mq {
  *   thread_count {
- *     short_time  = 2      # 種別ごとのスレッド数（要件 F-M-08）
+ *     short_time  = 2      # 種別ごとのスレッド数（要件 F-M-08）。種別と既定は {@link MqExecuteType}
  *     long_time   = 8
  *   }
  *   poll_min           = 10ms   # キューが空のときの待ちの最初（ワーカーの手が空いたら待たずに取りにいく）

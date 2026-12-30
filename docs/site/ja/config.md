@@ -495,13 +495,18 @@ mq {
 	stale             = 10m    # これだけ running のままなら落ちたとみなす（waiting に戻し、リトライの1回と数える）。一番長い処理より長くする
 	recover_interval  = 1m     # running のまま残った行を戻す間隔。0s なら起動のときだけ（2.7.8 から）
 
-	# 実行種別ごとのワーカーの数（並んで処理する数）。書かなければ種別ごとの既定。
+	# 実行種別ごとのワーカーの数（並んで処理する数）。書かなければ種別ごとの既定（下の値）。種別は Executor の executeType() で選ぶ。
 	# DB から取るのはキューごとに1本の取り出し役なので、増やしても待っているときの接続は増えない。
 	# 取り出し役は手の空いたワーカーの数だけまとめて取るので、増やせば秒あたりの件数も伸びる。
 	# プール（db.*.maximum_pool_size）は、ワーカーの数＋取り出し役の1本より多くしておく
 	thread_count {
-		short_time = 2
-		long_time  = 8
+		short_minus_time = 1   # ごく短い（〜数百ミリ秒）
+		short_time       = 2   # 短い（〜1秒）
+		short_plus_time  = 3   # やや短い（〜数秒）
+		middle_time      = 4   # ふつう（〜十数秒）
+		middle_plus_time = 5   # やや長い（〜1分）
+		long_time        = 8   # 長い（〜数分）
+		long_plus_time   = 9   # とても長い（それ以上）
 	}
 
 	hint           = off   # 仕事のある印。off | memory | redis（2.7.8 から。データソースを並べたら redis を勧める）
