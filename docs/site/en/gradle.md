@@ -444,6 +444,7 @@ jimbleCheck {
 		column = "tenant_id"
 		excludeTables("plan", "prefecture")   // table names, or generated classes with their package
 		excludePackages("demo.admin")         // includes the packages below it
+		undecidedLevel = "ERROR"              // also fail on what cannot be verified (from 3.5.0; the default is "WARN")
 	}
 	// works for soft deletion too
 	requiredColumn("alive") {
@@ -487,7 +488,7 @@ Tables inside subqueries and `EXISTS` are checked one by one in the same way.
 A builder held in a variable is judged **at each place it runs, using the conditions added up to that point** (running it before adding the condition is reported).
 Any comparison with a value counts. For `deleted_at`, both `is_null()` and `is_not_null()` (a trash screen) pass; `tenant_id.not(x)` passes too.
 
-**What cannot be verified** is listed separately from violations and does not fail the task by itself.
+**What cannot be verified** is listed separately from violations. Unless you set `undecidedLevel`, it does not fail the task by itself.
 
 ```
 [app:tenant 確かめられない] 1 件（条件を同じ文に直接書くと確かめられる。目で確かめたものは // jimble-check:ignore app:tenant で消せる）
@@ -500,6 +501,18 @@ Any comparison with a value counts. For `deleted_at`, both `is_null()` and `is_n
 - The **value** you compare with can be a variable, a method's return value or a calculation. If the column is known, it counts as a condition on that column (from 3.5.0; 3.4.0 could not verify a value whose expression mentions a column, such as `eq(row.getLong(Post.id))`)
 - Conditions returned by a method (other than one that is only `return condition;`), added to a list, received as a parameter, passed as `where(Data)` or `apply(Data)`, added only inside a branch, methods that a subclass overrides, comparisons with another column other than `eq`, comparisons with an expression that contains a column (`eq(Dsl.lower(Post.title))`), comparisons with a subquery linked to a column of the outer statement, and methods that return a half-built builder cannot be verified
 - **Write the required condition directly in the statement and it passes, even with other conditions that are not visible.** That is the surest form
+
+A statement whose builder is handed to another method, for example, cannot be called a violation even when the condition was forgotten.
+**Set `undecidedLevel = "ERROR"` for a column you cannot afford to miss** (from 3.5.0). One such statement fails the task, and every one of them is listed.
+
+```
+[app:tenant 確かめられない ERROR] src/main/java/demo/PostRepository.java:24  Post に tenant_id の条件があるか分からない（ビルダーをほかで組み立てているか、ほかへ渡している）
+    直し方: 同じ文の where に、Post.tenant_id の比較を直接書く。目で確かめたものは、その行か前の行に // jimble-check:ignore app:tenant と書く
+```
+
+(Cannot be verified: the builder is built elsewhere or handed over. Fix: write the comparison on `Post.tenant_id` directly in the `where` of the same statement, or suppress the line once you have checked it.)
+
+Statements with an `ignore` mark are not counted. `"WARN"` (the default) only lists them. This is separate from `level`, which sets the severity of violations.
 
 **What it does not look at**
 
@@ -532,4 +545,5 @@ The same content is written to `build/reports/jimble/jimbleCheck.json` on every 
 
 `file` is relative to the project. Entries not tied to a file or a line have `""` and `0`.
 `rule` in `unverified` is set (such as `app:tenant`) only for your app's own rules. `declarationErrors` lists mistakes in the declarations.
+Entries that fail the task through `undecidedLevel = "ERROR"` also have `"level": "ERROR"` and `"fix"`. They are not violations, so they are in neither `findings` nor `summary.error`.
 `format` goes up when a field is removed or changes meaning (not when one is added).

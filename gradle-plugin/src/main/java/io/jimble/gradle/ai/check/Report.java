@@ -53,8 +53,24 @@ public final class Report {
 	 */
 	public void unverified (String rule, SourceText source, int line, String reason) {
 
+		unverified(rule, Level.WARN, source, line, reason, "");
+
+	}
+
+	/**
+	 * 確かめられなかったことを、重さと直し方をつけて足す（抑止の印があれば足さない）
+	 *
+	 * @param rule		規則
+	 * @param level		重さ
+	 * @param source	ファイル
+	 * @param line		行（1 始まり）
+	 * @param reason	理由
+	 * @param fix		直し方
+	 */
+	public void unverified (String rule, Level level, SourceText source, int line, String reason, String fix) {
+
 		if (!ignored(source.lines(), line, rule)) {
-			unverified.add(new Unverified(rule, source.name(), line, 0, reason));
+			unverified.add(new Unverified(rule, level, source.name(), line, 0, reason, fix));
 		}
 
 	}

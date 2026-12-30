@@ -140,12 +140,88 @@ class JimbleCheckTaskTest {
 			{ "requiredColumn(\"a b\") { column = \"x\" }", "規則の名前" }
 			, { "requiredColumn(\"a\") { }", "app:a: column を書いてください" }
 			, { "requiredColumn(\"a\") { column = \"x\"; level = \"INFO\" }", "app:a: level は" }
+			, { "requiredColumn(\"a\") { column = \"x\"; undecidedLevel = \"FAIL\" }", "app:a: undecidedLevel は \"ERROR\" か \"WARN\" です: FAIL" }
 			, { "forbiddenCall(\"a\") { method = \"app.B\"; message = \"x\" }", "app:a: method は" }
 			, { "requiredColumn(\"a\") { column = \"x\" }; forbiddenCall(\"a\") { }", "同じ名前の規則が2つあります: a" } }) {
 			declared("jimbleCheck { " + wrong[0] + " }\n");
 			String output = runner().buildAndFail().getOutput();
 			assertTrue(output.contains(wrong[1]), wrong[0] + "\n" + output);
 		}
+
+	}
+
+	/** 本物の jimble と同じ名前の、形だけのクラスと表で、requiredColumn を流す */
+	private void tenantApp (String option, String statements) throws IOException {
+
+		write("settings.gradle.kts", "include(\"web\")\n");
+		write("web/build.gradle.kts", "plugins { java; id(\"io.jimble.run\") }\njimbleCheck { requiredColumn(\"tenant\") { column = \"tenant_id\"; " + option + " } }\n");
+		write("web/src/main/java/io/jimble/db/sql/query/where/IWhere.java", "package io.jimble.db.sql.query.where;\npublic interface IWhere { }\n");
+		write("web/src/main/java/io/jimble/db/sql/definition/table/Table.java", "package io.jimble.db.sql.definition.table;\npublic class Table { }\n");
+		write("web/src/main/java/io/jimble/db/sql/definition/column/Column.java", """
+			package io.jimble.db.sql.definition.column;
+			public class Column { public io.jimble.db.sql.query.where.IWhere eq (Object value) { return null; } }
+			""");
+		write("web/src/main/java/io/jimble/db/sql/SelectBuilder.java", """
+			package io.jimble.db.sql;
+			public class SelectBuilder {
+				public SelectBuilder from (Object table) { return this; }
+				public SelectBuilder where (io.jimble.db.sql.query.where.IWhere where) { return this; }
+			}
+			""");
+		write("web/src/main/java/io/jimble/db/sql/SQL.java", "package io.jimble.db.sql;\npublic class SQL { public static SelectBuilder select () { return null; } }\n");
+		write("web/src/main/java/db/demo/table/post/Post.java", """
+			package db.demo.table.post;
+			import io.jimble.db.sql.definition.column.Column;
+			public class Post extends io.jimble.db.sql.definition.table.Table {
+				public static final Column id = new Column(), tenant_id = new Column();
+				public static Post instance () { return null; }
+			}
+			""");
+		write("web/src/main/java/app/A.java", """
+			package app;
+			import db.demo.table.post.Post; import io.jimble.db.sql.SQL; import io.jimble.db.sql.query.where.IWhere;
+			class A { void a (IWhere given) {
+			%s} static void run (Object sql) { } }
+			""".formatted(statements));
+
+	}
+
+	private static final String UNSEEN = "run(SQL.select().from(Post.instance()).where(given));";
+
+	@Test
+	@DisplayName("D-314 undecidedLevel を書かなければ、確かめられないものは今までどおり出すだけで落とさない")
+	void undecidedByDefault () throws IOException {
+
+		tenantApp("", UNSEEN + "\n");
+		String output = runner().build().getOutput();
+
+		assertTrue(output.contains("""
+			[app:tenant 確かめられない] 1 件（条件を同じ文に直接書くと確かめられる。目で確かめたものは // jimble-check:ignore app:tenant で消せる）
+			    src/main/java/app/A.java:4  Post に tenant_id の条件があるか分からない（条件を変数やメソッドで組み立てていて、中が見えない）
+			"""), output);
+		assertTrue(output.contains("既知の落とし穴）。ただし、上のとおり確かめられなかった所がある"), output);
+		assertTrue(!output.contains("確かめられない ERROR"), output);
+
+	}
+
+	@Test
+	@DisplayName("D-314 undecidedLevel が ERROR なら、確かめられない文を1件ずつ直し方つきで全部出して落とす。抑止すれば通る")
+	void undecidedFails () throws IOException {
+
+		int many = 60;
+		tenantApp("undecidedLevel = \"ERROR\"", (UNSEEN + "\n").repeat(many));
+		String output = runner().buildAndFail().getOutput();
+
+		assertTrue(output.contains("[app:tenant 確かめられない ERROR] src/main/java/app/A.java:4  Post に tenant_id の条件があるか分からない"), output);
+		assertTrue(output.contains("[app:tenant 確かめられない ERROR] src/main/java/app/A.java:63"), "途中で省かない\n" + output);
+		assertTrue(output.contains("    直し方: "), output);
+		assertTrue(output.contains("jimbleCheck: 確かめられないものが 60 件あります"), output);
+
+		String json = Files.readString(root.resolve("web/build/reports/jimble/jimbleCheck.json"), StandardCharsets.UTF_8);
+		assertTrue(json.contains("\"findings\": []") && json.contains("\"level\": \"ERROR\""), json);
+
+		tenantApp("undecidedLevel = \"ERROR\"", UNSEEN + " // jimble-check:ignore app:tenant 確かめた\n");
+		assertTrue(runner().build().getOutput().contains("見つかりませんでした"));
 
 	}
 

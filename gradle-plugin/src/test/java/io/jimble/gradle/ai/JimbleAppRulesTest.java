@@ -579,6 +579,52 @@ class JimbleAppRulesTest {
 
 	}
 
+	@Test
+	@DisplayName("D-314 undecidedLevel が ERROR なら、確かめられないものを重さと直し方つきで数える。抑止したものは数えない")
+	void undecidedLevel () throws IOException {
+
+		RequiredColumn strict = new RequiredColumn("tenant", "tenant_id", List.of("plan"), List.of(), JimbleChecker.Level.ERROR, JimbleChecker.Level.ERROR);
+		String body = """
+			db.selectList(SQL.select().from(Post.instance()).where(given));
+			db.selectList(SQL.select().from(Post.instance()).where(given)); // jimble-check:ignore app:tenant
+
+			db.selectList(SQL.select().from(some));
+			SelectBuilder c = SQL.select().from(Post.instance());
+			if (x) { c.where(Post.tenant_id.eq(t)); }
+			db.selectList(c);
+			passed.clearWhere();
+			db.selectList(SQL.select().from(Post.instance()));
+			""";
+
+		assertEquals(List.of("!9", "?1", "?4", "?5", "?8"), check(rules(strict), body));
+		CheckResult result = run(rules(strict));
+		assertEquals(4, result.undecidedErrors().size());
+		assertEquals(1, result.count(JimbleChecker.Level.ERROR), "違反の数には混ぜない");
+		assertTrue(result.undecidedErrors().stream().noneMatch(it -> it.fix().isEmpty()), result.undecidedErrors().toString());
+		assertTrue(result.undecidedErrors().get(0).format().contains("[app:tenant 確かめられない ERROR] src/main/java/app/A.java:"), result.undecidedErrors().get(0).format());
+
+		assertEquals(List.of("!9", "?1", "?4", "?5", "?8"), tenant(body), "書かなくても、見つけるものは同じ");
+		assertEquals(List.of(), run(rules(TENANT)).undecidedErrors());
+
+	}
+
+	@Test
+	@DisplayName("D-314 JSON では、確かめられないものを違反と別の一覧に置く。undecidedLevel を書かなければ、項目も変わらない")
+	void undecidedJson () throws IOException {
+
+		RequiredColumn strict = new RequiredColumn("tenant", "tenant_id", List.of("plan"), List.of(), JimbleChecker.Level.ERROR, JimbleChecker.Level.ERROR);
+		String body = "db.selectList(SQL.select().from(Post.instance()).where(given));\n";
+
+		check(rules(strict), body);
+		String json = run(rules(strict)).toJson(":app", "3.5.0");
+		assertTrue(json.contains("\"findings\": []") && json.contains("\"error\": 0"), json);
+		assertTrue(json.contains("\"calls\": 0, \"reason\": \"Post に tenant_id の条件があるか分からない（条件を変数やメソッドで組み立てていて、中が見えない）\", \"level\": \"ERROR\", \"fix\": \""), json);
+
+		String plain = run(rules(TENANT)).toJson(":app", "3.5.0");
+		assertTrue(plain.contains("（条件を変数やメソッドで組み立てていて、中が見えない）\" }"), plain);
+
+	}
+
 	// endregion
 
 	// region 禁止する呼び出し
