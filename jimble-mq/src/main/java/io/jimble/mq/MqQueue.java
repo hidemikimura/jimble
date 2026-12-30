@@ -246,13 +246,16 @@ public final class MqQueue {
 	 * ワーカーを回す（終わるまで待つ）
 	 *
 	 * @param cancelOrderNotify	中断通知
+	 * @throws io.jimble.util.thread.TaskFailedException	ワーカーか取り出し役が、想定外の例外で終わっていた（3.6.0。それまでは正常に戻っていた）
 	 */
 	public void start (CancelOrderNotify cancelOrderNotify) {
 
 		VirtualThreadManager manager = startNoWait(cancelOrderNotify);
 
 		if (manager != null) {
+			// 割り込まれても処理中のものは取り消さずに待ち、終わってから成否を確かめる
 			manager.waitThread();
+			manager.joinOrThrow(Duration.ZERO);
 		}
 
 	}
@@ -385,8 +388,14 @@ public final class MqQueue {
 	/**
 	 * 複数のキューをまとめて回す
 	 *
+	 * <p>
+	 * 1つが回らなくても、ほかは中断されるまで回し続ける。回らなかったものはその場でログに出し、
+	 * 全部終わってから例外にする（3.6.0。それまでは正常に戻っていた）。
+	 * </p>
+	 *
 	 * @param cancelOrderNotify	中断通知
 	 * @param queues			キュー
+	 * @throws io.jimble.util.thread.TaskFailedException	回らなかったキューがあった
 	 */
 	public static void startAll (CancelOrderNotify cancelOrderNotify, MqQueue...queues) {
 
@@ -397,10 +406,18 @@ public final class MqQueue {
 		VirtualThreadManager manager = new VirtualThreadManager();
 
 		for (MqQueue queue : queues) {
-			manager.execute(() -> queue.start(cancelOrderNotify));
+			manager.execute(() -> {
+				try {
+					queue.start(cancelOrderNotify);
+				} catch (RuntimeException | Error ex) {
+					Log.error(ex, "MQ を回せませんでした: %s".formatted(queue.queueName()));
+					throw ex;
+				}
+			});
 		}
 
 		manager.waitThread();
+		manager.joinOrThrow(Duration.ZERO);
 
 	}
 
@@ -844,11 +861,34 @@ public final class MqQueue {
 				handle(claimed.db(), claimed.row(), cancelOrderNotify);
 			} catch (Throwable ex) {
 				Log.error(ex, "MQ の処理で想定外の例外: %s / id=%d".formatted(queueName, claimed.row().getLong("id")));
-				fail(claimed.db(), claimed.row(), ex);
+				failOrLeave(claimed, ex);
 			}
 
 			worked = true;
 
+		}
+
+	}
+
+	/**
+	 * 失敗を行に書く。書けなくても、ワーカーは終わらせない（D-317）
+	 *
+	 * <p>
+	 * 処理が DB の都合で落ちたときは、失敗を書く UPDATE も落ちやすい。その例外が外へ抜けると
+	 * <b>ワーカーが1本ずつ黙って減り</b>、起動し直すまで戻らなかった。行は {@code running} のまま残るので、
+	 * {@code mq.stale} のあとに戻る。
+	 * </p>
+	 *
+	 * @param claimed	処理していたもの
+	 * @param cause		処理の失敗
+	 */
+	private void failOrLeave (Claimed claimed, Throwable cause) {
+
+		try {
+			fail(claimed.db(), claimed.row(), cause);
+		} catch (RuntimeException ex) {
+			Log.error(ex, "MQ の失敗を書けませんでした（mq.stale のあとに戻します）: %s / id=%d"
+				.formatted(queueName, claimed.row().getLong("id")));
 		}
 
 	}
@@ -1447,7 +1487,7 @@ public final class MqQueue {
 	 */
 	private static Data logInfo (Data row, Throwable ex) {
 
-		Data logInfo = row.getDataOptional("log_info");
+		Data logInfo = row.findData("log_info").orElseGet(Data::new);
 
 		if (ex == null) {
 			return logInfo.isEmpty() ? new Data().putData("last_error", "処理が error を返しました") : logInfo;

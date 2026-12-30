@@ -146,6 +146,7 @@ Every one of these **silently did something else in 1.x**. Find them with your t
 > `paging()` reads `?page=abc` leniently on the framework side and gives page 1.
 
 The Optional variants such as `getDataOptional` / `getStringListOptional` still "create an empty one and put it in if missing", as the name says (a value written with `data.getDataOptional("x").put(...)` stays). An existing value is not rewritten.
+Since 3.6.0 you can choose by name: `getOrCreateData` and friends create and store, `findData` and friends only read ([Utilities](./util)).
 
 ### Web
 

@@ -73,7 +73,38 @@ post("/save", () -> new SaveExecutor());
 | スケジューラが起動するバッチ | 仮想スレッド。`scheduler.execute_threads` 本（`0` で無制限） |
 | バッチのハートビート | 仮想スレッド1本（`jimble-batch-heartbeat`） |
 
-本数を絞りたいところでは `VirtualThreadManager` を使います。
+## 並べて走らせる
+
+1つの処理の中で、待ち時間の長いもの（別々の DB・外の API など）を並べるなら `VirtualThreadManager` を使います（`io.jimble.util.thread`）。
+CPU を使う計算なら `ThreadManager`（プラットフォームスレッドのプール）です。使い方は同じです。
+
+```java snippet=thread-join
+```
+
+**`joinOrThrow` が正常に戻ったら、投入した処理は全部成功しています**（3.6.0 から）。そうでなければ例外で、何が起きたかは型で分かれます。
+
+| 起きたこと | 例外 | 残りの処理 |
+| --- | --- | --- |
+| 例外を投げた処理があった | `TaskFailedException` | 最後まで走らせてから投げる |
+| 時間内に終わらなかった | `TaskTimeoutException`（`unfinishedCount()`） | 取り消す |
+| 待っている側が割り込まれた | `TaskInterruptedException`（割り込みの印は戻してある） | 取り消す |
+
+- **いくつも失敗したら、投入した順**です。先頭が `getCause()`、残りは `getSuppressed()`。まとめて見るなら `failures()`（100件まで。全部の数は `failureCount()`）
+- **取り消しは割り込みです。**割り込みを見ない処理は、例外のあともしばらく走っていることがあります
+- 自分で `Future.cancel` した処理は、失敗に数えません。途中で全部やめるなら `cancelAll()`
+- 待ち始めたあと・閉じたあとの投入は `RejectedExecutionException` です
+- **`joinOrThrow` を書き忘れて閉じると、`close()` が例外を投げます**（終わっていない処理があれば取り消して `IllegalStateException`、誰も受け取っていない失敗があれば `TaskFailedException`）
+
+> [!TRAP]
+> **`waitThread()` と `awaitTermination(...)` は、終わったことしか見ません。**処理が例外を投げていても正常に戻ります。
+> 続きが成功を前提にするなら `joinOrThrow` で待ってください。
+> `execute(...)` で投入した処理の失敗も、`joinOrThrow` なら集まります。
+
+> [!TRAP]
+> **`Context.current()` も `ScopedValue` も、投入した処理へ引き継ぎません。**
+> リクエストの `Context` はそのスレッドのもので、並べて触る作りではないためです。
+> 要る値（ログインしている人の ID など）は**投入する前に取り出して**渡してください。
+> トランザクションも引き継ぎません。中で取った `DB` は別の接続になります（並べた数だけ接続を使います）。
 
 > [!NOTE]
 > `VirtualThreadManager(n)` の `n` は「**同時に走る**本数」です。

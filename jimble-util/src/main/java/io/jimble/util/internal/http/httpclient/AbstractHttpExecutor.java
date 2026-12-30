@@ -96,7 +96,7 @@ public abstract class AbstractHttpExecutor<E extends AbstractHttpExecutor<E>> {
 
 		// リクエスト
 		{
-			Data request = res.getDataOptional("http_executor_log").getDataOptional("request");
+			Data request = res.getOrCreateData("http_executor_log").getOrCreateData("request");
 			request.put("version", getVersion());
 			// 秘密は伏せる（D-240。かつては Authorization も Cookie もそのままログに出した）
 			request.put("url", maskUrl(getUrl()));
@@ -107,7 +107,7 @@ public abstract class AbstractHttpExecutor<E extends AbstractHttpExecutor<E>> {
 
 		// レスポンス
 		{
-			Data response = res.getDataOptional("http_executor_log").getDataOptional("response");
+			Data response = res.getOrCreateData("http_executor_log").getOrCreateData("response");
 			response.put("code", responseCode);
 			response.put("headers", maskHeaders(getResponseHeader()));
 			response.put("charset", getResponseCharset());
@@ -115,7 +115,7 @@ public abstract class AbstractHttpExecutor<E extends AbstractHttpExecutor<E>> {
 		}
 
 		// その他
-		res.getDataOptional("http_executor_log").put("other", otherLogData);
+		res.getOrCreateData("http_executor_log").put("other", otherLogData);
 
 		return res;
 

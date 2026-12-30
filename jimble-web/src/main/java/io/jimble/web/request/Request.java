@@ -98,7 +98,7 @@ public final class Request {
 	public Data request() {
 
 		if (!store.containsKey("request")) {
-			Data data = store.getDataOptional("request");
+			Data data = store.getOrCreateData("request");
 			if (source != null) {
 				data.put("address", address());
 				data.put("method", method());
@@ -118,7 +118,7 @@ public final class Request {
 			}
 		}
 
-		return store.getDataOptional("request");
+		return store.getOrCreateData("request");
 
 	}
 
@@ -306,12 +306,12 @@ public final class Request {
 			header();
 		}
 
-		return store.getDataOptional("proxy_header");
+		return store.getOrCreateData("proxy_header");
 
 	}
 	public void parseProxyHeader () {
 
-		Data data = store.getDataOptional("proxy_header");
+		Data data = store.getOrCreateData("proxy_header");
 
 		if (source == null) {
 			return;
@@ -336,14 +336,14 @@ public final class Request {
 	public Data header () {
 
 		if (!store.containsKey("header")) {
-			Data data = store.getDataOptional("header");
+			Data data = store.getOrCreateData("header");
 			if (context != null) {
 				data.putAll(source.headers());
 				parseProxyHeader();
 			}
 		}
 
-		return store.getDataOptional("header");
+		return store.getOrCreateData("header");
 
 	}
 
@@ -760,8 +760,8 @@ public final class Request {
 			return;
 		}
 
-		Data unsignCookie = store.getDataOptional("cookie_unsign");
-		Data cookie = store.getDataOptional("cookie");
+		Data unsignCookie = store.getOrCreateData("cookie_unsign");
+		Data cookie = store.getOrCreateData("cookie");
 
 		if (source == null) {
 			return;
@@ -792,7 +792,7 @@ public final class Request {
 
 		parseCookie();
 
-		return store.getDataOptional("cookie");
+		return store.getOrCreateData("cookie");
 
 	}
 
@@ -817,7 +817,7 @@ public final class Request {
 
 		parseCookie();
 
-		return store.getDataOptional("cookie_unsign");
+		return store.getOrCreateData("cookie_unsign");
 
 	}
 
@@ -878,7 +878,7 @@ public final class Request {
 
 		parseCookie();
 
-		return store.getDataOptional("flash");
+		return store.getOrCreateData("flash");
 
 	}
 
@@ -907,10 +907,10 @@ public final class Request {
 	public Data body () {
 
 		if (!store.containsKey("body")) {
-			Data body = store.getDataOptional("body");
+			Data body = store.getOrCreateData("body");
 			// パス
 			{
-				Data data = body.getDataOptional("path");
+				Data data = body.getOrCreateData("path");
 				if (context != null && context.route() != null) {
 					// パス変数はセグメントごとにデコード済み（要件 F-R-23）
 					data.putAll(context.route().variables().values());
@@ -918,26 +918,25 @@ public final class Request {
 			}
 			// クエリ
 			{
-				Data data = body.getDataOptional("query");
+				Data data = body.getOrCreateData("query");
 				if (source != null) {
 					data.putAll(source.queryParams());
 				}
 			}
 			// フォーム
 			{
-				Data data = body.getDataOptional("form");
+				Data data = body.getOrCreateData("form");
 				if (source != null) {
 					data.putAll(source.formParams());
 				}
 			}
 			// ファイル
 			{
-				Data data = body.getDataOptional("file");
+				Data data = body.getOrCreateData("file");
 				if (source != null) {
 					for (UploadFile uploadFile : source.files()) {
-						List<Object> list = data.getObjectListOptional(uploadFile.name());
+						List<Object> list = data.getOrCreateObjectList(uploadFile.name());
 						list.add(uploadFile);
-						data.putData(uploadFile.name(), list);
 					}
 				}
 			}
@@ -986,7 +985,7 @@ public final class Request {
 			throw new io.jimble.web.http.HttpException(400, "本文の JSON を読めません（" + malformedJson + "）");
 		}
 
-		return store.getDataOptional("body");
+		return store.getOrCreateData("body");
 
 	}
 
@@ -1003,7 +1002,7 @@ public final class Request {
 	 */
 	public Data bodyPath () {
 
-		return body().getDataOptional("path");
+		return body().getOrCreateData("path");
 
 	}
 
@@ -1014,7 +1013,7 @@ public final class Request {
 	 */
 	public Data bodyQuery () {
 
-		return body().getDataOptional("query");
+		return body().getOrCreateData("query");
 
 	}
 
@@ -1025,7 +1024,7 @@ public final class Request {
 	 */
 	public Data bodyForm () {
 
-		return body().getDataOptional("form");
+		return body().getOrCreateData("form");
 
 	}
 
@@ -1036,7 +1035,7 @@ public final class Request {
 	 */
 	public Data bodyFile () {
 
-		return body().getDataOptional("file");
+		return body().getOrCreateData("file");
 
 	}
 
@@ -1058,7 +1057,7 @@ public final class Request {
 	 */
 	public Data bodyJson () {
 
-		return body().getDataOptional("json");
+		return body().getOrCreateData("json");
 
 	}
 

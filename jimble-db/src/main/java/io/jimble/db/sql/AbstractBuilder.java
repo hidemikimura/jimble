@@ -54,7 +54,7 @@ public abstract class AbstractBuilder<E extends AbstractBuilder> implements IBui
 
 			TemporaryTable table = new TemporaryTable(tableName);
 
-			Data tableData = qData.getDataOptional(tableName);
+			Data tableData = qData.findData(tableName).orElseGet(Data::new);
 			for (String columnQuery : tableData.keySet()) {
 
 				Object value = tableData.getObject(columnQuery);

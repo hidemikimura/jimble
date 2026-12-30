@@ -11,7 +11,6 @@
 - **推測で書かない。**全ページが Markdown で取れる：目次 <https://jimble.io/ja/llms.txt>、個別は `https://jimble.io/ja/<名前>.md`
 - 使っている jimble の版は `build.gradle.kts` の `io.jimble` の版。版で挙動が変わることがあるので、
   変更は <https://github.com/hidemikimura/jimble/blob/main/CHANGELOG.md> を見る
-
 - **`./gradlew jimbleInfo`** で、版・設定のキー・生成物・確かめ方・起動の様子が `build/reports/jimble/jimbleInfo.json` に出る（アプリは動かさない。ルートは `jimbleRun` で動いているあいだだけ）
 
 ## 書いたあとに

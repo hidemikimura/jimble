@@ -91,6 +91,24 @@ while (!isCancelOrder()) { ... }
 **見ていないバッチは止められない**（チャンクは自動）。
 `AbstractBatch` の外（Domain 層など）からは `Context.current(BatchContext.class).isCancelOrdered()` で同じ指示が見られる。
 
+## 並べて走らせる
+
+```java
+import io.jimble.util.thread.VirtualThreadManager;
+
+try (VirtualThreadManager threads = new VirtualThreadManager(4)) {   // 同時に4本まで
+	Future<Integer> a = threads.submit(() -> importFrom("a"));
+	Future<Integer> b = threads.submit(() -> importFrom("b"));
+	threads.joinOrThrow(Duration.ofMinutes(10));     // 1つでも失敗・時間切れなら例外（3.6.0〜）
+	Log.info("取り込みました: %d 件".formatted(a.resultNow() + b.resultNow()));
+}
+```
+
+- **`waitThread()` / `awaitTermination(...)` は、処理が失敗していても正常に戻る。**続きが成功を前提にするなら `joinOrThrow`
+- 例外は `TaskFailedException`（投入した順で最初の失敗が `getCause()`、全部は `failures()`）・`TaskTimeoutException`・`TaskInterruptedException`（後の2つは残りを取り消す）
+- **`Context.current()` もトランザクションも引き継がない。**要る値は投入する前に取り出して渡し、`DB` は処理の中で取る（並べた数だけ接続を使う）
+- `isCancelOrder()` は処理の中でも見る（バッチのメソッドなのでそのまま呼べる）
+
 ## 大量に処理する（チャンク）
 
 100万件を1トランザクションで抱えたくないときは `AbstractChunkBatch<T>`。**書く前に `jimble-batch-chunk` を読む**

@@ -258,7 +258,7 @@ public abstract class AbstractBatch implements CancelOrderNotify {
 		}
 
 		this.settings = mergeSettings(
-			master.getDataOptional("default_settings"), master.getDataOptional("settings"));
+			master.findData("default_settings").orElseGet(Data::new), master.findData("settings").orElseGet(Data::new));
 
 		/*
 		 * <b>空かどうかで見る（D-173）。</b>ここは {@code != null} だった——

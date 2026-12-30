@@ -171,7 +171,7 @@ public final class DbSessionStore implements SessionStore {
 
 		}
 
-		return new SessionEntry(row.getDataOptional("data"), true);
+		return new SessionEntry(row.getOrCreateData("data"), true);
 
 	}
 

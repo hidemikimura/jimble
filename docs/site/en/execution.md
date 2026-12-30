@@ -76,7 +76,40 @@ post("/save", () -> new SaveExecutor());
 | Batches the scheduler starts | Virtual threads. `scheduler.execute_threads` of them (`0` for unlimited) |
 | Batch heartbeat | One virtual thread (`jimble-batch-heartbeat`) |
 
-Where you want to cap the number, use `VirtualThreadManager`.
+## Running work in parallel
+
+To run slow waits side by side within one piece of work — separate databases, external APIs — use
+`VirtualThreadManager` (`io.jimble.util.thread`). For CPU-bound work use `ThreadManager`
+(a pool of platform threads). The two are used the same way.
+
+```java snippet=thread-join
+```
+
+**If `joinOrThrow` returns normally, everything you submitted succeeded** (since 3.6.0).
+Otherwise it throws, and the type tells you what happened.
+
+| What happened | Exception | The remaining tasks |
+| --- | --- | --- |
+| A task threw | `TaskFailedException` | Run to the end first, then it throws |
+| They did not finish in time | `TaskTimeoutException` (`unfinishedCount()`) | Cancelled |
+| The waiting side was interrupted | `TaskInterruptedException` (the interrupt flag is restored) | Cancelled |
+
+- **Several failures are listed in submission order.** The first is `getCause()`, the rest are `getSuppressed()`. `failures()` gives them all (up to 100; `failureCount()` is the full count)
+- **Cancelling means interrupting.** A task that ignores interrupts may keep running for a while after the exception
+- A task you cancelled yourself with `Future.cancel` does not count as a failure. To give up on everything, call `cancelAll()`
+- Submitting after you started waiting, or after closing, throws `RejectedExecutionException`
+- **Forget `joinOrThrow` and `close()` throws** (unfinished tasks are cancelled and you get an `IllegalStateException`; a failure nobody received gives a `TaskFailedException`)
+
+> [!TRAP]
+> **`waitThread()` and `awaitTermination(...)` only look at whether the work ended.** They return normally even when a task threw.
+> If what follows assumes success, wait with `joinOrThrow`.
+> It also collects failures from work submitted with `execute(...)`.
+
+> [!TRAP]
+> **Neither `Context.current()` nor any `ScopedValue` is carried over to submitted work.**
+> A request's `Context` belongs to its own thread and is not built to be touched in parallel.
+> **Take the values you need out before submitting** (the logged-in user's ID, say) and pass them in.
+> Transactions are not carried over either: a `DB` you obtain inside uses a separate connection (one per task running in parallel).
 
 > [!NOTE]
 > The `n` in `VirtualThreadManager(n)` is how many **run at once**.

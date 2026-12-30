@@ -116,4 +116,4 @@ Gradle プラグインは `io.jimble.jte`（テンプレート変換）/ `io.jim
 - 個別：`https://jimble.io/ja/<名前>.md`（分野ごとの引き先は、それぞれの skill の終わりにある）
 
 skill に無いもの：テンプレート（jte）は `view.md`、ログは `log.md`、HTTP クライアント・CSV・XML は `util.md`、
-よくある落とし穴は `pitfalls.md`、考え方の理由は `principles.md`。
+落とし穴は `pitfalls.md`、考え方は `principles.md`、並列実行は `execution.md`。
