@@ -1,61 +1,115 @@
 ---
 title: テスト
-summary: 本物のサーバーを立てて叩く。DB を使うテストは分ける
+summary: 本物のサーバーを立てて叩く。ログイン済み・CSRF・SQL の本数・DB の後始末の部品
 section: 開発
 order: 4
 ---
 
 # テスト
 
-jimble に**テスト専用のモジュールやアノテーションはありません。**
-JUnit 5 と `java.net.http.HttpClient` だけで書きます。
+**テストの部品 `jimble-test` を使います**（3.4.0 から）。
+本物のサーバーを空いたポートで立てて叩くので、ルーティング・フィルタ・エラー処理・
+Content-Type まで通しで確かめられます。注釈はありません。JUnit にも依存していません。
 
-道具はこれだけです。
+```kotlin
+dependencies {
+	testImplementation("io.jimble:jimble-test:3.3.0")   // jimble-web と同じ版
 
-| やること | 使うもの |
-| --- | --- |
-| サーバーを立てる | `JimbleServer.start(app, 0)`（**ポート 0 で空いているところ**） |
-| 止める | `server.stop()` |
-| HTTP を投げる | JDK の `HttpClient` |
-| 設定を差し替える | `Conf.replace(config)` / `Conf.reload()` |
-| DB を使う | `DBUtil.load(...)` / `Migration.install()` / `DBUtil.stop()` |
+	testImplementation(platform("org.junit:junit-bom:6.1.3"))
+	testImplementation("org.junit.jupiter:junit-jupiter")
+	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
 
-## 立てて、叩く
-
-**これが基本形です。** 実際に Helidon が起動するので、
-ルーティング・フィルタ・エラー処理・Content-Type まで通しで確かめられます。
-
-```java snippet=test-server
-```
-
-ポートを `0` にするのが要点です。固定にすると、
-**他のテストと同時に走ったときだけ落ちます。**
-
-```java
-@Test
-void hello () throws Exception {
-	assertEquals("hello", request("GET", "/hello").body());
+tasks.withType<Test>().configureEach {
+	useJUnitPlatform()
 }
 ```
 
-> [!TIP]
-> `HttpClient` に `CookieManager` を持たせると、セッション・CSRF・Flash まで通ります。
-> リダイレクトを検証したいときは `followRedirects(HttpClient.Redirect.NEVER)` にしてください
-> （既定では追ってしまい、302 を見られません）。
+> [!TRAP]
+> **必ず `testImplementation` に書いてください。`implementation` にしないこと。**
+> パスワード無しでログイン済みにする部品が入っています。
+> jimble のほかのモジュールは、このモジュールに依存していません。
 
-## HTTP を通さずにルータだけ叩く
+| やること | 使うもの |
+| --- | --- |
+| サーバーを立てる・止める | `TestServer.start(app)` / `close()` |
+| 叩く | `server.client()` → `get` / `postForm` / `postJson` / `send` |
+| CSRF のトークンを読む | `client.csrfFrom("/画面")` |
+| ログイン済みで始める | `client.loginAs(principal)` / `loginAs(principal, 種別)` |
+| SQL の本数を確かめる | `SqlCount.atMost(3, () -> ...)` |
+| 表を空にする | `TestDb.named("app_test", db).truncate("post")` |
+| 設定を差し替える | `TestConf.with("...")` |
 
-サーバーを立てずに `Dispatcher` を直接呼ぶこともできます。速いぶん、
-Helidon 側の挙動（ストリーム送信や圧縮）は確かめられません。
+`io.jimble.test` は **preview** です。使われ方を見て形を直すので、
+[互換の約束](./versioning)の対象外です。
 
-```java snippet=test-dispatcher
+## 立てて、叩く
+
+```java snippet=testkit-server
 ```
 
+- **リダイレクトは追いません。**302 と `res.location()` をそのまま見られます
+- **`server.client()` は、呼ぶたびに別のブラウザです。**2人ぶんの操作はクライアントを2つ作ります
+- `cookie.secure = true` のままでも Cookie を持ち回ります
+- `PUT`・`DELETE` などは `client.send("DELETE", "/posts/1")`、
+  `client.send("PUT", "/posts/1", "application/json", "{...}")`
+- `Authorization` などは `client.header("Authorization", "Bearer ...")`（それからのリクエスト全部に付きます）
+
+> [!NOTE]
+> **同時に立てられるのは1つです。**前のものが閉じていなければ、
+> `TestServer.start` が「前の TestServer が閉じていません」と例外にし、立てた場所を原因に付けます。
+> 止め忘れが、あとのテストの不思議な失敗にならないようにするためです。
+> 環境が本番（`production`）のときも断ります。
+
+## フォームと CSRF
+
+```java snippet=testkit-form
+```
+
+**トークンは自動では付きません。**`csrfFrom` を呼ぶまでは、CSRF のあるアプリの POST は 403 です。
+自動にすると、画面に hidden を書き忘れたことをテストが隠してしまうためです。
+読むのは `<input name="csrf_token">` か `<meta name="csrf-token">` で、
+送るのは `X-CSRF-Token` ヘッダです。JSON などで配るアプリは `client.csrfToken(値)` で渡します。
+
+## ログイン済みで始める
+
+```java snippet=testkit-login
+```
+
+ログインの画面を通らず、テストの側で `Auth.login` を呼んで本物のセッションを作ります。
+**本体に「テスト用の入口」はありません。**役割・種別・ログアウト・締め出しは本番と同じに効きます。
+
+- **パスワードも、その ID の人が居るかも見ません。**表の行が要る画面なら、先に行を入れます
+- 「いまパスワードを入れた人」として入るので、`Auth.FULL_AUTH` のルートも通ります
+- `session.store = none` だと例外です（黙って未ログインにはしません）。テストの設定で `db` / `redis` / `cookie` にします
+- **ログインそのもののテストには使わないでください。**ログインの画面へ `postForm` します
+- CSRF のトークンは忘れるので、`csrfFrom` は `loginAs` のあとに呼びます
+
+## SQL の本数を確かめる（N+1）
+
+```java snippet=testkit-sql
+```
+
+上限を超えると、流れた SQL を多い順に出して落ちます。
+
+```
+SQL が 21 本流れました（上限 2 本）
+  20 回: SELECT * FROM staff WHERE id = ?
+  1 回: SELECT * FROM request ORDER BY id DESC LIMIT 20
+```
+
+**行が何件もある状態で数えてください。**1件しか無いと、N+1 でも本数が増えません。
+本数を比べたいとき・決まった表だけ数えたいときは、
+`SqlCount.capture(() -> ...)` が流れた SQL の一覧を返します。
+
 > [!WARN]
-> `Fakes`（上のコードの `FakeRequestSource` / `FakeResponseSink`）は
-> **jimble のテストの中にあるもので、公開していません。**
-> アプリから同じことをするなら `RequestSource` / `ResponseSink` を自分で実装します。
-> 手間に見合うことは少ないので、**まずは上の「立てて、叩く」を使ってください。**
+> - **数えるのはプロセス全体です。**並べて走らせたテストやスケジューラの SQL も混ざります
+> - DB セッションや締め出しの確認で jimble が流す SQL も入ります。
+>   **初めて使うときは、jimble の表を作る SQL も混ざる**ので、先に1回叩いてから数えます
+> - 失敗した SQL と `COMMIT` は数えません。一括実行は、まとめて送る1回が1本です
+> - バインドした値は出ません（`?` のまま）。**SQL の文字列に直に書いた値は、そのまま出ます**
+> - トレースの口を借りるので、`Tracing.use(...)` をしたままだと例外になります。
+>   テストでは `Tracing.off()` にしてください
 
 ## DB を使うテスト
 
@@ -110,7 +164,7 @@ db {
 
 ### 立ち上げる
 
-```java snippet=test-db-app
+```java snippet=testkit-db
 ```
 
 順番が決まっています。
@@ -118,10 +172,26 @@ db {
 1. **`Conf.reload()`** — 環境（`jimble.env`）は最初に読まれた時点で決まっているので、読み直す
 2. `Migration.install()` — テーブルを作る
 3. `DBUtil.load(...)` — 接続する
-4. `JimbleServer.start(app, 0)`
+4. `TestServer.start(app)`
 
-後始末は `@AfterAll` の `DBUtil.stop()`、
-各テストの前に `TRUNCATE TABLE ...` です。
+**サーバーを閉じてから `DBUtil.stop()` です。**
+`@AutoClose` は `@AfterAll` のあとに閉じるので、DB を使うテストでは `@AfterAll` に2つ並べます。
+
+### 表を空にする
+
+```java
+@BeforeEach
+void clean () {
+	TestDb.named("app_test", AppDb.db()).truncate("post_comment", "post");
+}
+```
+
+**DB の名前は必ず書きます。**接続先に聞いた名前と1文字でも違えば、消さずに例外にします。
+環境が `production` / `staging` のときも断ります。連番も最初に戻します。
+
+- PostgreSQL は1文で空にするので、渡した表どうしの外部キーは気にしなくてかまいません
+- MySQL は、外部キーで参照されている表の `TRUNCATE` を断ります。その表は `DELETE` してください
+- 渡していない表まで空にすること（`CASCADE`）はしません
 
 > [!TRAP]
 > **テストごとに自動でロールバックする仕組みはありません。**
@@ -136,17 +206,35 @@ db {
 
 ## 設定を差し替える
 
-```java
-// 既存の設定に重ねる（ふつうはこちら）
-Conf.replace(ConfigFactory
-	.parseString("upload.max_file_size = 10")
-	.withFallback(Conf.conf().config()));
+```java snippet=testkit-conf
 ```
 
-> [!TRAP]
-> `Conf.replace` は**グローバルで、元に戻す口がありません。**
-> 差し替えたテストは `@AfterEach` で `Conf.reload()` してください。
-> 忘れると、**あとから走ったテストだけが落ちます**（しかも実行順しだいで変わります）。
+いまの設定に重ね、抜けると戻します。入れ子にもできます。
+閉じる順を間違えたときと、途中で `Conf.reload()` したときは、閉じるところで例外になります。
+
+> [!WARN]
+> **プロセス全体に効きます。**並べて走らせたテストにも見えます。
+> ポート・接続プール・セッションの置き場のように**起動のときに1度だけ読む設定**は、
+> 立てたあとに差し替えても変わりません。
+
+`Conf.replace(config)` を直に使うと、元に戻す口がありません。使うなら `@AfterEach` で `Conf.reload()` します。
+
+## 部品を使わずに書く
+
+`JimbleServer.start(app, 0)`（**ポート 0 で空いているところ**）と JDK の `HttpClient` でも書けます。
+同時に2つ立てる・`multipart` を送る・WebSocket を繋ぐときは、こちらを使います。
+
+サーバーを立てずに `Dispatcher` を直接呼ぶこともできます。速いぶん、
+Helidon 側の挙動（ストリーム送信や圧縮）は確かめられません。
+
+```java snippet=test-dispatcher
+```
+
+> [!WARN]
+> `Fakes`（上のコードの `FakeRequestSource` / `FakeResponseSink`）は
+> **jimble のテストの中にあるもので、公開していません**（`jimble-test` にも入っていません）。
+> アプリから同じことをするなら `RequestSource` / `ResponseSink` を自分で実装します。
+> 手間に見合うことは少ないので、**まずは「立てて、叩く」を使ってください。**
 
 ## jimble 自身のテストを動かす
 
@@ -184,7 +272,3 @@ JIMBLE_TEST_PG_PASSWORD=jimble \
 > この環境変数を立てると<b>サンプルのマイグレーションが `jimble_test` に流れ込み</b>、
 > 履歴が混ざって<b>jimble 本体のマイグレーションテストが落ちて</b>いました。
 > 落ち方が「フレームワークの不具合」に見えるのが厄介なところでした。
-
-> [!NOTE]
-> `jimble new` が作る雛形には、まだテストの足場（JUnit の依存と `dbTest`）が入っていません。
-> 上のとおり手で足してください。

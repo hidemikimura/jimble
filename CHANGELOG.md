@@ -20,11 +20,19 @@
 |---|---|
 | **比べる値を列の型と照らします** | `eq` `not` `gt` `lt` `ge` `le` `between` `in` `not_in` を、`WHERE`・`ON`・`HAVING` のどこでも見ます。`SQL.template` の値の印は `bind` のときに見ます。値は変えないので、通した値の SQL・パラメータ・結果は同じです。例外の文に値は出しません。`like` などの文字の照合、`apply(Data)`、`UPDATE` の `SET` と `INSERT` の値、`TemporaryColumn`、`Column` を継承した列は見ません |
 
+### 足したこと
+
+| | |
+|---|---|
+| **`jimble-test`（テストの部品。preview）** | `JimbleServer.start(app, 0)` と `HttpClient` の準備・Cookie・CSRF のトークン読みを、アプリごとに書いていました。`testImplementation("io.jimble:jimble-test:...")` で次が使えます。`TestServer`（空いたポートで立てる。止め忘れたまま次を立てると例外）・`TestClient`（フォームと JSON・CSRF・リダイレクトを追わない・`loginAs` でログイン済みにする）・`SqlCount.atMost`（上限を超えると、流れた SQL を出して落ちる）・`TestDb`（表を空にする。DB の名前が違うとき、本番とステージングでは断る）・`TestConf`（設定を差し替えて戻す）。**JUnit には依存していません。**本体に「テスト用の入口」は足しておらず、jimble のほかのモジュールはこのモジュールに依存していません。**`implementation` には書かないでください**（パスワード無しでログイン済みにする部品が入っています）。使われ方を見て形を直すので、[互換の約束](docs/site/ja/versioning.md)の対象外です（[テスト](docs/site/ja/testing.md)） |
+
 ### 変えたこと
 
 | | |
 |---|---|
 | **AI 向けの skill `jimble-db-select`・`jimble-db-template`・`jimble-upgrade` に、列の型と合わない値のことを書きました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
+| **`jimble new` が、テストを1つ付けて作ります** | `src/test/java/<パッケージ>/AppTest.java` と、JUnit・`jimble-test` の依存です。作ってすぐ `./gradlew test` が通ります。前に作ったプロジェクトは変わりません |
+| **AI 向けの skill `jimble-test` を足しました** | 上げたら `./gradlew jimbleSkills` を流し、`.claude/skills/` と `.claude/jimble-skills.properties` をコミットしてください |
 
 ---
 

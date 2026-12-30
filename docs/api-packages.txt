@@ -1,7 +1,7 @@
 # 公開 API と内部実装の線引き（要件 NF-C-03 / NF-C-04）
 #
 # public   … アプリが書くときに触る。1.0 以降、壊す前に非推奨期間を1マイナー置く
-# preview  … 外部の仕様に追随する。<b>1.0 の約束の対象外</b>（要件 D-158）
+# preview  … 外部の仕様に追随するか、形を決めている途中。<b>1.0 の約束の対象外</b>（要件 D-158 / D-310）
 # internal … 実装の都合。<b>予告なく変わる</b>
 # empty    … クラスを持たない入れ物
 #
@@ -134,16 +134,18 @@ io.jimble.web.validation.validator
 io.jimble.web.ws
 io.jimble.web.ws.context
 
-[preview] 外部の仕様に追随する。1.0 の約束の対象外（5）
+[preview] 外部の仕様に追随するか、形を決めている途中。1.0 の約束の対象外（6）
 io.jimble.mcp
 io.jimble.mcp.prompt
 io.jimble.mcp.resource
 io.jimble.mcp.schema
 io.jimble.mcp.tool
+io.jimble.test
 # MCP は2年で5版が出ており、毎回破壊的な変更が入っている。
 # jimble は1版だけ実装する（McpProtocol）ので、仕様が変わるたびに
 # 「公開 API を壊す」か「仕様に追随しない」かの二択になる——
 # <b>1.0 の「壊す前に非推奨期間を1マイナー置く」と同居できない。</b>
+# テストの部品（io.jimble.test。D-310）は、使われ方を見て形を直すあいだだけここに置く。固まったら [public] へ移す。
 # 詳しくは docs/site/ja/versioning.md
 
 [internal] 内部実装（61）

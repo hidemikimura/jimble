@@ -12,6 +12,8 @@ description = "サンプル：たくさんの中から探す（ページング�
 dependencies {
 	implementation(project(":jimble-web"))
 
+	testImplementation(project(":jimble-test"))
+
 	runtimeOnly(libs.postgresql.client)
 	testRuntimeOnly(libs.postgresql.client)
 }

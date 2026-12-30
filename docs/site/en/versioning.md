@@ -41,7 +41,7 @@ jimble follows [Semantic Versioning](https://semver.org/) at its word.
 | --- | --- |
 | **Public API** | What you touch when writing an application: `io.jimble.db`, `io.jimble.web.server`, `io.jimble.util.data` and so on |
 | **Internal** | What only exists inside an entry-point class: `io.jimble.db.internal.sql.query.*` (inside `SQL`), `io.jimble.util.internal.json.encoder` (inside `Dson`) and so on |
-| **Preview** | **Tracks an outside specification, so the promise below does not cover it.** Right now that is only `io.jimble.mcp.*` |
+| **Preview** | **The promise below does not cover it.** Either it tracks an outside specification (`io.jimble.mcp.*`), or we are still settling its shape (`io.jimble.test`) |
 
 The full list is in
 [`docs/api-packages.txt`](https://github.com/hidemikimura/jimble/blob/main/docs/api-packages.txt).
@@ -87,6 +87,11 @@ revision string, with no warning.
 If you use `io.jimble.mcp.*`, **read the
 [CHANGELOG](https://github.com/hidemikimura/jimble/blob/main/CHANGELOG.md) before
 upgrading**. Breaks are always written there.
+
+**`io.jimble.test` ([the test kit](./testing)) is outside the promise too**, for a
+different reason: **we are still settling its shape** by watching how it is used. Once
+it settles it moves into the public API. It only ever appears in test code, so a break
+never touches production code. Changes are written in the CHANGELOG.
 
 ## When the signature is the same but the result changes
 

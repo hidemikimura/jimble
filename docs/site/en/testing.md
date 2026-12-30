@@ -1,62 +1,123 @@
 ---
 title: Testing
-summary: Start a real server and hit it. Keep the DB tests separate
+summary: Start a real server and hit it. Helpers for logged-in sessions, CSRF, SQL counts and DB cleanup
 section: Development
 order: 4
 ---
 
 # Testing
 
-jimble has **no test-only module and no test annotations.**
-You write tests with JUnit 5 and `java.net.http.HttpClient`, and nothing else.
+**Use the test kit, `jimble-test`** (since 3.4.0). It starts a real server on a free
+port, so you check routing, filters, error handling and `Content-Type` end to end.
+There are no annotations, and it does not depend on JUnit.
 
-That is the whole toolbox.
+```kotlin
+dependencies {
+	testImplementation("io.jimble:jimble-test:3.3.0")   // same version as jimble-web
 
-| What to do | What to use |
-| --- | --- |
-| Start a server | `JimbleServer.start(app, 0)` (**port 0 takes whatever is free**) |
-| Stop it | `server.stop()` |
-| Send HTTP | the JDK's `HttpClient` |
-| Swap in configuration | `Conf.replace(config)` / `Conf.reload()` |
-| Use the DB | `DBUtil.load(...)` / `Migration.install()` / `DBUtil.stop()` |
+	testImplementation(platform("org.junit:junit-bom:6.1.3"))
+	testImplementation("org.junit.jupiter:junit-jupiter")
+	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
 
-## Start it, hit it
-
-**This is the basic shape.** Helidon really starts, so you check routing,
-filters, error handling and `Content-Type` end to end.
-
-```java snippet=test-server
-```
-
-Passing `0` for the port is the point. Fix the port and
-**it fails only when another test happens to run at the same time.**
-
-```java
-@Test
-void hello () throws Exception {
-	assertEquals("hello", request("GET", "/hello").body());
+tasks.withType<Test>().configureEach {
+	useJUnitPlatform()
 }
 ```
 
-> [!TIP]
-> Give the `HttpClient` a `CookieManager` and session, CSRF and flash all work.
-> To assert on a redirect, set `followRedirects(HttpClient.Redirect.NEVER)`
-> (the default follows it, and you never see the 302).
+> [!TRAP]
+> **Always `testImplementation`, never `implementation`.**
+> The kit can log someone in without a password.
+> No other jimble module depends on it.
 
-## Hitting the router without HTTP
+| What to do | What to use |
+| --- | --- |
+| Start and stop a server | `TestServer.start(app)` / `close()` |
+| Hit it | `server.client()` → `get` / `postForm` / `postJson` / `send` |
+| Read the CSRF token | `client.csrfFrom("/page")` |
+| Start logged in | `client.loginAs(principal)` / `loginAs(principal, realm)` |
+| Check the number of SQL statements | `SqlCount.atMost(3, () -> ...)` |
+| Empty tables | `TestDb.named("app_test", db).truncate("post")` |
+| Swap in configuration | `TestConf.with("...")` |
 
-You can call `Dispatcher` directly, without starting a server. It is faster, and
-in exchange you check nothing on the Helidon side (streamed sends, compression).
+`io.jimble.test` is a **preview**. We are still settling its shape, so it is outside the
+[compatibility promise](./versioning).
 
-```java snippet=test-dispatcher
+## Start it, hit it
+
+```java snippet=testkit-server
 ```
 
+- **Redirects are not followed.** You see the 302 and `res.location()` as they are
+- **Every `server.client()` is a separate browser.** For two users, make two clients
+- Cookies are carried even with `cookie.secure = true`
+- For `PUT`, `DELETE` and the rest: `client.send("DELETE", "/posts/1")`,
+  `client.send("PUT", "/posts/1", "application/json", "{...}")`
+- For `Authorization` and the like: `client.header("Authorization", "Bearer ...")`
+  (sent with every request from then on)
+
+> [!NOTE]
+> **Only one can be up at a time.** If the previous one is still open,
+> `TestServer.start` throws and attaches the place that started it as the cause, so a
+> forgotten `close()` does not turn into a puzzling failure somewhere else.
+> It also refuses to start when the environment is `production`.
+
+## Forms and CSRF
+
+```java snippet=testkit-form
+```
+
+**The token is never added on its own.** Until you call `csrfFrom`, a POST to an
+application with CSRF protection is a 403. Adding it automatically would hide a page
+that forgot its hidden field.
+It reads `<input name="csrf_token">` or `<meta name="csrf-token">` and sends the
+`X-CSRF-Token` header. If your application hands the token out as JSON, pass it with
+`client.csrfToken(value)`.
+
+## Starting logged in
+
+```java snippet=testkit-login
+```
+
+This skips the login page and calls `Auth.login` on the test's side, which creates a
+real session. **There is no "test entrance" in jimble itself.** Roles, realms, logout
+and revocation all work as they do in production.
+
+- **Neither the password nor the user's existence is checked.** If the page needs a row,
+  insert it first
+- The user counts as having just typed the password, so `Auth.FULL_AUTH` routes pass
+- With `session.store = none` it throws rather than leaving you silently logged out.
+  Use `db` / `redis` / `cookie` in the test configuration
+- **Do not use it to test the login itself.** `postForm` to the login page instead
+- It forgets the CSRF token, so call `csrfFrom` after `loginAs`
+
+## Checking the number of SQL statements (N+1)
+
+```java snippet=testkit-sql
+```
+
+Go over the limit and it fails with the statements that ran, most frequent first.
+
+```
+SQL が 21 本流れました（上限 2 本）
+  20 回: SELECT * FROM staff WHERE id = ?
+  1 回: SELECT * FROM request ORDER BY id DESC LIMIT 20
+```
+
+(That reads "21 statements ran, the limit is 2", then "20 times" and "once".)
+
+**Count with several rows in place.** With a single row, an N+1 does not show.
+To compare counts, or to count one table only, `SqlCount.capture(() -> ...)` returns the
+statements that ran.
+
 > [!WARN]
-> `Fakes` — `FakeRequestSource` / `FakeResponseSink` in the code above —
-> **lives inside jimble's own tests and is not published.**
-> To do the same from your application, implement `RequestSource` / `ResponseSink`
-> yourself.
-> That rarely pays for the effort, so **start with "Start it, hit it" above.**
+> - **It counts the whole process.** Statements from parallel tests or a scheduler are mixed in
+> - Statements jimble runs for DB sessions and revocation are included.
+>   **The first use also includes creating jimble's own tables**, so hit it once before counting
+> - Failed statements and `COMMIT` are not counted. A batch counts once per round trip
+> - Bound values never appear (you see `?`). **Values written into the SQL string itself do**
+> - It borrows the tracing hook, so it throws while `Tracing.use(...)` is in effect.
+>   Call `Tracing.off()` in tests
 
 ## Tests that use the DB
 
@@ -113,7 +174,7 @@ db {
 
 ### Bringing it up
 
-```java snippet=test-db-app
+```java snippet=testkit-db
 ```
 
 The order is fixed.
@@ -122,10 +183,27 @@ The order is fixed.
    the configuration is read, so read it again
 2. `Migration.install()` — create the tables
 3. `DBUtil.load(...)` — connect
-4. `JimbleServer.start(app, 0)`
+4. `TestServer.start(app)`
 
-Cleanup is `DBUtil.stop()` in `@AfterAll`, and `TRUNCATE TABLE ...` before each
-test.
+**Close the server, then call `DBUtil.stop()`.** `@AutoClose` runs after `@AfterAll`, so
+in DB tests put both in `@AfterAll`.
+
+### Emptying tables
+
+```java
+@BeforeEach
+void clean () {
+	TestDb.named("app_test", AppDb.db()).truncate("post_comment", "post");
+}
+```
+
+**The database name is required.** It is compared with the name the connection itself
+reports, and one character of difference means an exception instead of deleted rows.
+It also refuses to run in `production` and `staging`. Sequences start over.
+
+- PostgreSQL empties them in one statement, so foreign keys among the tables you pass are fine
+- MySQL refuses to `TRUNCATE` a table referenced by a foreign key. `DELETE` from that one
+- It never empties tables you did not pass (no `CASCADE`)
 
 > [!TRAP]
 > **There is no per-test automatic rollback.**
@@ -141,18 +219,38 @@ test.
 
 ## Swapping in configuration
 
-```java
-// layer over the existing configuration (this is the usual one)
-Conf.replace(ConfigFactory
-	.parseString("upload.max_file_size = 10")
-	.withFallback(Conf.conf().config()));
+```java snippet=testkit-conf
 ```
 
-> [!TRAP]
-> `Conf.replace` is **global, and there is no way back.**
-> A test that swaps configuration in has to call `Conf.reload()` in `@AfterEach`.
-> Forget it and **only the tests that run after it fail** — and which ones those
-> are changes with the execution order.
+It layers over the current configuration and puts it back on the way out. It nests.
+Closing in the wrong order, or calling `Conf.reload()` in between, throws at `close()`.
+
+> [!WARN]
+> **It affects the whole process**, parallel tests included.
+> Settings that are **read once at startup** — the port, the connection pool, the session
+> store — do not change once the server is up.
+
+`Conf.replace(config)` on its own has no way back. If you use it, call `Conf.reload()` in
+`@AfterEach`.
+
+## Without the kit
+
+`JimbleServer.start(app, 0)` (**port 0 takes whatever is free**) and the JDK's
+`HttpClient` work too. Use them to run two servers at once, send `multipart`, or connect
+a WebSocket.
+
+You can also call `Dispatcher` directly, without starting a server. It is faster, and
+in exchange you check nothing on the Helidon side (streamed sends, compression).
+
+```java snippet=test-dispatcher
+```
+
+> [!WARN]
+> `Fakes` — `FakeRequestSource` / `FakeResponseSink` in the code above —
+> **lives inside jimble's own tests and is not published** (nor is it in `jimble-test`).
+> To do the same from your application, implement `RequestSource` / `ResponseSink`
+> yourself.
+> That rarely pays for the effort, so **start with "Start it, hit it" above.**
 
 ## Running jimble's own tests
 
@@ -190,8 +288,3 @@ The samples under `examples/` read different names: **`JIMBLE_SAMPLE_DB_*` / `JI
 > The samples used to read `JIMBLE_TEST_*` too, so setting these variables sent
 > <b>the samples' migrations into `jimble_test`</b>, mixing up the history and
 > <b>failing jimble's own migration tests</b> — in a way that looks like a framework bug.
-
-> [!NOTE]
-> The skeleton `jimble new` creates does not carry the test scaffolding yet
-> (the JUnit dependency and `dbTest`).
-> Add it by hand, as above.

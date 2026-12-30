@@ -1,0 +1,51 @@
+package __PACKAGE__;
+
+import io.jimble.test.TestResponse;
+import io.jimble.test.TestServer;
+
+import org.junit.jupiter.api.AutoClose;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 本物のサーバーを空いたポートで立てて叩く
+ *
+ * <p>書き方は https://jimble.io/ja/testing.md（ログイン済み・CSRF・SQL の本数・DB の後始末も）。</p>
+ */
+class AppTest {
+
+	// テストのクラスが終わると止まる
+	@AutoClose
+	static TestServer server;
+
+	@BeforeAll
+	static void start () {
+		server = TestServer.start(new App());
+	}
+
+	@Test
+	@DisplayName("トップページが開く")
+	void index () {
+
+		TestResponse res = server.client().get("/");
+
+		assertEquals(200, res.status(), res::toString);
+		assertTrue(res.body().contains("__NAME__"), res::toString);
+
+	}
+
+	@Test
+	@DisplayName("送ったものがそのまま返る")
+	void echo () {
+
+		TestResponse res = server.client().postForm("/echo", "word", "こんにちは");
+
+		assertEquals("こんにちは", res.json().getString("word"), res::toString);
+
+	}
+
+}

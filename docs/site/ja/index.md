@@ -54,7 +54,7 @@ jimble が目指すのは **読む人が上から順に追えること** です�
 | Model Context Protocol のサーバー | [MCP](./mcp) |
 | CLI の入れ方、雛形の生成、ホットリロード | [jimble コマンド](./cli) / [ホットリロード](./hot-reload) |
 | Gradle のタスクと設定 | [Gradle プラグイン](./gradle) |
-| テストの書き方（DB を使うぶんの分け方も） | [テスト](./testing) |
+| テストの書き方（ログイン済み・SQL の本数・DB の分け方も） | [テスト](./testing) |
 | Data・JSON・HTTP クライアント・CSV・暗号 | [ユーティリティ](./util) |
 | ポート・上限・プロキシ・圧縮 | [サーバー設定](./server) |
 | アクセスログ、実行 ID、logback の設定 | [ログ](./log) |

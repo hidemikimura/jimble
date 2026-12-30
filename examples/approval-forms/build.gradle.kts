@@ -13,6 +13,8 @@ description = "サンプル：入力を確かめる（バリデーション・�
 dependencies {
 	implementation(project(":jimble-web"))
 
+	testImplementation(project(":jimble-test"))
+
 	runtimeOnly(libs.postgresql.client)
 	testRuntimeOnly(libs.postgresql.client)
 }

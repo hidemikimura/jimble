@@ -40,7 +40,7 @@ order: 5
 | --- | --- |
 | **公開 API** | アプリを書くときに触るもの。`io.jimble.db`、`io.jimble.web.server`、`io.jimble.util.data` など |
 | **内部実装** | 入口クラスの内側でしかないもの。`io.jimble.db.internal.sql.query.*`（`SQL` の内側）、`io.jimble.util.internal.json.encoder`（`Dson` の内側）など |
-| **preview** | **外部の仕様に追随するので、下の約束の対象外**。いまは `io.jimble.mcp.*` だけです |
+| **preview** | **下の約束の対象外**。外部の仕様に追随するもの（`io.jimble.mcp.*`）と、形を決めている途中のもの（`io.jimble.test`）です |
 
 全部の一覧は
 [`docs/api-packages.txt`](https://github.com/hidemikimura/jimble/blob/main/docs/api-packages.txt)
@@ -85,6 +85,10 @@ jimble は**対応する版を明記して1つだけ実装する**という方�
 `io.jimble.mcp.*` を使っているなら、**版を上げるときは
 [CHANGELOG](https://github.com/hidemikimura/jimble/blob/main/CHANGELOG.md) を読んでください**。
 壊れるときは、必ずそこに書きます。
+
+**`io.jimble.test`（[テストの部品](./testing)）も対象外です。**
+こちらの理由は違い、**使われ方を見て形を直している途中**だからです。固まったら公開 API に移します。
+テストのコードにしか出てこないので、壊れても本番のコードは変わりません。変えたときは CHANGELOG に書きます。
 
 ## シグネチャは同じなのに、結果が変わるとき
 

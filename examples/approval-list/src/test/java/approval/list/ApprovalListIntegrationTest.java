@@ -1,8 +1,12 @@
 package approval.list;
 
 import io.jimble.db.DBUtil;
+import io.jimble.test.SqlCount;
+import io.jimble.test.TestClient;
+import io.jimble.test.TestResponse;
+import io.jimble.test.TestServer;
 import io.jimble.util.conf.Conf;
-import io.jimble.web.server.JimbleServer;
+import io.jimble.util.data.Data;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -10,15 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,10 +39,10 @@ class ApprovalListIntegrationTest {
 	private static final int SEEDED = 60;
 
 	/* サーバー */
-	private static JimbleServer server;
+	private static TestServer server;
 
 	/* クライアント */
-	private static HttpClient client;
+	private static TestClient client;
 
 	@BeforeAll
 	static void startServer () {
@@ -55,11 +51,9 @@ class ApprovalListIntegrationTest {
 
 		Bootstrap.load();
 
-		server = JimbleServer.start(new ListApp(), 0);
+		server = TestServer.start(new ListApp());
 
-		client = HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(5))
-			.build();
+		client = server.client();
 
 	}
 
@@ -67,7 +61,7 @@ class ApprovalListIntegrationTest {
 	static void stopServer () {
 
 		if (server != null) {
-			server.stop();
+			server.close();
 		}
 
 		DBUtil.stop();
@@ -78,63 +72,74 @@ class ApprovalListIntegrationTest {
 
 	@Test
 	@DisplayName("F-V-05 総件数と最終ページが返る")
-	void pagingHasTotal () throws Exception {
+	void pagingHasTotal () {
 
-		String body = get("/requests").body();
+		Data body = client.get("/requests").json();
 
-		assertEquals(SEEDED, number(body, "total"), body);
-		assertEquals(1, number(body, "page"), body);
-		assertEquals(10, number(body, "per"), body);
+		assertEquals(SEEDED, body.getInt("total"));
+		assertEquals(1, body.getInt("page"));
+		assertEquals(10, body.getInt("per"));
 
 		/*
 		 * <b>ここが 0 になるのがいちばんありそうな壊れ方である。</b>
 		 * selectList で引くと総件数が入らないので、画面には「1/0 ページ」と出る
 		 */
-		assertEquals(6, number(body, "max_page"), body);
+		assertEquals(6, body.getInt("max_page"));
 
 	}
 
 	@Test
 	@DisplayName("F-V-05 ページをまたいでも同じものが2回出ない")
-	void pagesDoNotOverlap () throws Exception {
+	void pagesDoNotOverlap () {
 
-		String first = get("/requests?page=1").body();
-		String second = get("/requests?page=2").body();
+		List<Long> first = ids("/requests?page=1");
+		List<Long> second = ids("/requests?page=2");
 
-		assertEquals(10, count(first, "\"id\""), first);
-		assertEquals(10, count(second, "\"id\""), second);
+		assertEquals(10, first.size());
+		assertEquals(10, second.size());
 
 		/*
 		 * <b>並び順が決まっていないとページがずれる。</b>
 		 * created_at だけで並べると同着があり、<b>同じ行が2ページに出る</b>ことがある。
 		 * id を第2の並び順に足してあるのはそのため
 		 */
-		for (long id : ids(first)) {
-			assertFalse(ids(second).contains(id), "%d が1ページ目にも2ページ目にも出ています".formatted(id));
+		for (long id : first) {
+			assertFalse(second.contains(id), "%d が1ページ目にも2ページ目にも出ています".formatted(id));
 		}
 
 	}
 
 	@Test
 	@DisplayName("F-V-06 per で1ページの件数を変えられる")
-	void perChangesPageSize () throws Exception {
+	void perChangesPageSize () {
 
-		String body = get("/requests?per=25").body();
+		Data body = client.get("/requests?per=25").json();
 
-		assertEquals(25, count(body, "\"id\""), body);
-		assertEquals(3, number(body, "max_page"), body);
+		assertEquals(25, body.getDataList("items").size());
+		assertEquals(3, body.getInt("max_page"));
 
 	}
 
 	@Test
 	@DisplayName("最後のページは端数になる")
-	void lastPageIsPartial () throws Exception {
+	void lastPageIsPartial () {
 
-		String body = get("/requests?per=25&page=3").body();
-
-		assertEquals(10, count(body, "\"id\""), body);
+		assertEquals(10, ids("/requests?per=25&page=3").size());
 
 	}
+
+	// docs:begin testkit-sql
+	@Test
+	@DisplayName("1ページの件数を増やしても SQL の本数は増えない（N+1 になっていない）")
+	void listDoesNotRunQueriesPerRow () {
+
+		// 一覧と総件数の2本
+		TestResponse response = SqlCount.atMost(2, () -> client.get("/requests?per=60"));
+
+		assertEquals(SEEDED, response.json().getDataList("items").size());
+
+	}
+	// docs:end
 
 	// endregion
 
@@ -142,9 +147,9 @@ class ApprovalListIntegrationTest {
 
 	@Test
 	@DisplayName("F-D-05 部署で絞ると、その部署のものだけ返る（JOIN）")
-	void filterByDepartment () throws Exception {
+	void filterByDepartment () {
 
-		String all = get("/requests?per=all").body();
+		String all = client.get("/requests?per=all").body();
 		assertTrue(all.contains("営業部"), all);
 
 		/*
@@ -153,7 +158,7 @@ class ApprovalListIntegrationTest {
 		 */
 		long sales = departmentId("営業部");
 
-		String body = get("/requests?per=all&department_id=" + sales).body();
+		String body = client.get("/requests?per=all&department_id=" + sales).body();
 
 		assertTrue(body.contains("営業部"), body);
 		assertFalse(body.contains("開発部"), body);
@@ -163,31 +168,28 @@ class ApprovalListIntegrationTest {
 
 	@Test
 	@DisplayName("F-D-07 絞り込みが空でも落ちない（空の in を作らない）")
-	void emptyFilterIsNotAnEmptyIn () throws Exception {
+	void emptyFilterIsNotAnEmptyIn () {
 
 		/*
 		 * <b>{@code in(空)} は SQL を組み立てた時点で例外になる</b>（要件 F-D-07）。
 		 * 「空なら条件ごと外す」を枠組みがやってしまうと<b>全件が返る</b>ので、
 		 * 呼ぶ側が「空なら積まない」と書く。ここはその形になっているか
 		 */
-		HttpResponse<String> response = get("/requests");
-
-		assertEquals(200, response.statusCode(), response.body());
-		assertEquals(SEEDED, number(response.body(), "total"));
+		assertEquals(SEEDED, client.get("/requests").json().getInt("total"));
 
 	}
 
 	@Test
 	@DisplayName("状態を複数指定できる（in）")
-	void filterBySeveralStatuses () throws Exception {
+	void filterBySeveralStatuses () {
 
-		String one = get("/requests?per=all&status=pending").body();
-		String two = get("/requests?per=all&status=pending&status=approved").body();
+		TestResponse one = client.get("/requests?per=all&status=pending");
+		int several = ids("/requests?per=all&status=pending&status=approved").size();
+		int single = one.json().getDataList("items").size();
 
-		assertTrue(count(two, "\"id\"") > count(one, "\"id\"")
-			, "複数指定が効いていません: %d / %d".formatted(count(one, "\"id\""), count(two, "\"id\"")));
+		assertTrue(several > single, "複数指定が効いていません: %d / %d".formatted(single, several));
 
-		assertFalse(one.contains("approved"), one);
+		assertFalse(one.body().contains("approved"), one.body());
 
 	}
 
@@ -197,12 +199,13 @@ class ApprovalListIntegrationTest {
 
 	@Test
 	@DisplayName("F-D-05 部署ごとにまとめて、合計の多い順で返る")
-	void summary () throws Exception {
+	void summary () {
 
-		String body = get("/requests/summary").body();
+		TestResponse response = client.get("/requests/summary");
+		String body = response.body();
 
 		// 部署は3つ
-		assertEquals(3, count(body, "\"department\""), body);
+		assertEquals(3, response.json().getDataList("departments").size(), body);
 
 		// 3部署 × 20件
 		assertTrue(body.contains("\"count\":20"), body);
@@ -217,31 +220,29 @@ class ApprovalListIntegrationTest {
 
 	@Test
 	@DisplayName("F-D-09 条件付きの集計（承認されたぶんだけ）が別に出る")
-	void conditionalAggregate () throws Exception {
+	void conditionalAggregate () {
 
-		String body = get("/requests/summary").body();
-
-		assertTrue(body.contains("approved_total"), body);
+		Data first = client.get("/requests/summary").json().getDataList("departments").getFirst();
 
 		/*
 		 * <b>承認ぶんは全体より少ない。</b>同じ値なら CASE が効いていない
 		 * （全部足してしまっている）
 		 */
-		long total = number(body, "total");
-		long approved = number(body, "approved_total");
+		long total = first.getLong("total");
+		long approved = first.getLong("approved_total");
 
 		assertTrue(approved < total
 			, "条件付きの集計が効いていません: 承認 %d / 全体 %d".formatted(approved, total));
 
-		assertTrue(approved > 0, body);
+		assertTrue(approved > 0, first.toString());
 
 	}
 
 	@Test
 	@DisplayName("D-135 集計した値を CASE の条件にできる（大／中／小が SQL で付く）")
-	void sizeIsDecidedInSql () throws Exception {
+	void sizeIsDecidedInSql () {
 
-		String body = get("/requests/summary").body();
+		String body = client.get("/requests/summary").body();
 
 		assertTrue(body.contains("\"size\""), body);
 
@@ -260,30 +261,39 @@ class ApprovalListIntegrationTest {
 
 	@Test
 	@DisplayName("F-D-28 更新すると、キャッシュが自分で消える")
-	void cacheIsInvalidatedByUpdate () throws Exception {
+	void cacheIsInvalidatedByUpdate () {
 
 		// 1回目でキャッシュに乗る
-		assertTrue(get("/departments").body().contains("総務部"));
+		assertTrue(client.get("/departments").body().contains("総務部"));
 
 		long general = departmentId("総務部");
 
 		String renamed = "総務部" + System.currentTimeMillis();
 
-		HttpResponse<String> update = post(
-			"/departments/" + general + "/rename", "name=" + enc(renamed));
+		TestResponse update = client.postForm("/departments/" + general + "/rename", "name", renamed);
 
-		assertEquals(200, update.statusCode(), update.body());
+		assertEquals(200, update.status(), update.body());
 
 		/*
 		 * <b>消す処理はアプリ側に1行も無い。</b>更新した側が勝手に消す。
 		 * ここが古いままなら、キャッシュの失効が効いていない
 		 */
-		String after = get("/departments").body();
+		String after = client.get("/departments").body();
 
 		assertTrue(after.contains(renamed), "キャッシュが古いままです: " + after);
 
 		// 戻す（他のテストの順番に影響させない）
-		post("/departments/" + general + "/rename", "name=" + enc("総務部"));
+		client.postForm("/departments/" + general + "/rename", "name", "総務部");
+
+	}
+
+	@Test
+	@DisplayName("F-D-28 2回目はキャッシュから返り、SQL が流れない")
+	void secondReadComesFromTheCache () {
+
+		client.get("/departments");
+
+		SqlCount.atMost(0, () -> client.get("/departments"));
 
 	}
 
@@ -293,13 +303,12 @@ class ApprovalListIntegrationTest {
 
 	@Test
 	@DisplayName("F-D-12 CSV が JOIN 込みで、1行ずつ書き出される")
-	void csv () throws Exception {
+	void csv () {
 
-		HttpResponse<String> response = get("/requests.csv");
+		TestResponse response = client.get("/requests.csv");
 
-		assertEquals(200, response.statusCode());
-		assertTrue(response.headers().firstValue("content-type").orElse("").contains("text/csv")
-			, response.headers().map().toString());
+		assertEquals(200, response.status());
+		assertTrue(response.header("Content-Type").contains("text/csv"), response.header("Content-Type"));
 
 		String[] lines = response.body().split("\n");
 
@@ -322,141 +331,25 @@ class ApprovalListIntegrationTest {
 	 * - <b>ScopeCache（F-W-15）が効いていることは見ていない。</b>
 	 *   1リクエストで2回引く経路がこのサンプルに無いので、外から見て差が出ない
 	 * - <b>キャッシュの TTL</b> は待たないと確かめられないので見ていない
-	 * - <b>「キャッシュに実際に乗っていること」は見ていない。</b>
-	 *   selectListCached を selectList に変えても、このテストは全部通る——
-	 *   外から見て変わるのは速さだけだからである。
-	 *   ここが見張っているのは<b>「更新したのに古いものが出続ける」</b>ほうで、
-	 *   そちらが利用者に見える壊れ方である
 	 */
 
 	// endregion
 
-	/**
-	 * 部署の名前から id を引く
-	 *
-	 * @param name	名前
-	 * @return	id
-	 * @throws Exception	失敗した場合
-	 */
-	private static long departmentId (String name) throws Exception {
+	/* 部署の名前から id を引く */
+	private static long departmentId (String name) {
 
-		String body = get("/departments").body();
-
-		Matcher matcher = Pattern
-			.compile("\\{\"id\":(\\d+),\"name\":\"" + Pattern.quote(name) + "\"")
-			.matcher(body);
-
-		if (!matcher.find()) {
-			throw new AssertionError("%s が見つかりません: %s".formatted(name, body));
-		}
-
-		return Long.parseLong(matcher.group(1));
+		return client.get("/departments").json().getDataList("departments").stream()
+			.map(row -> row.getData("department"))
+			.filter(department -> name.equals(department.getString("name")))
+			.findFirst().orElseThrow(() -> new AssertionError(name + " が見つかりません"))
+			.getLong("id");
 
 	}
 
-	/**
-	 * GET する
-	 *
-	 * @param path	パス
-	 * @return	応答
-	 * @throws Exception	失敗した場合
-	 */
-	private static HttpResponse<String> get (String path) throws Exception {
+	/* 一覧に出ている申請の id */
+	private static List<Long> ids (String path) {
 
-		return client.send(
-			HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + path)).GET().build()
-			, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-	}
-
-	/**
-	 * POST する
-	 *
-	 * @param path	パス
-	 * @param body	本文
-	 * @return	応答
-	 * @throws Exception	失敗した場合
-	 */
-	private static HttpResponse<String> post (String path, String body) throws Exception {
-
-		return client.send(
-			HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + path))
-				.header("Content-Type", "application/x-www-form-urlencoded")
-				.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-				.build()
-			, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-	}
-
-	/**
-	 * URL エンコードする
-	 *
-	 * @param value	値
-	 * @return	エンコードしたもの
-	 */
-	private static String enc (String value) {
-
-		return URLEncoder.encode(value, StandardCharsets.UTF_8);
-
-	}
-
-	/**
-	 * JSON から数を1つ取る
-	 *
-	 * @param body	本文
-	 * @param name	名前
-	 * @return	数
-	 */
-	private static long number (String body, String name) {
-
-		Matcher matcher = Pattern.compile("\"" + name + "\"\\s*:\\s*(-?\\d+)").matcher(body);
-
-		if (!matcher.find()) {
-			throw new AssertionError("%s が返っていません: %s".formatted(name, body));
-		}
-
-		return Long.parseLong(matcher.group(1));
-
-	}
-
-	/**
-	 * 出てくる回数を数える
-	 *
-	 * @param body		本文
-	 * @param needle	探すもの
-	 * @return	回数
-	 */
-	private static int count (String body, String needle) {
-
-		int found = 0;
-		int at = 0;
-
-		while ((at = body.indexOf(needle, at)) >= 0) {
-			found++;
-			at += needle.length();
-		}
-
-		return found;
-
-	}
-
-	/**
-	 * 応答に入っている id を集める
-	 *
-	 * @param body	本文
-	 * @return	id
-	 */
-	private static java.util.List<Long> ids (String body) {
-
-		java.util.List<Long> ids = new java.util.ArrayList<>();
-
-		Matcher matcher = Pattern.compile("\"id\"\\s*:\\s*(\\d+)").matcher(body);
-
-		while (matcher.find()) {
-			ids.add(Long.parseLong(matcher.group(1)));
-		}
-
-		return ids;
+		return client.get(path).json().getDataList("items").stream().map(item -> item.getLong("id")).toList();
 
 	}
 
