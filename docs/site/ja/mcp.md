@@ -50,6 +50,74 @@ install(BlogMcp::new);
 ```java snippet=mcp-input-schema
 ```
 
+## 引数はツールの前に確かめる
+
+**宣言に合わない引数では、ツールは動きません**（3.6.0 から。3.5 までは `required` の有無だけを見ていました）。
+違反は位置と直し方を付けて、まとめて（20 件まで）`isError` で返ります。**引数の値は載せません**（型名と長さまで）。
+
+```text
+引数が正しくないので、ツールは実行していません。次を直して呼び直してください:
+- page: integer が要りますが string（1 文字） です。引用符を付けずに数で渡してください
+- items[2].count: 1 以上にしてください
+- kind: 決まった値のどれかにしてください: new, used
+```
+
+| 宣言 | 確かめること |
+| --- | --- |
+| `string` / `integer` / `number` / `bool` / `array` / `object` | 型。**読み替えない**（`"1"` は integer ではない）。`1.0` は integer |
+| `required()` | キーがあること |
+| `nullable()` | 付けたものだけ `null` を通す。付けなければ `null` は違反（省くのはよい） |
+| `min` / `max` | 数の範囲（境目を含む）。**文字列の長さには効かない** |
+| `options(...)` | 文字列の値の一致 |
+| `additionalProperties(false)` | 宣言に無いキーを断る。書かなければ通す（`JsonSchema.empty()` は断る）。入れ子の中には及ばない |
+
+配列の中身が文字列や数なら `JsonSchema.ofString()` / `ofInteger()` / `ofNumber()` / `ofBool()` を渡します。
+
+```java
+JsonSchema.object()
+	.array("tags", "タグ", JsonSchema.ofString().options("java", "db")).required()
+	.string("note", "メモ").nullable()
+	.additionalProperties(false);
+```
+
+`pattern`・`format`・`maxLength`・`oneOf`・`$ref` は書けません（確かめないものを宣言させないため）。
+要るならツールの中で見て、`ToolResult.error` を返してください。
+
+**書いてあるのに効かない宣言は、登録したときに WARN で出ます**（文字列に付けた `max`、整数に付けた `options`、`input` に無いパスの `{name}` など）。
+テストで空であることを確かめるか、`mcp.strict_schema = true` で登録ごと止められます。
+
+```java snippet=mcp-schema-problems
+```
+
+`arguments` がオブジェクトでなければ、引数の間違いではなくプロトコルのエラー（`-32602`）です。
+
+### 3.5 から上げるとき
+
+これまで通っていた次の呼び出しが、断られるようになります。
+
+| 送っていたもの | 直し方 |
+| --- | --- |
+| 数や真偽を文字列で（`"page":"2"`） | 送る側を直す。文字列でもよいなら `string` で宣言する |
+| 省略のつもりの `null` | キーごと省くか、`nullable()` を付ける |
+| 文字列の配列なのに、中身を `JsonSchema.object()` と宣言していた | `JsonSchema.ofString()` にする |
+| `input(...)` を書いていない `RouteTool` への引数 | `input(...)` に書く |
+
+すぐに直せないツールは、そのツールだけ前の見方に戻せます。`RouteTool` なら `.validatesInput(false)`、
+自分で書いたツールなら `validatesInput()` で `false` を返します。全部戻すなら `mcp.validate_input = false` です。
+
+### 結果を宣言と照らす
+
+`outputSchema()` を書いたツールは、成功した結果の `structuredContent` を宣言と照らせます。
+
+| `mcp.validate_output` | 合わないとき |
+| --- | --- |
+| `off` | 見ない |
+| `warn` | ログに WARN。結果はそのまま返す |
+| `error` | ログに ERROR。結果の代わりに `isError` を返す（テスト向け） |
+
+書かなければ、**ローカル環境では `warn`、それ以外は `off`** です。照らすのはツールが動いたあとなので、
+本番で断っても副作用は戻らず、結果を JSON にする手間が1回増えるだけだからです。
+
 ## 失敗の返し方
 
 失敗には2種類あります。
@@ -306,6 +374,9 @@ mcp {
 	allowed_origins = ["https://example.com"]
 	page_size       = 100
 	instructions    = "記事の検索と投稿ができます"
+	validate_input  = true      # ツールの前に引数を確かめる（既定 true）
+	validate_output = warn      # 結果を outputSchema と照らす（off / warn / error。既定はローカルだけ warn）
+	strict_schema   = false     # 効かない条件のある宣言を、登録で止めるか（既定 false。WARN だけ）
 }
 ```
 
@@ -346,7 +417,7 @@ public class BlogMcp extends McpController {
 購読（`subscriptions/listen`）の取り消しは、**開いた相手と同じ接続元・`Authorization`・Cookie から来たものだけ**受けます（2.2.3 から）。
 認証の無い `/mcp` を同じ接続元から叩かれると、見分けられません。
 
-**ツールの `inputSchema` は、`required` しか確かめません。**型・範囲・`enum`・余分な引数は、ツールの中で確かめてください（`Validation` を使えます）。
+**引数の検査は認証の代わりになりません。**`inputSchema` で確かめるのは形だけです。その人が触ってよい記事かどうかは、ツールの中で見てください。
 
 ## つなぐ
 

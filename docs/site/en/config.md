@@ -558,6 +558,9 @@ mcp {
 	instructions    = ""          # instructions for the model (returned by server/discover)
 	page_size       = 100         # rows per page in listings
 	allowed_origins = []          # allowed origins
+	validate_input  = true        # check arguments against inputSchema before the tool runs
+	validate_output = warn        # check results against outputSchema (off / warn / error; unset: warn locally, off elsewhere)
+	strict_schema   = false       # fail registration when a declared condition has no effect (false: WARN only)
 }
 
 jimble {

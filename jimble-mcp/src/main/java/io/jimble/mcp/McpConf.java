@@ -13,6 +13,9 @@ import java.util.List;
  *   allowed_origins = ["https://example.com"]   # 空なら Origin つきの要求を全部断る
  *   name            = "my-mcp"
  *   version         = "1.0.0"
+ *   validate_input  = true      # ツールの前に引数を inputSchema で確かめる
+ *   validate_output = warn      # 結果を outputSchema と照らす（off / warn / error）
+ *   strict_schema   = false     # 効かない条件のある宣言を、登録で断るか
  * }
  * </pre>
  */
@@ -32,6 +35,27 @@ public final class McpConf {
 
 	/** 設定キー：モデルへの手引き（server/discover で返す） */
 	public static final String KEY_INSTRUCTIONS = "mcp.instructions";
+
+	/**
+	 * 設定キー：ツールの前に引数を確かめるか
+	 *
+	 * @since 3.6.0
+	 */
+	public static final String KEY_VALIDATE_INPUT = "mcp.validate_input";
+
+	/**
+	 * 設定キー：結果を {@code outputSchema} と照らすか
+	 *
+	 * @since 3.6.0
+	 */
+	public static final String KEY_VALIDATE_OUTPUT = "mcp.validate_output";
+
+	/**
+	 * 設定キー：効かない条件のある宣言を断るか
+	 *
+	 * @since 3.6.0
+	 */
+	public static final String KEY_STRICT_SCHEMA = "mcp.strict_schema";
 
 	/** 既定のパス */
 	public static final String DEFAULT_PATH = "/mcp";
@@ -103,6 +127,81 @@ public final class McpConf {
 	public static String instructions () {
 
 		return Conf.conf().getString(KEY_INSTRUCTIONS, "");
+
+	}
+
+	/**
+	 * ツールの前に引数を確かめるか
+	 *
+	 * <p>
+	 * {@code false} にすると<b>全部のツール</b>が 3.5 までと同じ（必須の有無だけを見る）になる。
+	 * 1つだけ戻すなら {@link io.jimble.mcp.tool.McpTool#validatesInput()}。
+	 * </p>
+	 *
+	 * @return	確かめる場合 = true（既定）
+	 * @since 3.6.0
+	 */
+	public static boolean validateInput () {
+
+		return Conf.conf().getBoolean(KEY_VALIDATE_INPUT, true);
+
+	}
+
+	/**
+	 * 結果を {@code outputSchema} と照らすか
+	 *
+	 * <p>
+	 * 書かなければ、<b>ローカル環境では {@code warn}、それ以外では {@code off}</b>。
+	 * 照らすのはツールが動いたあとなので、本番で断っても副作用は戻らず、
+	 * 結果を JSON にする手間も1回増える。開発とテストで見つけるためのものである。
+	 * </p>
+	 *
+	 * @return	照らし方
+	 * @throws IllegalStateException	知らない値のとき（起動時に分かる）
+	 * @since 3.6.0
+	 */
+	public static OutputCheck validateOutput () {
+
+		String value = Conf.conf().getString(KEY_VALIDATE_OUTPUT, "");
+
+		return switch (value) {
+			case "" -> Conf.conf().isLocal() ? OutputCheck.warn : OutputCheck.off;
+			case "off", "false" -> OutputCheck.off;
+			case "warn" -> OutputCheck.warn;
+			case "error" -> OutputCheck.error;
+			default -> throw new IllegalStateException(
+				"%s は off / warn / error のどれかにしてください: %s".formatted(KEY_VALIDATE_OUTPUT, value));
+		};
+
+	}
+
+	/**
+	 * 効かない条件のある宣言を断るか
+	 *
+	 * @return	断る（登録で例外にする）場合 = true。既定は false（WARN だけ）
+	 * @since 3.6.0
+	 */
+	public static boolean strictSchema () {
+
+		return Conf.conf().getBoolean(KEY_STRICT_SCHEMA, false);
+
+	}
+
+	/**
+	 * 結果を {@code outputSchema} と照らしたとき、合わなければどうするか
+	 *
+	 * @since 3.6.0
+	 */
+	public enum OutputCheck {
+
+		/** 照らさない */
+		off,
+
+		/** ログに WARN を出し、結果はそのまま返す */
+		warn,
+
+		/** ログに ERROR を出し、結果の代わりに {@code isError} を返す */
+		error
 
 	}
 

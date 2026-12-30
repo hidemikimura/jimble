@@ -88,4 +88,21 @@ public interface McpTool {
 
 	}
 
+	/**
+	 * 呼ばれる前に、引数を {@link #inputSchema()} で確かめるか
+	 *
+	 * <p>
+	 * {@code false} を返すと 3.5 までと同じ（必須の有無だけを見る）になる。
+	 * <b>宣言を直すまでのあいだの逃げ道</b>である——宣言と違う値が本体に届くので、中で確かめること。
+	 * </p>
+	 *
+	 * @return	確かめる場合 = true（既定）
+	 * @since 3.6.0
+	 */
+	default boolean validatesInput () {
+
+		return true;
+
+	}
+
 }

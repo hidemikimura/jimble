@@ -2,10 +2,15 @@ package io.jimble.mcp;
 
 import io.jimble.mcp.prompt.McpPrompt;
 import io.jimble.mcp.resource.McpResource;
+import io.jimble.mcp.schema.JsonSchema;
 import io.jimble.mcp.tool.McpTool;
+import io.jimble.mcp.tool.RouteTool;
+import io.jimble.util.log.Log;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -30,6 +35,9 @@ public final class McpRegistry {
 	/* ツール */
 	private final Map<String, Supplier<McpTool>> tools = new LinkedHashMap<>();
 
+	/* ツールごとの、宣言のおかしいところ */
+	private final Map<String, List<String>> schemaProblems = new LinkedHashMap<>();
+
 	/* リソース */
 	private final Map<String, Supplier<McpResource>> resources = new LinkedHashMap<>();
 
@@ -38,6 +46,11 @@ public final class McpRegistry {
 
 	/**
 	 * ツールを足す
+	 *
+	 * <p>
+	 * <b>ここで1つ作って、宣言を見る</b>（D-319）。書いてあるのに効かない条件があれば WARN を出す
+	 * （{@code mcp.strict_schema = true} なら例外）。
+	 * </p>
 	 *
 	 * @param name		名前
 	 * @param supplier	作るもの
@@ -49,6 +62,91 @@ public final class McpRegistry {
 		if (tools.putIfAbsent(name, supplier) != null) {
 			throw new IllegalStateException("同じ名前のツールが登録されています: " + name);
 		}
+
+		checkSchema(name, supplier);
+
+	}
+
+	/* 宣言のおかしいところを、呼ばれる前に知らせる */
+	private void checkSchema (String name, Supplier<McpTool> supplier) {
+
+		List<String> problems;
+
+		try {
+			problems = problemsOf(supplier);
+		} catch (RuntimeException ex) {
+			/*
+			 * 登録の時点ではまだ作れないツールもある（DB がまだ無い、など）。3.5 までは登録で作らなかったので、止めない。
+			 * 厳しくするなら「確かめられなかった」も通さない
+			 */
+			if (McpConf.strictSchema()) {
+				throw new IllegalStateException("ツール %s の宣言を確かめられませんでした".formatted(name), ex);
+			}
+			Log.warn("ツール %s の宣言を、登録の時点では確かめられませんでした: %s".formatted(name, ex));
+			return;
+		}
+
+		if (problems.isEmpty()) {
+			return;
+		}
+
+		schemaProblems.put(name, problems);
+
+		String message = "ツール %s の宣言に、書いたとおりに効かないところがあります:\n  %s"
+			.formatted(name, String.join("\n  ", problems));
+
+		if (McpConf.strictSchema()) {
+			throw new IllegalStateException(message);
+		}
+
+		Log.warn(message);
+
+	}
+
+	private static List<String> problemsOf (Supplier<McpTool> supplier) {
+
+		McpTool tool = supplier.get();
+		List<String> problems = new ArrayList<>();
+
+		for (String problem : tool.inputSchema().problems()) {
+			problems.add("inputSchema " + problem);
+		}
+
+		JsonSchema output = tool.outputSchema();
+
+		if (output != null) {
+			for (String problem : output.problems()) {
+				problems.add("outputSchema " + problem);
+			}
+		}
+
+		if (supplier instanceof RouteTool route) {
+			for (String variable : route.undeclaredPathVariables()) {
+				problems.add("inputSchema %s: パスの {%s} が input(...) にありません".formatted(variable, variable));
+			}
+		}
+
+		return List.copyOf(problems);
+
+	}
+
+	/**
+	 * ツールの宣言のうち、書いたとおりに効かないところ
+	 *
+	 * <p>
+	 * テストで空であることを確かめておくと、文字列の長さのつもりで書いた {@code max(100)} のような思い違いに気づける。
+	 * </p>
+	 *
+	 * <pre>
+	 * assertEquals(Map.of(), new BlogMcp().registry().schemaProblems());
+	 * </pre>
+	 *
+	 * @return	ツールの名前と内容。無ければ空
+	 * @since 3.6.0
+	 */
+	public Map<String, List<String>> schemaProblems () {
+
+		return Collections.unmodifiableMap(schemaProblems);
 
 	}
 

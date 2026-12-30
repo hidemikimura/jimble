@@ -42,7 +42,8 @@ public class CreatePostTool implements McpTool {
 		return JsonSchema.object()
 			.string("title", "タイトル（%d 文字まで）".formatted(MAX_TITLE)).required()
 			.string("body", "本文")
-			.bool("published", "すぐ公開するか（既定は非公開）");
+			.bool("published", "すぐ公開するか（既定は非公開）")
+			.additionalProperties(false);
 
 	}
 // docs:end
